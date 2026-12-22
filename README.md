@@ -49,7 +49,8 @@ screen exactly.
 
 ### Android
 Android 8 or later, 64-bit. At the first start, choose the folder or the zip with your game files: they are
-copied into the app. Play with a gamepad, a handheld's own controls, or on the screen. The touch controls hide
+copied into the app. Android does not let an app have the whole Download folder: choose the zip, or a folder
+inside it. Play with a gamepad, a handheld's own controls, or on the screen. The touch controls hide
 when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the extras.
 
 ## Extras
