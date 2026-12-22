@@ -18,5 +18,7 @@ void extras_load(const char *dir);      /* and save them there when they change 
 enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
 extern int menu_open;
 void menu_key(int what);
+void menu_touch(int x, int y);           /* a finger there */
+void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size);
 void menu_draw_over(SDL_Renderer *r, SDL_Rect picture);
 #endif

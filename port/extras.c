@@ -74,11 +74,11 @@ void menu_key(int what)
 /* letters 5 wide and 7 high: a byte a row, the leftmost in bit 4 */
 static const uint8_t *glyph(char c)
 {
-    static const char known[] = "ACEFGHILMNOPSTUWXDRB0123456789.<>";
+    static const char known[] = "ACEFGHILMNOPSTUWXDRBK0123456789.<>";
     static const uint8_t bits[][7] = {
         {14,17,17,31,17,17,17},{14,17,16,16,16,17,14},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
         {16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
-        {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},
+        {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},{17,18,20,24,20,18,17},
         {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,6,8,16,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
         {0,0,0,0,0,12,12},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
     };
@@ -86,7 +86,7 @@ static const uint8_t *glyph(char c)
     return p ? bits[p - known] : NULL;
 }
 
-static void text(SDL_Renderer *r, const char *s, int x, int y, int size)
+void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size)
 {
     for (; *s; s++, x += 6 * size) {
         const uint8_t *g = glyph(*s);
@@ -95,25 +95,38 @@ static void text(SDL_Renderer *r, const char *s, int x, int y, int size)
     }
 }
 
+static SDL_Rect box; static int box_row;         /* where it was drawn */
+
+void menu_touch(int x, int y)
+{
+    if (!box_row || x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
+    const int down = y - box.y - box_row * 5 / 4, i = down / box_row;
+    if (down < 0 || i >= ROWS) return;
+    at = i;
+    if (at < ITEMS) change(x < box.x + box.w * 3 / 4 ? -1 : 1);
+    else menu_key(MENU_OK);
+}
+
 void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
 {
     if (!menu_open) return;
     const int size = p.h / 200 > 0 ? p.h / 200 : 1, w = 190 * size, row = 13 * size, h = row * (ROWS + 2);
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
+    box = (SDL_Rect){ x, y, w, h }; box_row = row;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 215);
     SDL_RenderFillRect(r, &(SDL_Rect){ x, y, w, h });
     SDL_SetRenderDrawColor(r, 230, 60, 20, 255);
-    text(r, "EXTRAS", x + (w - 36 * size) / 2, y + 4 * size, size);
+    menu_text(r, "EXTRAS", x + (w - 36 * size) / 2, y + 4 * size, size);
     for (int i = 0; i < ROWS; i++) {
         char v[8] = "";
         const int ry = y + row * (i + 1) + 6 * size;
         if (i == at) SDL_SetRenderDrawColor(r, 255, 220, 40, 255); else SDL_SetRenderDrawColor(r, 200, 200, 200, 255);
-        if (i == at) text(r, ">", x + 6 * size, ry, size);
-        text(r, i < ITEMS ? items[i].label : i == AS_ORIGINAL ? "ALL AS THE ORIGINAL" : "CLOSE", x + 16 * size, ry, size);
+        if (i == at) menu_text(r, ">", x + 6 * size, ry, size);
+        menu_text(r, i < ITEMS ? items[i].label : i == AS_ORIGINAL ? "ALL AS THE ORIGINAL" : "CLOSE", x + 16 * size, ry, size);
         if (i >= ITEMS) continue;
         if (items[i].most == 1) snprintf(v, sizeof v, "%s", *items[i].v ? "ON" : "OFF");
         else snprintf(v, sizeof v, "%d", *items[i].v);
-        text(r, v, x + w - (int)(strlen(v) * 6 + 8) * size, ry, size);
+        menu_text(r, v, x + w - (int)(strlen(v) * 6 + 8) * size, ry, size);
     }
 }

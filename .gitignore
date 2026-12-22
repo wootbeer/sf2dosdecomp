@@ -43,3 +43,8 @@ local.properties
 *.swp
 .DS_Store
 Thumbs.db
+
+# Android
+android/sdl/
+android/.gradle/
+android/app/.cxx/

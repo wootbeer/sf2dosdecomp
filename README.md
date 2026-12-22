@@ -13,7 +13,8 @@ You need your own copy of the game.
 - **Port:** the full game in a window, with AdLib music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
 - **Extras:** six buttons, smooth motion, scanlines, whole pixels and volumes, all off to begin with.
-- **Next:** more extras, then the Steam Deck and Android. See [docs/PLAN.md](docs/PLAN.md).
+- **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
+- **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
 The branch [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) is kept for history: the
 decomp that builds the exact bytes, and the game in C, without any extras. It is not to be changed.
@@ -38,6 +39,18 @@ It takes another folder too: `sf2 path/to/game`.
   files are never changed.
 - F12, or pressing the right stick, opens the extras. The game stands still meanwhile.
 - **Not yet:** the MT-32 (Roland) can be chosen in Option Mode, but makes no sound.
+
+### Steam Deck
+1. In Desktop Mode, unpack `sf2-linux.tar.gz` and put your game files in its `gamefiles` folder.
+2. In Steam: Games, Add a Non-Steam Game, and browse to `sf2`.
+
+It starts in full screen, and the Deck's controls are those of a gamepad. The extra Whole Pixels fills its
+screen exactly.
+
+### Android
+Android 8 or later, 64-bit. At the first start, choose the folder or the zip with your game files: they are
+copied into the app. Play with a gamepad, a handheld's own controls, or on the screen. The touch controls hide
+when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the extras.
 
 ## Extras
 | | |
@@ -98,6 +111,18 @@ cmake --build build/port
 build/port/sf2
 ```
 `-DSF2_STATIC=ON` puts SDL2 inside the program.
+
+**Steam Deck:** `tools/package_linux.sh` makes `dist/sf2-linux.tar.gz`. It says how to run it in Valve's Steam
+Runtime.
+
+**Android:** open the `android` folder in Android Studio, and press Run with the device connected. Or, with the
+Android SDK and Python 3:
+```
+cd android
+./gradlew assembleDebug
+```
+The app is `android/app/build/outputs/apk/debug/app-debug.apk`. The build downloads SDL2, and has none of the
+game's files in it.
 
 ## Building the Decomp
 Needs Python 3, [NASM](https://nasm.us) on the PATH, and capstone:

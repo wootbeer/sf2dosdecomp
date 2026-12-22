@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 void smooth_begin(void);                /* watch what the game draws */
+extern int game_typing;                 /* it waits for a name or an answer to be typed */
 /* 320 x 200, in the game's colours: what to show at this display frame. NULL: what the PC shows */
 const uint8_t *smooth_picture(void);
 /* for testing: at how many shown frames the layers did not add up to the game's own picture */

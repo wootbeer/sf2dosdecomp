@@ -1,5 +1,6 @@
 /* end.c - pictures with a text typed under them: the endings, and the question from the manual */
 #include "x86.h"
+#include "watch.h"
 #include "fight.h"
 #include "gme.h"
 
@@ -190,12 +191,13 @@ int line_read(int most, int first, void (*keep)(int at, uint8_t c))
     int n = 0;
     const uint16_t y = dx, font = bp;
     uint16_t x = cx;
+    WATCH(WATCH_TYPING, 1, 0, 0, 0);
     for (;;) {
         idle();
         key_char();
         uint8_t c = al;
         bp = font; cx = x; dx = y;
-        if (c == '\r') return n;
+        if (c == '\r') { WATCH(WATCH_TYPING, 0, 0, 0, 0); return n; }
         if (c == '\b' && n) {
             al = ' ';
             font_char();

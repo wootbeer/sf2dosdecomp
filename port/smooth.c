@@ -35,6 +35,7 @@ static uint8_t over[W * H], over_set[W * H], out[W * H];
 static enum { NOTHING, STAGE, OBJECTS, OVER } part;
 static uint64_t shown_at;
 static int active;
+int game_typing;
 long smooth_shown, smooth_wrong;
 
 static int place_of(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
@@ -105,6 +106,7 @@ static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
             if (at < W * H) { over[at] = x & 1 ? d >> 8 : d; over_set[at] = 1; }
         }
         break;
+    case WATCH_TYPING: game_typing = a; break;
     case WATCH_SHOW: show(); break;
     }
 }

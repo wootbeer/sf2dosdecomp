@@ -1,0 +1,48 @@
+import java.security.MessageDigest
+
+plugins { id 'com.android.application' }
+
+// SDL2's source, for its library and its Java part. Downloaded once and checked
+def sdlVersion = '2.30.9'
+def sdlSha256 = '24b574f71c87a763f50704bbb630cbe38298d544a1f890f099a4696b1d6beba4'
+def sdl = file("$rootDir/sdl/SDL2-$sdlVersion")
+if (!new File(sdl, 'CMakeLists.txt').exists()) {
+    def tgz = file("$rootDir/sdl/sdl.tar.gz")
+    tgz.parentFile.mkdirs()
+    println "Downloading SDL $sdlVersion"
+    new URI("https://github.com/libsdl-org/SDL/releases/download/release-$sdlVersion/SDL2-${sdlVersion}.tar.gz").toURL().withInputStream { i -> tgz.withOutputStream { it << i } }
+    if (MessageDigest.getInstance('SHA-256').digest(tgz.bytes).encodeHex().toString() != sdlSha256) throw new GradleException("SDL $sdlVersion was not downloaded whole. Try again")
+    copy { from tarTree(resources.gzip(tgz)); into tgz.parentFile }
+    tgz.delete()
+}
+
+android {
+    namespace = 'com.wootbeer.sf2dosdecomp'
+    compileSdk = 35
+    ndkVersion = '27.2.12479018'
+    defaultConfig {
+        applicationId = 'com.wootbeer.sf2dosdecomp'
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = '0.1'
+        ndk { abiFilters.addAll((findProperty('abi') ?: 'arm64-v8a').split(',')) }
+        externalNativeBuild { cmake {
+            arguments "-DSF2_SDL=${sdl.path.replace('\\', '/')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_BUILD_TYPE=Release'
+            targets 'main', 'SDL2'
+        } }
+    }
+    externalNativeBuild { cmake { path = file('../../CMakeLists.txt'); version = '3.22.1' } }
+    sourceSets { main { java.srcDir new File(sdl, 'android-project/app/src/main/java') } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_11; targetCompatibility = JavaVersion.VERSION_11 }
+    lint { abortOnError = false; checkReleaseBuilds = false }
+}
+
+// none of the game's files may ever be in the app
+tasks.register('noGameFiles') {
+    def src = file('src')
+    doLast {
+        src.eachFileRecurse { if (it.name ==~ /(?i).*\.(sf2|ex[e_]|drv|zip)/) throw new GradleException("$it must not be in the app") }
+    }
+}
+tasks.named('preBuild') { dependsOn 'noGameFiles' }

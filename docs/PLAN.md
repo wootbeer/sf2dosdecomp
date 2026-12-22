@@ -20,7 +20,7 @@
 
 ## Next
 1. **Extras**, all off by default.
-2. **Steam Deck** and **Android**.
+2. **Steam Deck** and **Android**: made. To be tried on real ones.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
@@ -28,7 +28,7 @@ Taken from what mmdos-duo and Operation Carnage have, and what suits this game. 
   are already 640 wide), upscaling, replacement packs
 - **Sound:** the MIDI music through a built-in synth or a SoundFont, more effect
   channels, stereo, reverb, custom music
-- **Controls:** remapping, touch
+- **Controls:** remapping
 - **Play:** save states, rewind, game speed, training mode, playing as the four bosses, cheats
 - **Effects:** screen shake, rumble, hit flash, hit stop
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the
