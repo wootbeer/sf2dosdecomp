@@ -15,6 +15,7 @@
 #include "../game/six.h"
 #include "../game/train.h"
 #include "../game/boss.h"
+#include "../port/state.h"
 #include "rig.h"
 
 /* ---- the script ---- */
@@ -25,7 +26,7 @@ static const struct { const char *name; uint8_t sc; } keys[] = {
 };
 
 #define TAP_FRAMES 4                    /* longer, and the menus move twice */
-typedef struct { long frame; enum { KEY, STICK, POKE8, POKE16, SIX, TRAIN, BOSSES, SHOW } what; int v[5]; } Event;
+typedef struct { long frame; enum { KEY, STICK, POKE8, POKE16, SIX, TRAIN, BOSSES, SAVE, LOAD, SHOW } what; int v[5]; } Event;
 static Event *ev;
 static int nev;
 
@@ -62,6 +63,8 @@ static long load_script(const char *path)
         else if (!strcmp(act, "six") && sscanf(rest, "%d %x", x, &v) == 2 && (x[0] == 1 || x[0] == 2)) add((Event){ fr, SIX, { x[0] - 1, (int)v } });
         else if (!strcmp(act, "train") && sscanf(rest, "%d", x) == 1) add((Event){ fr, TRAIN, { x[0] } });
         else if (!strcmp(act, "bosses") && sscanf(rest, "%d", x) == 1) add((Event){ fr, BOSSES, { x[0] } });
+        else if (!strcmp(act, "save") && sscanf(rest, "%d", x) == 1) add((Event){ fr, SAVE, { x[0] - 1 } });
+        else if (!strcmp(act, "load") && sscanf(rest, "%d", x) == 1) add((Event){ fr, LOAD, { x[0] - 1 } });
         else if (!strcmp(act, "show") && sscanf(rest, "%x", &o) == 1) add((Event){ fr, SHOW, { (int)o } });
         else if (!strcmp(act, "stick") && sscanf(rest, "%d %d %d %d %d", x, x + 1, x + 2, x + 3, x + 4) == 5) add((Event){ fr, STICK, { x[0], x[1], x[2], x[3], x[4] } });
         else if (sscanf(rest, "%31s", arg) == 1 && scancode(arg)) {
@@ -81,6 +84,11 @@ bad:    fprintf(stderr, "%s:%d: cannot read: %s\n", path, ln, line);
     return last;
 }
 
+static long before;                     /* frames, before the last saved fight was put back */
+static jmp_buf done;
+
+static void saved(int good) { printf("%ld %s\n", (long)eng_m.frame_no + before, good ? "saved" : "could not save"); }
+
 static void apply_events(long fr)
 {
     for (int i = 0; i < nev; i++) if (ev[i].frame == fr) {
@@ -93,13 +101,19 @@ static void apply_events(long fr)
         case SIX: six.on = 1; six.now[v[0]] = v[1]; break;
         case TRAIN: training = (uint8_t)v[0]; break;
         case BOSSES: boss.wanted = (uint8_t)v[0]; break;
+        case SAVE: printf(state_can_save() ? "" : "%ld no fight to save\n", fr); state_save(v[0]); break;
+        case LOAD: {
+            const long now = (long)eng_m.frame_no;
+            if (!state_load(v[0])) { printf("%ld no fight %d\n", fr, v[0] + 1); break; }
+            before += now - (long)eng_m.frame_no;
+            longjmp(done, 3); }
         case SHOW: printf("%ld %04X %02X\n", fr, v[0], V8(v[0])); break;
         }
     }
 }
 
 /* ---- what comes out ---- */
-static struct { long frames, every; const char *shots, *save, *dump; int list; FILE *hash, *sound; jmp_buf done; } run;
+static struct { long frames, every; const char *shots, *save, *dump; int list; FILE *hash, *sound; } run;
 
 static void le32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = v >> i * 8; }
 
@@ -130,10 +144,10 @@ static void sound(int kind, uint32_t a, uint32_t b, uint32_t c)
 
 static void on_frame(void)
 {
-    long fr = (long)eng_m.frame_no;
+    long fr = (long)eng_m.frame_no + before;
     if (run.hash) fprintf(run.hash, "%ld %08X\n", fr, (unsigned)eng_vga_hash());
     if (run.shots && fr % run.every == 0) shot(fr);
-    if (fr >= run.frames) longjmp(run.done, 1);
+    if (fr >= run.frames) longjmp(done, 1);
     apply_events(fr);
 }
 
@@ -176,6 +190,7 @@ int main(int argc, char **argv)
         else if (!strcmp(o, "-A")) run.sound = out(argv[++i]);
         else if (!strcmp(o, "-C")) calls = out(argv[++i]);
         else if (!strcmp(o, "-n")) limit = atoi(argv[++i]);
+        else if (!strcmp(o, "-S")) state_begin(argv[++i]);
         else if (!strcmp(o, "-w")) run.save = argv[++i];
         else if (!strcmp(o, "-d")) run.dump = argv[++i];
         else if (!strcmp(o, "-m")) mem = argv[++i];
@@ -204,8 +219,12 @@ int main(int argc, char **argv)
     if (calls) calls_init(calls);
     apply_events(0);
     eng_clock_on_frame(on_frame);
-    lift_on_exit(&run.done);
-    if (!setjmp(run.done)) while (eng_clock_run_frame()) {}
+    lift_on_exit(&done);
+    state_saved = saved;
+    switch (setjmp(done)) {
+    case 0: while (eng_clock_run_frame()) {} break;
+    case 3: state_go_on(); break;
+    }
     if (run.hash) fflush(run.hash);
     if (run.sound) fflush(run.sound);
     if (calls) fflush(calls);

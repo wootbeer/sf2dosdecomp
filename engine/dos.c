@@ -179,6 +179,9 @@ static int host_find(const char *name)
     return nhost++;
 }
 
+const char *eng_dos_file_name(int file) { return host[file].name; }
+int eng_dos_file_find(const char *name) { return host_find(name); }
+
 static int written_find(const char *name)
 {
     for (int i = 0; i < ENG_WFILES; i++) if (M.wfile[i].name[0] && same_name(M.wfile[i].name, name)) return i;

@@ -4,6 +4,7 @@
 #include "fight.h"
 #include "gme.h"
 #include "boss.h"
+#include "resume.h"
 #include <string.h>
 
 #define winner_side V16(0x291E)
@@ -485,17 +486,21 @@ static void open_bosses(uint8_t face)
 /* stage dl, the fighters ch and cl, and in al who plays */
 void tournament(void)
 {
-    battle = 0;
-    credits = 3;
-    V8(0x2A39) = 0;                     /* FFh: he lost, and goes on */
-    s_beaten(SIDE_1) = 0;
-    s_beaten(SIDE_2) = 0;
+    if (!resume.now) {
+        battle = 0;
+        credits = 3;
+        V8(0x2A39) = 0;                 /* FFh: he lost, and goes on */
+        s_beaten(SIDE_1) = 0;
+        s_beaten(SIDE_2) = 0;
+    }
     for (;;) {
-        bout_begin();
+        if (!resume.now) bout_begin();
         do {
-            round_number++;
-            battle++;
-            levels_against_computer();
+            if (!resume.now) {
+                round_number++;
+                battle++;
+                levels_against_computer();
+            }
             if (play_round()) goto end;
             decide();
         } while (s_wins(SIDE_1) != 2 && s_wins(SIDE_2) != 2);
@@ -562,7 +567,7 @@ end:
 #define TOTALS 0x29D4
 
 /* with the bosses (boss.h) there are 12 rows. The game has room for eight fighters, so theirs are here */
-static uint16_t boss_results[2][4 * 4];
+uint16_t boss_results[2][4 * 4];
 static int rows(void) { return boss.on ? 12 : 8; }
 static int row_y(int row) { return boss.on ? 20 + row * 13 + (row == 12 ? 6 : 0) : 32 + row * 16 + (row == 8 ? 10 : 0); }
 static uint16_t *result_at(int side, int row, int i)
@@ -624,31 +629,37 @@ void versus_table(void)
 /* until Esc: choose, fight, and the table */
 void versus(void)
 {
-    V8(0x4514) = 0xFF;
-    for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
-    memset(boss_results, 0, sizeof boss_results);
-    V32(PLAYER_1 + 6) = 0;
-    V32(PLAYER_2 + 6) = 0;
-    V16(0x291C) = 0xFFFF;               /* the fighters of the last bout */
+    if (!resume.now) {
+        V8(0x4514) = 0xFF;
+        for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
+        memset(boss_results, 0, sizeof boss_results);
+        V32(PLAYER_1 + 6) = 0;
+        V32(PLAYER_2 + 6) = 0;
+        V16(0x291C) = 0xFFFF;           /* the fighters of the last bout */
+    }
     for (;;) {
-        al = 3;
-        cx = V16(0x291C);
-        V8(0x4515) = 0xFF;
-        manual_check();
-        select_screen();
-        V8(0x4515) = 0;
-        if (al & 0x80) return;
-        V16(0x291C) = cx;
-        versus_screen();
-        battle = 0;
-        s_beaten(SIDE_1) = 0;
-        s_beaten(SIDE_2) = 0;
-        bout_begin();
+        if (!resume.now) {
+            al = 3;
+            cx = V16(0x291C);
+            V8(0x4515) = 0xFF;
+            manual_check();
+            select_screen();
+            V8(0x4515) = 0;
+            if (al & 0x80) return;
+            V16(0x291C) = cx;
+            versus_screen();
+            battle = 0;
+            s_beaten(SIDE_1) = 0;
+            s_beaten(SIDE_2) = 0;
+            bout_begin();
+        }
         uint16_t won, any = 1;
         for (;;) {
-            round_number++;
-            battle++;
-            levels_versus();
+            if (!resume.now) {
+                round_number++;
+                battle++;
+                levels_versus();
+            }
             if (play_round()) goto end;
             won = SIDE_1;
             if (round_number == 4) { any = 0; break; }

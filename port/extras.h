@@ -26,6 +26,10 @@ void extras_load(const char *dir);      /* and save them there when they change 
 
 enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
 extern int menu_open;
+enum { ASK_SAVE = 1, ASK_LOAD };
+extern int menu_asks, fight_slot;       /* what the player chose to do with a saved fight (state.h), and which */
+void menu_say(const char *text);        /* show it over the game for a while */
+int menu_said(void);                    /* at each frame: 1 if it is over now */
 void menu_key(int what);
 void menu_touch(int x, int y);           /* a finger there */
 void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size);

@@ -9,6 +9,7 @@
 #include "extras.h"
 #include "midi.h"
 #include "smooth.h"
+#include "state.h"
 #include "touch.h"
 #include "../engine/clock.h"
 #include "../engine/dos.h"
@@ -384,6 +385,29 @@ static int menu_event(const SDL_Event *e)
     return what;
 }
 
+/* ---- saved fights ---- */
+static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); pic.again = 1; }
+
+static void fights(void)
+{
+    const int asked = menu_asks;
+    menu_asks = 0;
+    if (!asked) return;
+    pic.again = 1;
+    if (asked == ASK_SAVE) {
+        if (state_can_save()) state_save(fight_slot); else menu_say("ONLY IN A FIGHT");
+        return;
+    }
+    all_up(1);
+    for (int n = 0; n < 3; n++) source_up(n);
+    if (!set_up || !state_load(fight_slot)) { menu_say(set_up ? "NOTHING TO LOAD" : "NOT YET"); return; }
+    audio_again();
+    repeats = 0;
+    shakes = 0;
+    menu_say("LOADED");
+    longjmp(done, 3);                           /* out of whatever the game was doing */
+}
+
 /* ---- each frame ---- */
 static void events(void)
 {
@@ -394,6 +418,10 @@ static void events(void)
         if (touch_event(&e)) { menu_switch(); continue; }
         if (touch_shown && !game_typing && ((e.type == SDL_KEYDOWN && e.key.keysym.scancode != SDL_SCANCODE_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)) { touch_shown = 0; touch_none(); source_up(TOUCH_SCREEN); pic.again = 1; }
         if (menu_open && menu_event(&e)) continue;
+        if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F7 || e.key.keysym.scancode == SDL_SCANCODE_F8)) {
+            if (!e.key.repeat && !menu_open) menu_asks = e.key.keysym.scancode == SDL_SCANCODE_F7 ? ASK_SAVE : ASK_LOAD;
+            continue;
+        }
         switch (e.type) {
         case SDL_QUIT: longjmp(done, 1);
         case SDL_APP_WILLENTERBACKGROUND: save(); save_options(); break;    /* Android may end it there */
@@ -467,6 +495,8 @@ static void on_frame(void)
     pace();
     events();
     while (menu_open) { show(); pace(); events(); }     /* the game stands still */
+    if (menu_said()) pic.again = 1;
+    fights();
 }
 
 /* ---- the start ---- */
@@ -520,7 +550,12 @@ int main(int argc, char **argv)
     pads_find();
     eng_clock_on_frame(on_frame);
     lift_on_exit(&done);
-    if (!setjmp(done)) while (eng_clock_run_frame()) {}
+    if (save_dir) state_begin(save_dir);
+    state_saved = saved;
+    switch (setjmp(done)) {
+    case 0: while (eng_clock_run_frame()) {} break;
+    case 3: state_go_on(); break;               /* it leaves by the others */
+    }
     save();
     if (!eng_m.exited) save_options();
     else if (!strstr(said, "Thank you for playing")) stop(said);

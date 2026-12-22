@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes and gamepad buttons, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons and saved fights, all off to begin with.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -74,6 +74,7 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 | Rumble | The gamepad shakes when you are hit, and a little when you hit |
 | Shake | The picture shakes at hard hits |
 | Music, effects | How loud |
+| Saved fights | Below |
 | Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
 
 Only the six buttons, the bosses, training and the speed change how the game plays.
@@ -109,6 +110,15 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 - The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
 - A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
   directions, as it can be in the original.
+
+### Saved Fights
+F7 saves the fight and F8 goes back to it, from anywhere in the game and after a restart too. "Saved Fights" in the
+extras does the same, and has five slots.
+
+- It works from FIGHT! to the end of a round, against the computer or in V.S., not in the bonus stages.
+- The music begins again. High scores and the keys chosen in Option Mode stay as they are now; the other options
+  are those of the saved fight.
+- They are next to the options, as `fight1.sav` to `fight5.sav`. A later version may not take them.
 
 ## Game Files
 Put these in `gamefiles/`:

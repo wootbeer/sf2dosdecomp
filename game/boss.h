@@ -21,6 +21,8 @@ uint8_t boss_special(uint8_t f, int n);
 /* how much a move counts, as entry 0Ah of the others' tables has it. In that table all of theirs are 0Ah */
 uint8_t boss_damage(uint8_t f, uint8_t move);
 
+extern uint16_t boss_results[2][4 * 4]; /* bou.c: their rows of the table of results */
+
 void boss_faces_make(void);             /* the small faces, from the large ones */
 void boss_face_draw(uint8_t f, int grey, int x, int y);
 void boss_ending(uint8_t f);

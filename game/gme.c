@@ -3,6 +3,7 @@
 #include "x86.h"
 #include "fight.h"
 #include "gme.h"
+#include "resume.h"
 
 #define quit_code 0x003E                /* far: put the machine back, show the message dx and end */
 #define config_file V16(0x3088)
@@ -490,20 +491,35 @@ static void round_load(void)
     clock_go();
 }
 
+/* an extra: into a saved fight (resume.h). No key is down, and the music begins again: the sound cards are not saved */
+Resume resume;
+static void fight_go_on(void)
+{
+    resume.now = 0;
+    key_clear_all();
+    ctl_stop();
+    al = music;
+    music_play();
+}
+
 // @lift 5083 near nocheck
 /* a round on stage dl, of the fighters ch and cl (80h: not there), played by al (1, 2 or both). bx:
  * how it ended (ROUND_...). Carry: the time was up */
 void round_play(void)
 {
-    round_over = 0;
-    is_paused = 0;
-    if (next_stage != 0xFF) {
-        dl = next_stage;
-        cl = dl >= CARS ? cl | 0x80 : dl;
+    if (resume.now) fight_go_on();
+    else {
+        round_over = 0;
+        is_paused = 0;
+        if (next_stage != 0xFF) {
+            dl = next_stage;
+            cl = dl >= CARS ? cl | 0x80 : dl;
+        }
+        round_load();
     }
-    round_load();
     int out_of_time = 0;
     for (;;) {
+        if (resume.frame && in_demo != 0xFF && stage < CARS) resume.frame();
         frame_run();
         ctl_paused = 0;
         if (is_paused == 0xFF) {
@@ -646,15 +662,17 @@ void menu_move(void)
 
 static void play_against_computer(uint8_t who)
 {
-    V8(0x4514) = 0;
-    V32(PLAYER_1 + 6) = 0;
-    V32(PLAYER_2 + 6) = 0;
-    manual_check();
-    al = who;
-    select_screen();
-    if (al & 0x80) return;
-    music = 0xFF;
-    versus_screen();
+    if (!resume.now) {
+        V8(0x4514) = 0;
+        V32(PLAYER_1 + 6) = 0;
+        V32(PLAYER_2 + 6) = 0;
+        manual_check();
+        al = who;
+        select_screen();
+        if (al & 0x80) return;
+        music = 0xFF;
+        versus_screen();
+    }
     tournament();
     str_close();
     music_stop();
@@ -702,6 +720,7 @@ void menu(void)
 /* the title, credits, drugs, demo and high scores until something is pressed, then the menu */
 void game_run(void)
 {
+    if (resume.now) { if (V8(0x4514) == 0xFF) versus(); else play_against_computer(0); }    /* then the title */
     for (;;) {
         music_back();
         al = same_fighters == 0xFF ? 5 : 0;

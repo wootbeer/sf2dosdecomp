@@ -1,5 +1,6 @@
 /* extras.c - the extras' settings and their menu (extras.h) */
 #include "extras.h"
+#include "state.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -22,7 +23,7 @@ static const struct { const char *label, *name; int *v, most, least, step; } ite
     { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
 };
 #define ITEMS ((int)(sizeof items / sizeof *items))
-enum { GAMEPADS = ITEMS, AS_ORIGINAL, CLOSE, ROWS };
+enum { FIGHTS = ITEMS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 
 /* the second page: the gamepads' buttons */
@@ -33,7 +34,19 @@ static const char *const pad_names[PAD_BUTTONS] = { "X", "Y", "A", "B", "LEFT SH
 static const char *const does_two[] = { "NOTHING", "BUTTON 1", "BUTTON 2" };
 static const char *const does_six[] = { "NOTHING", "LIGHT PUNCH", "MEDIUM PUNCH", "HEAVY PUNCH", "LIGHT KICK", "MEDIUM KICK", "HEAVY KICK" };
 enum { WHICH_PAD, FIRST_BUTTON, USUAL_BUTTONS = FIRST_BUTTON + PAD_BUTTONS, BACK, PAD_ROWS };
-static int pad_page, pad_at, which_pad;
+static int pad_at, which_pad;
+
+/* the third: saved fights */
+enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
+static int fight_at;
+int fight_slot, menu_asks;
+
+static enum { MAIN, PADS, SAVED } page;
+
+/* a word to the player, over the game */
+static const char *said_text; static int said_for;
+void menu_say(const char *text) { said_text = text; said_for = 100; }
+int menu_said(void) { return said_for && !--said_for; }
 
 /* ---- the file ---- */
 static char path[1024];
@@ -103,18 +116,35 @@ static void pad_key(int what)
     case MENU_DOWN: pad_at = (pad_at + 1) % PAD_ROWS; break;
     case MENU_LEFT: change_pad(-1); break;
     case MENU_RIGHT: change_pad(1); break;
-    case MENU_BACK: pad_page = 0; break;
+    case MENU_BACK: page = MAIN; break;
     case MENU_OK:
-        if (pad_at == BACK) pad_page = 0;
+        if (pad_at == BACK) page = MAIN;
         else if (pad_at == USUAL_BUTTONS) { memcpy(pad_does[which_pad][!!extras.six], usual[!!extras.six], PAD_BUTTONS); save(); }
         else change_pad(1);
         break;
     }
 }
 
+static void fight_key(int what)
+{
+    switch (what) {
+    case MENU_UP: fight_at = (fight_at + FIGHT_ROWS - 1) % FIGHT_ROWS; break;
+    case MENU_DOWN: fight_at = (fight_at + 1) % FIGHT_ROWS; break;
+    case MENU_LEFT: if (fight_at == SLOT) fight_slot = (fight_slot + STATES - 1) % STATES; break;
+    case MENU_RIGHT: if (fight_at == SLOT) fight_slot = (fight_slot + 1) % STATES; break;
+    case MENU_BACK: page = MAIN; break;
+    case MENU_OK:
+        if (fight_at == SLOT) fight_slot = (fight_slot + 1) % STATES;
+        else if (fight_at == FIGHTS_BACK) page = MAIN;
+        else { menu_asks = fight_at == SAVE ? ASK_SAVE : ASK_LOAD; menu_open = 0; }
+        break;
+    }
+}
+
 void menu_key(int what)
 {
-    if (pad_page) { pad_key(what); return; }
+    if (page == PADS) { pad_key(what); return; }
+    if (page == SAVED) { fight_key(what); return; }
     switch (what) {
     case MENU_UP: at = (at + ROWS - 1) % ROWS; break;
     case MENU_DOWN: at = (at + 1) % ROWS; break;
@@ -123,7 +153,8 @@ void menu_key(int what)
     case MENU_BACK: menu_open = 0; break;
     case MENU_OK:
         if (at == CLOSE) menu_open = 0;
-        else if (at == GAMEPADS) { pad_page = 1; pad_at = 0; }
+        else if (at == GAMEPADS) { page = PADS; pad_at = 0; }
+        else if (at == FIGHTS) { page = SAVED; fight_at = 0; }
         else if (at == AS_ORIGINAL) { extras = as_original; save(); }
         else if (items[at].most == 1) change(1);
         break;
@@ -133,9 +164,9 @@ void menu_key(int what)
 /* letters 5 wide and 7 high: a byte a row, the leftmost in bit 4 */
 static const uint8_t *glyph(char c)
 {
-    static const char known[] = "YVACEFGHILMNOPSTUWXDRBK0123456789.<>";
+    static const char known[] = "YVZACEFGHILMNOPSTUWXDRBK0123456789.<>";
     static const uint8_t bits[][7] = {
-        {17,17,10,4,4,4,4},{17,17,17,17,17,10,4},
+        {17,17,10,4,4,4,4},{17,17,17,17,17,10,4},{31,1,2,4,8,16,31},
         {14,17,17,31,17,17,17},{14,17,16,16,16,17,14},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
         {16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
         {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},{17,18,20,24,20,18,17},
@@ -155,6 +186,8 @@ void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size)
     }
 }
 
+static int page_rows(void) { return page == PADS ? PAD_ROWS : page == SAVED ? FIGHT_ROWS : ROWS; }
+
 static SDL_Rect box; static int box_row;         /* where it was drawn */
 
 void menu_touch(int x, int y)
@@ -162,8 +195,9 @@ void menu_touch(int x, int y)
     if (!box_row || x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
     const int down = y - box.y - box_row * 5 / 4, i = down / box_row;
     const int by = x < box.x + box.w * 3 / 4 ? -1 : 1;
-    if (down < 0 || i >= (pad_page ? PAD_ROWS : ROWS)) return;
-    if (pad_page) {
+    if (down < 0 || i >= page_rows()) return;
+    if (page == SAVED) { fight_at = i; fight_key(MENU_OK); return; }
+    if (page == PADS) {
         pad_at = i;
         if (i < USUAL_BUTTONS) change_pad(1); else pad_key(MENU_OK);
         return;
@@ -176,7 +210,14 @@ void menu_touch(int x, int y)
 static const char *row_text(int i, char *v, size_t most)
 {
     v[0] = 0;
-    if (pad_page) {
+    if (page == SAVED) {
+        if (i == SLOT) { snprintf(v, most, "%d", fight_slot + 1); return "SLOT"; }
+        if (i == SAVE) return "SAVE THIS FIGHT";
+        if (i == FIGHTS_BACK) return "BACK";
+        if (!state_text(fight_slot, v, most)) snprintf(v, most, "EMPTY");
+        return "LOAD";
+    }
+    if (page == PADS) {
         if (i == WHICH_PAD) { snprintf(v, most, "%d", which_pad + 1); return "GAMEPAD"; }
         if (i == USUAL_BUTTONS) return "AS THEY WERE";
         if (i == BACK) return "BACK";
@@ -184,6 +225,7 @@ static const char *row_text(int i, char *v, size_t most)
         snprintf(v, most, "%s", extras.six ? does_six[d] : does_two[d]);
         return pad_names[i - FIRST_BUTTON];
     }
+    if (i == FIGHTS) return "SAVED FIGHTS";
     if (i == GAMEPADS) return "GAMEPAD BUTTONS";
     if (i == AS_ORIGINAL) return "ALL AS THE ORIGINAL";
     if (i == CLOSE) return "CLOSE";
@@ -194,10 +236,20 @@ static const char *row_text(int i, char *v, size_t most)
 
 void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
 {
-    if (!menu_open) return;
-    const int rows = pad_page ? PAD_ROWS : ROWS, on = pad_page ? pad_at : at;
-    const char *const title = pad_page ? "GAMEPAD BUTTONS" : "EXTRAS";
-    const int size = p.h / 200 > 0 ? p.h / 200 : 1, w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2);
+    const int size = p.h / 200 > 0 ? p.h / 200 : 1;
+    if (!menu_open) {
+        if (!said_for) return;
+        const int sw = ((int)strlen(said_text) * 6 + 11) * size, sx = p.x + (p.w - sw) / 2, sy = p.y + p.h - 24 * size;
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 215);
+        SDL_RenderFillRect(r, &(SDL_Rect){ sx, sy, sw, 15 * size });
+        SDL_SetRenderDrawColor(r, 255, 220, 40, 255);
+        menu_text(r, said_text, sx + 6 * size, sy + 4 * size, size);
+        return;
+    }
+    const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : at;
+    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : "EXTRAS";
+    const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2);
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
     box = (SDL_Rect){ x, y, w, h }; box_row = row;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -206,7 +258,7 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
     SDL_SetRenderDrawColor(r, 230, 60, 20, 255);
     menu_text(r, title, x + (w - (int)strlen(title) * 6 * size) / 2, y + 4 * size, size);
     for (int i = 0; i < rows; i++) {
-        char v[16];
+        char v[24];
         const int ry = y + row * (i + 1) + 6 * size;
         const char *const label = row_text(i, v, sizeof v);
         if (i == on) SDL_SetRenderDrawColor(r, 255, 220, 40, 255); else SDL_SetRenderDrawColor(r, 200, 200, 200, 255);

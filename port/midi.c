@@ -59,6 +59,7 @@ static void program(int channel, int n)
     tsf_channel_set_bank_preset(m.synth, channel, bank, gs);
 }
 
+static void at_rest(void), control(int c, int what, int v);
 static void load(void)
 {
     size_t size;
@@ -69,12 +70,25 @@ static void load(void)
     if (!m.synth) { SDL_Log("no sound from the MT-32: there is no SoundFont, soundfont.sf2"); return; }
     tsf_set_output(m.synth, TSF_STEREO_INTERLEAVED, m.rate, 0);
     tsf_set_max_voices(m.synth, 96);
+    at_rest();
+}
+
+static void at_rest(void)
+{
     for (int c = 0; c < 16; c++) {
         if (c == DRUMS) tsf_channel_set_presetnumber(m.synth, c, CM_KIT, 1);    /* or the usual kit, if it has no such one */
         else program(c, 0);
         tsf_channel_set_pitchrange(m.synth, c, BEND_RANGE);
         tsf_channel_midi_control(m.synth, c, 7, 100);
     }
+}
+
+void midi_again(void)
+{
+    m.n = m.length = 0;
+    if (!m.synth) return;
+    for (int c = 0; c < 16; c++) { tsf_channel_sounds_off_all(m.synth, c); control(c, 121, 0); }
+    at_rest();
 }
 
 void midi_begin(int rate)
