@@ -13,7 +13,7 @@
   runs without any of the original's code. Only the command line is not read (`133D`).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont), Sound Blaster and speaker, keyboard, gamepads, saving.
 
-- **Extras so far.** Six buttons, playing as the four bosses, training, smooth motion, whole pixels, scanlines, volumes. The game in `game/` only tells
+- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, smooth motion, whole pixels, scanlines, volumes. The game in `game/` only tells
   the port what it draws (`game/watch.h`), and takes the six buttons, the bosses and training (`game/six.h`,
   `game/boss.h`, `game/train.h`, off in the rig's checks).
   It stays checked against the original.
@@ -29,7 +29,7 @@ Taken from what mmdos-duo and Operation Carnage have, and what suits this game. 
   are already 640 wide), upscaling, replacement packs
 - **Sound:** an exact MT-32 with the player's own ROMs (Munt), more effect channels, reverb, custom music
 - **Controls:** remapping
-- **Play:** save states, rewind, game speed, cheats
-- **Effects:** screen shake, rumble, hit flash, hit stop
+- **Play:** save states, rewind, cheats
+- **Effects:** hit flash, hit stop
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the
   rig checks anyway

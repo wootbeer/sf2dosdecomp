@@ -137,13 +137,14 @@ static void row(const uint8_t *p, int y, uint8_t *rgb)
 
 /* The PC's 320 x 200 filled a 4:3 screen, so its pixels are a little tall. They are first made larger by a
    whole number, then smoothly to the exact size, which keeps their edges sharp */
+static int shakes;                              /* display frames left */
 static void show(void)
 {
     int w, h, ow, oh;
     const uint8_t *p = extras.smooth ? smooth_picture() : NULL;
     const uint32_t hash = p ? hash_of(p) : eng_vga_hash();
-    if (hash == pic.hash && !pic.again && !touch_changed) return;
-    pic.hash = hash; pic.again = 0;
+    if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
+    pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_GetRendererOutputSize(renderer, &ow, &oh);
@@ -154,6 +155,11 @@ static void show(void)
         else if (ow * 3 > oh * 4) to.w = oh * 4 / 3;
         else to.h = ow * 3 / 4;
         to.x = (ow - to.w) / 2; to.y = (oh - to.h) / 2;
+        if (shakes && !menu_open) {             /* less and less, up to 3 of the game's pixels */
+            const int far = (shakes * to.h / 200 + 3) / 4;
+            to.x += shakes & 2 ? far : -far;
+            to.y += shakes & 1 ? far / 2 : -far / 2;
+        }
         int zoom = (to.h + h - 1) / h;
         if (zoom < 1) zoom = 1;
         if (zoom * w > 4096) zoom = 4096 / w;
@@ -324,6 +330,21 @@ static void pads_read(void)
     }
 }
 
+/* a hit: the one hit feels it, the one who did it a little, and a hard one shakes the picture */
+#define SHAKE_FRAMES 12
+#define HARD 17                                 /* health: a light one takes 8, a heavy one 17, and more at the higher levels */
+static void hit(int player, int points, int left)
+{
+    if (extras.shake && (points >= HARD || !left)) shakes = SHAKE_FRAMES;
+    if (extras.rumble) for (int n = 0; n < 2; n++) {
+        int force = 0x3000 + points * 0x0900;
+        if (!left) force = 0xFFFF;
+        if (n != player) force /= 3;
+        if (force > 0xFFFF) force = 0xFFFF;
+        if (pad[n].c) SDL_GameControllerRumble(pad[n].c, (Uint16)force, (Uint16)(force / 2), left ? 100 + points * 10 : 500);
+    }
+}
+
 /* ---- the extras' menu ---- */
 static void menu_switch(void)
 {
@@ -406,8 +427,9 @@ static void pace(void)
     static uint64_t due;
     const uint64_t second = SDL_GetPerformanceFrequency();
     uint64_t now = SDL_GetPerformanceCounter();
-    due += (uint64_t)(second / FRAME_RATE);
-    late = now > due + second / 70;
+    const uint64_t frame = (uint64_t)(second / FRAME_RATE * 100 / extras.speed);
+    due += frame;
+    late = now > due + frame;
     if (now > due + second / 10) due = now;     /* it was held up: do not hurry after it */
     for (; now < due; now = SDL_GetPerformanceCounter()) {
         const uint64_t ms = (due - now) * 1000 / second;
@@ -425,7 +447,7 @@ static void sound(void)
     /* the sound card's clock is not the PC's, so make a very little more or less */
     double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
     off = off > 1 ? 1 : off < -1 ? -1 : off;
-    const int n = audio_take(b, AUDIO_MOST, 1 + off * 0.005);
+    const int n = audio_take(b, AUDIO_MOST, (1 + off * 0.005) * 100 / extras.speed);      /* the notes keep their pitch */
     if (!audio || waiting > AUDIO_AHEAD * 4) return;
     if (!waiting) { static const int16_t none[AUDIO_AHEAD * 2]; SDL_QueueAudio(audio, none, sizeof none / 2); }
     SDL_QueueAudio(audio, b, n * 4);
@@ -435,6 +457,7 @@ static void on_frame(void)
 {
     if (IN_ATTRACT == 0xFF) set_up = 1;
     static int left_out;
+    if (shakes) shakes--;
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
     sound();
     pace();
@@ -489,6 +512,7 @@ int main(int argc, char **argv)
     find_soundfont();
     audio_begin();
     smooth_begin();
+    on_hit = hit;
     pads_find();
     eng_clock_on_frame(on_frame);
     lift_on_exit(&done);

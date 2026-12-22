@@ -56,6 +56,7 @@ static void show(void)
     part = NOTHING;
 }
 
+void (*on_hit)(int player, int points, int left);
 static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
 {
     Thing *t = now->n ? &now->thing[now->n - 1] : NULL;
@@ -106,6 +107,7 @@ static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
             if (at < W * H) { over[at] = x & 1 ? d >> 8 : d; over_set[at] = 1; }
         }
         break;
+    case WATCH_HIT: if (on_hit) on_hit(a, b, c); break;
     case WATCH_TYPING: game_typing = a; break;
     case WATCH_SHOW: show(); break;
     }

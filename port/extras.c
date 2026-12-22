@@ -3,19 +3,23 @@
 #include <stdio.h>
 #include <string.h>
 
-static const Extras as_original = { .music = 10, .effects = 10 };
-Extras extras = { .music = 10, .effects = 10 };
+#define AS_ORIGINALLY { .speed = 100, .music = 10, .effects = 10 }
+static const Extras as_original = AS_ORIGINALLY;
+Extras extras = AS_ORIGINALLY;
 int menu_open;
 
-static const struct { const char *label, *name; int *v, most; } items[] = {
-    { "SMOOTH MOTION", "smooth", &extras.smooth, 1 },
-    { "WHOLE PIXELS", "whole", &extras.whole, 1 },
-    { "SCANLINES", "lines", &extras.lines, 1 },
-    { "SIX BUTTONS", "six", &extras.six, 1 },
-    { "PLAY AS BOSSES", "bosses", &extras.bosses, 1 },
-    { "TRAINING", "training", &extras.training, 1 },
-    { "MUSIC", "music", &extras.music, 10 },
-    { "EFFECTS", "effects", &extras.effects, 10 },
+static const struct { const char *label, *name; int *v, most, least, step; } items[] = {
+    { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
+    { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
+    { "SCANLINES", "lines", &extras.lines, 1, 0, 1 },
+    { "SIX BUTTONS", "six", &extras.six, 1, 0, 1 },
+    { "PLAY AS BOSSES", "bosses", &extras.bosses, 1, 0, 1 },
+    { "TRAINING", "training", &extras.training, 1, 0, 1 },
+    { "GAME SPEED", "speed", &extras.speed, 150, 50, 10 },
+    { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
+    { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
+    { "MUSIC", "music", &extras.music, 10, 0, 1 },
+    { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
 };
 #define ITEMS ((int)(sizeof items / sizeof *items))
 enum { AS_ORIGINAL = ITEMS, CLOSE, ROWS };
@@ -42,7 +46,7 @@ void extras_load(const char *dir)
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
         if (sscanf(line, "%31[a-z]=%d", name, &v) != 2) continue;
-        for (int i = 0; i < ITEMS; i++) if (!strcmp(items[i].name, name) && v >= 0 && v <= items[i].most) *items[i].v = v;
+        for (int i = 0; i < ITEMS; i++) if (!strcmp(items[i].name, name) && v >= items[i].least && v <= items[i].most) *items[i].v = v;
     }
     fclose(f);
 }
@@ -53,7 +57,7 @@ static void change(int by)
     if (at >= ITEMS) return;
     int *v = items[at].v;
     if (items[at].most == 1) *v = !*v;
-    else { *v += by; if (*v < 0) *v = 0; if (*v > items[at].most) *v = items[at].most; }
+    else { *v += by * items[at].step; if (*v < items[at].least) *v = items[at].least; if (*v > items[at].most) *v = items[at].most; }
     save();
 }
 

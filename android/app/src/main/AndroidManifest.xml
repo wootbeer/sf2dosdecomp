@@ -4,6 +4,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <!-- allowBackup: the copied game files stay on the device -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:appCategory="game" android:hardwareAccelerated="true" android:theme="@style/App">
         <activity android:name=".StartActivity" android:exported="true" android:screenOrientation="sensorLandscape"

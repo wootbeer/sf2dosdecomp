@@ -3,6 +3,7 @@
 #include "fight.h"
 #include "train.h"
 #include "boss.h"
+#include "watch.h"
 
 /* ---- the start of a round ---- */
 
@@ -641,6 +642,7 @@ void damage(void)
     if ((int8_t)al < 0) al = 0;
     if (training) { since_hit[V8(p_obj(di) + OBJ_PLAYER)] = 0; if (al < 0x19) al = 0x19; }
     p_health(di) = al;
+    WATCH(WATCH_HIT, V8(p_obj(di) + OBJ_PLAYER), points, al, 0);
     if (al < 0x19) V8(0x43B9) = 0xFF;   /* nearly out */
     ax = a; bx = b; cx = c;
 }

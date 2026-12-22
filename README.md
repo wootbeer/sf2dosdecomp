@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, smooth motion, scanlines, whole pixels and volumes, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels and volumes, all off to begin with.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -70,9 +70,12 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 | Six buttons | A button for each strength, below |
 | Play as bosses | Balrog, Vega, Sagat and M. Bison can be chosen, below |
 | Training | Nobody is beaten: health comes back a second after the last hit, and the clock stands still. In a V.S. battle an opponent nobody plays just stands there. Esc ends the fight |
+| Game speed | 50 to 150 hundredths of the original's. The music goes with it and keeps its pitch |
+| Rumble | The gamepad shakes when you are hit, and a little when you hit |
+| Shake | The picture shakes at hard hits |
 | Music, effects | How loud |
 
-Only the six buttons, the bosses and training change how the game plays.
+Only the six buttons, the bosses, training and the speed change how the game plays.
 
 ### Playing as the Bosses
 From the next choice of fighters on, for one player or two. Alone, a boss has the other eight to beat and then the
