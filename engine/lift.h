@@ -6,7 +6,7 @@
 
 #define LIFT_SENTINEL 0xFFFF            /* the return address the C gives code it calls */
 
-enum { LIFT_OFF, LIFT_C, LIFT_VERIFY };
+enum { LIFT_OFF, LIFT_C, LIFT_VERIFY, LIFT_JUNK };
 extern int lift_mode;
 extern int lift_busy;                   /* the original runs for a check: no C, no interrupts */
 extern int lift_verifying;              /* the C runs for a check: no interrupts, no check inside it */

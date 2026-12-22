@@ -22,17 +22,21 @@
 #define OBJ_FIGHTER 0x37                /* times 2 */
 #define OBJ_MOVE 0x3D
 
-/* ---- still original ---- */
-#define RES_LOAD 0x36F0                 /* si: the resource */
-#define RES_REMOVE 0x37AF
-#define RES_OPEN 0x38E4                 /* si: the resource. es: its segment, cx: its size */
-#define RES_CLOSE 0x391C
-
 /* ---- in C, as the original calls them: values in registers ---- */
 void rand_next(void);
 void ai_info(void), ai_chance(void);
 void gfx_line_steps(void), gfx_mark(void), gfx_wait_retrace(void), pal_show(void);
 void key_clear_all(void), key_find(void);
+void file_open(void), file_read(void), file_seek(void), file_close(void), dos_alloc(void), dos_free(void);
+void font_char(void), font_text(void), str_free(void);
+void gfx_clip(void), gfx_draw_solid(void), gfx_draw(void), gfx_draw_small(void), gfx_grab(void), gfx_draw_res(void);
+void mem_keep_choice(void), mem_dos_only(void), mem_choice_back(void);
+void mem_alloc(void), mem_alloc_evict(void), mem_free(void);
+void mem_lock(void), mem_unlock(void), mem_lock_ax(void), mem_unlock_ax(void), mem_unlock_same_ax(void);
+void res_load(void), res_remove(void), res_open(void), res_close(void), res_evict(void), dec_load(void);
+void obj_unpack(void), obj_free(void), obj_forget_behind(void), sprite_size(void);
+void gfx_mark_all(void), pal_load(void), res_load_some(void), res_remove_some(void);
+void text_length(void);
 void score_add(void);
 void num_to_text(void);
 void face_other(void);

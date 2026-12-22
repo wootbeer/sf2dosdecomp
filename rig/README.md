@@ -15,7 +15,8 @@ make -C rig
 rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
 python3 tools/verify.py
 ```
-The second checks every routine in C over every script in `tests/`.
+The second checks every routine in C over every script in `tests/`. A script's first line can give
+options for the rig: `#! -m xms`.
 
 | Option | |
 |---|---|
@@ -25,6 +26,7 @@ The second checks every routine in C over every script in `tests/`.
 | `-v` | run the original, and check the C against it call by call |
 | `-vf` | the same, comparing the sign, overflow and parity flags too |
 | `-n N` | check up to N calls of each routine |
+| `-j` | run the original, but change what the markers say is junk |
 | `-l` | with `-v`, list each routine and its checks |
 | `-s DIR`, `-e N` | save the screen every N frames, as BMP |
 | `-H FILE` | a hash of the screen for each frame |

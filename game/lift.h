@@ -6,7 +6,10 @@
 enum { RET_NEAR, RET_FAR, RET_IRET };           /* how a routine returns */
 #define LIFT_NOCHECK 0x100                      /* or'd in: cannot be checked (it waits for a key) */
 
-typedef struct Lifted { uint16_t off; void (*fn)(void); const char *name; int ret; } Lifted;
+/* what a routine leaves junk in, that no caller uses: a bit for each register in the 8086's order, and */
+enum { JUNK_ES = 0x100, JUNK_CF = 0x200, JUNK_ZF = 0x400 };
+
+typedef struct Lifted { uint16_t off; void (*fn)(void); const char *name; int ret, junk; } Lifted;
 extern const Lifted lifted[];
 extern const int nlifted;
 #endif

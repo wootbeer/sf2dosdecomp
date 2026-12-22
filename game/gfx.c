@@ -297,14 +297,14 @@ void pal_keep_and_dim(void)
     dim(bx, cx, dl);
 }
 
-// @lift 1970 near
+// @lift 1970 near junk flags
 /* load cx colours from bx on, from the resource si */
 void pal_load(void)
 {
     uint16_t a = ax, c = cx, d = di, e = es, count = cx, to = PAL + bx * 3;
-    call_asm(RES_OPEN);
+    res_open();
     for (int i = 0; i < count * 3; i++) SET8(ds, to + i, M8(es, i));
-    call_asm(RES_CLOSE);
+    res_close();
     ax = a; cx = c; di = d; es = e;
 }
 
@@ -383,4 +383,56 @@ void pal_fade_out_part(void)
     fade_out();
     for (int i = 0; i < cx * 3; i++) V8(PAL + bx * 3 + i) = 0;
     set_cf(0); set_zf(0);
+}
+
+/* ---- pictures: ax wide, bx high, a byte for each pixel from es:si, at cx, dx ---- */
+
+static void draw(int clear)
+{
+    gfx_clip();
+    if (get_cf()) return;
+    gfx_mark();
+    for (uint16_t row = ax, rows = bx; rows; rows--, row += WIDTH, si += bp)
+        for (uint16_t x = 0; x < dx; x++) {
+            uint8_t c = M8(es, si++);
+            if (c || !clear) SET8(screen_buf, row + x, c);
+        }
+}
+
+// @lift 1EFE near junk ax bx cx dx si di bp es flags
+void gfx_draw_solid(void) { draw(0); }
+
+// @lift 1E28 near junk ax bx cx dx si di bp es flags
+/* colour 0 is clear */
+void gfx_draw(void) { draw(1); }
+
+// @lift 1CB2 near junk ax bx cx dx si di bp es flags
+/* the same, up to 16 wide */
+void gfx_draw_small(void) { draw(1); }
+
+// @lift 1FB3 near junk si di bp zf
+/* The other way: copy the picture there to es:si. ax, bx, cx, dx: the part inside the window. Carry:
+ * none of it is */
+void gfx_grab(void)
+{
+    uint16_t to = si;
+    gfx_clip();
+    if (get_cf()) return;
+    for (uint16_t y = 0; y < bx; y++)
+        for (uint16_t x = 0; x < dx; x++) SET8(es, to++, M8(screen_buf, ax + y * WIDTH + x));
+    ax = dx; dx = di;
+    set_cf(0);
+}
+
+// @lift 1E9B near junk flags
+/* draw the resource si, solid */
+void gfx_draw_res(void)
+{
+    Cpu keep = cpu;
+    res_open();
+    si = 0;
+    gfx_draw_solid();
+    si = keep.r[SI];
+    res_close();
+    cpu = keep;
 }

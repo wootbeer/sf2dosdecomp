@@ -23,15 +23,15 @@ void ai_range(void)
     set_cf(0); set_zf(n == 0);
 }
 
-// @lift 08D8 near
+// @lift 08D8 near junk flags
 /* al: entry bx of table ax/2 in the information on the object si's fighter (_aiGetInfo) */
 void ai_info(void)
 {
     uint16_t s = si, e = es;
     si = V16(0x60 + V8(si + OBJ_FIGHTER));
-    call_asm(RES_OPEN);
+    res_open();
     al = M8(es, bx + M16(es, ax));
-    call_asm(RES_CLOSE);
+    res_close();
     si = s; es = e;
 }
 

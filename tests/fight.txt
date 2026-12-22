@@ -1,3 +1,4 @@
+#! -m none
 # one player: the menu, the manual check, player select, a fight with every kind of move
 620 tap enter
 +140 tap enter

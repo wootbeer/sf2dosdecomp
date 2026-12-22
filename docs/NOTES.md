@@ -106,7 +106,14 @@ for each of the 12).
 | Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
 | Effects | `SBDRIVER.DRV` by far call, or the PC speaker |
 
+## Memory
+Blocks under 12 KB can go in EMS or XMS, in pages of 128 bytes. Such a block's segment is A000h + its
+first page. To use one it is copied to one of two buffers in DOS memory (`3118`), and back afterwards
+(`3149`). If memory runs out, the resource not used for longest is freed (`37C8`).
+
 ## Bugs in the original
+- **Stages are never fully let go.** `3F88` frees a stage's 10 top strips, then loads the 10 bottom ones
+  again instead of freeing them (it calls `38C6`, not `38D5`).
 - **Typing can lose a letter.** The 50 Hz clock reads the players' keys and clears each one's "newly
   pressed" bit (`4F29`), and the typing prompts look at the same bit (`2F84`). A letter that is also a
   player's key, such as X or Z, is lost when the clock gets there first. This can make the KIXX

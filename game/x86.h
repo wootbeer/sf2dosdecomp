@@ -46,7 +46,7 @@ static inline void SET16(uint16_t s, uint16_t o, uint16_t v) { wb(LIN(s, o), v);
 
 /* a variable in the game's data segment, to read or set */
 #define GAME_DATA_PARA 0x0AA4
-extern uint16_t game_dseg;
+extern uint16_t game_dseg, lift_code_seg;
 typedef uint16_t __attribute__((may_alias, aligned(1))) u16a;
 #define V8(off) (eng_m.mem[LIN(game_dseg, (off))])
 #define V16(off) (*(u16a *)&eng_m.mem[LIN(game_dseg, (off))])
@@ -63,6 +63,7 @@ static inline void push16(uint16_t v) { sp -= 2; SET16(ss, sp, v); }
 static inline uint16_t pop16(void) { uint16_t v = M16(ss, sp); sp += 2; return v; }
 
 void call_asm(uint16_t off);            /* call the routine at off, original or C */
+#define fatal(off) call_asm(off)        /* stop the game with the message at off: does not return */
 void call_far(uint16_t seg, uint16_t off, int pushf);
 void dos_int(int n);                    /* an interrupt: BIOS, DOS or the game's own */
 void jmp_far(uint16_t seg, uint16_t off);       /* leave by a far jump instead of returning */

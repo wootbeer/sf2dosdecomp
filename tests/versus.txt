@@ -1,3 +1,4 @@
+#! -m xms
 # V.S. battle: both players on the keyboard
 620 tap enter
 +140 tap enter

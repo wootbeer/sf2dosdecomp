@@ -25,8 +25,17 @@ all memory, every register, the carry and zero flags, and what was sent to the p
 - Every other call of a routine is checked, so the routines it calls get checked by themselves too.
 - Only calls that the scripts make are checked. `verify.py` lists the routines that are never called.
 
-If a register or flag differs but no caller uses it, set it in the C anyway. That is simpler than
-proving it.
+## Junk
+Many routines leave junk in registers or flags that no caller uses. Say so in the marker, and it is not
+compared:
+```c
+// @lift 1EFE near junk ax bx cx dx si di bp es flags
+```
+`python3 tools/verify.py --junk` tests that. It changes the junk each time the original returns from
+such a routine, and the pictures and sounds of the whole run must stay the same.
+
+## Stopping With a Message
+`fatal(0x3029)` runs the original's own code at that address, which shows the message and ends the game.
 
 ## Not Done
 The C takes no emulated time, so a run with `-c` drifts from one without: the same script gives a

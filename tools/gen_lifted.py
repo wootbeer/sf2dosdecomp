@@ -3,14 +3,16 @@
   python3 tools/gen_lifted.py
 
 A routine is marked on the line before its comment or definition, with its offset in the code segment
-and how it returns (near, far or iret), and nocheck if the rig cannot check it (it waits for a key):
+and how it returns (near, far or iret). Then nocheck if the rig cannot check it (it waits for a key),
+and junk with what it leaves of no use to any caller: registers, cf, zf, or flags for both.
     // @lift 7F49 near
     void rand_next(void)
 """
 import glob, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MARK = re.compile(r'\s*//\s*@lift\s+([0-9A-Fa-f]{4})\s+(near|far|iret)(\s+nocheck)?\s*$')
+MARK = re.compile(r'\s*//\s*@lift\s+([0-9A-Fa-f]{4})\s+(near|far|iret)(\s+nocheck)?(?:\s+junk((?:\s+\w+)+))?\s*$')
+JUNK = {'ax': 1, 'cx': 2, 'dx': 4, 'bx': 8, 'bp': 0x20, 'si': 0x40, 'di': 0x80, 'es': 0x100, 'cf': 0x200, 'zf': 0x400, 'flags': 0x600}
 FUNC = re.compile(r'\s*void\s+(\w+)\s*\(\s*void\s*\)')
 
 
@@ -33,11 +35,12 @@ def main():
             off = int(m.group(1), 16)
             if off in rows:
                 raise SystemExit('%s: %04X is already %s' % (where, off, rows[off][0]))
-            rows[off] = (f.group(1), 'RET_' + m.group(2).upper() + (' | LIFT_NOCHECK' if m.group(3) else ''))
+            rows[off] = (f.group(1), 'RET_' + m.group(2).upper() + (' | LIFT_NOCHECK' if m.group(3) else ''),
+                         sum(JUNK[j] for j in (m.group(4) or '').split()))
     out = ['/* lifted.c - made by tools/gen_lifted.py from the @lift markers. Do not edit. */', '#include "lift.h"', '']
     out += ['void %s(void);' % rows[o][0] for o in sorted(rows)]
     out += ['', 'const Lifted lifted[] = {']
-    out += ['    { 0x%04X, %s, "%s", %s },' % (o, rows[o][0], rows[o][0], rows[o][1]) for o in sorted(rows)] or ['    { 0, 0, 0, 0 },']
+    out += ['    { 0x%04X, %s, "%s", %s, 0x%X },' % (o, rows[o][0], rows[o][0], rows[o][1], rows[o][2]) for o in sorted(rows)] or ['    { 0, 0, 0, 0, 0 },']
     out += ['};', 'const int nlifted = %d;' % len(rows), '']
     p = os.path.join(ROOT, 'game', 'lifted.c')
     new = '\n'.join(out)

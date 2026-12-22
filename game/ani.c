@@ -99,20 +99,20 @@ void knock_down(void)
 /* the resource with a fighter's animations */
 #define ANIMATIONS(fighter) V16(0x27E + (fighter))
 
-// @lift 0BFD near
+// @lift 0BFD near junk flags
 /* al: the 4th byte of the animation the object is in */
 void ani_byte_3(void)
 {
     uint16_t s = si, e = es;
     ax = si;
     si = ANIMATIONS(obj8(OBJ_FIGHTER));
-    call_asm(RES_OPEN);
+    res_open();
     al = M8(es, V16(s + 0x20) + 3);
-    call_asm(RES_CLOSE);
+    res_close();
     si = s; es = e;
 }
 
-// @lift 0B7F near
+// @lift 0B7F near junk flags
 /* The object's animation frame: al its sprite, cx, dx its movement. Its flags go to the object and
  * the player */
 void ani_frame(void)
@@ -120,7 +120,7 @@ void ani_frame(void)
     uint16_t s = si, e = es, ani = obj16(0x20);
     si = ANIMATIONS(obj8(OBJ_FIGHTER));
     ax = s;
-    call_asm(RES_OPEN);
+    res_open();
     uint16_t frame = M16(es, ani) + V8(s + 0x32);
     uint8_t kind = M8(es, ani + 2), flags = M8(es, frame + 3);
     player_flags = (player_flags & ~0x20) | (kind & 0x20);
@@ -131,6 +131,6 @@ void ani_frame(void)
     al = M8(es, frame);
     V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~8) | (flags & 8);
     V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~4) | (V8(s + OBJ_FACING) ^ ah);
-    call_asm(RES_CLOSE);
+    res_close();
     si = s; es = e;
 }

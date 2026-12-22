@@ -25,11 +25,21 @@ static uint8_t touched[1 << 20];
 typedef struct { uint16_t ip, seg, stack; } Return;
 static int returned(const Return *r) { return cpu.ip == r->ip && cpu.s[CS] == r->seg && sp == r->stack; }
 
+/* make what l leaves as junk the same as in s, so it is not compared */
+static void ignore_junk(const Lifted *l, const EngMachine *s)
+{
+    for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] = s->cpu.r[r];
+    if (l->junk & JUNK_ES) es = s->cpu.s[ES];
+    uint16_t f = (l->junk & JUNK_CF ? F_CF : 0) | (l->junk & JUNK_ZF ? F_ZF : 0);
+    cpu.flags = (cpu.flags & ~f) | (s->cpu.flags & f);
+}
+
 static int run_and_compare(const Lifted *l, int i, const char *how)
 {
     lift_verifying = 1;
     lift_run_c(l);
     lift_verifying = 0;
+    ignore_junk(l, result);
     if (!eng_snap_diff(result, flag_mask, 0)) return 1;
     if (++st[i].fails <= 3) {
         fprintf(stderr, "MISMATCH %s (%04X), call %d%s:\n", l->name, l->off, st[i].checks, how);
@@ -86,6 +96,34 @@ static int check(const Lifted *l)
     return -1;
 }
 
+/* ---- rig -j: the original, with other junk ---- */
+/* Each time a routine marked junk returns, what it leaves as junk is changed. If the game then plays
+ * the same, nothing uses it. */
+static struct { Return ret; const Lifted *l; } inside[256];
+static int ninside;
+
+static int enter(const Lifted *l)
+{
+    if (l->junk && l->ret == RET_NEAR && ninside < 256) {
+        inside[ninside].ret = (Return){ M16(ss, sp), cpu.s[CS], (uint16_t)(sp + 2) };
+        inside[ninside++].l = l;
+    }
+    return -1;
+}
+
+static void leave(void)
+{
+    while (ninside && sp >= inside[ninside - 1].ret.stack) {
+        const Lifted *l = inside[--ninside].l;
+        if (!returned(&inside[ninside].ret)) continue;
+        for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] ^= 0xFFFF;
+        if (l->junk & JUNK_ES) es ^= 0xFFFF;
+        if (l->junk & JUNK_CF) cpu.flags ^= F_CF;
+        if (l->junk & JUNK_ZF) cpu.flags ^= F_ZF;
+        st[l - lifted].checks++;
+    }
+}
+
 /* ---- which of the original's code ran ---- */
 static uint8_t cov[0x10000];
 static const char *cov_file;
@@ -97,7 +135,8 @@ void verify_init(int strict, int lim, const char *covf)
     before = eng_snap_new(); result = eng_snap_new();
     flag_mask = F_CF | F_ZF | (strict ? F_SF | F_OF | F_PF : 0);
     limit = lim;
-    lift_check = check;
+    lift_check = lift_mode == LIFT_JUNK ? enter : check;
+    if (lift_mode == LIFT_JUNK) { lift_original = leave; return; }
     if ((cov_file = covf)) lift_original = original;
 }
 
@@ -115,6 +154,8 @@ static void save_coverage(void)
 int verify_report(int list)
 {
     if (cov_file) save_coverage();
+    if (lift_mode == LIFT_JUNK && list)
+        for (int i = 0; i < nlifted; i++) if (lifted[i].junk) printf("  %04X %-24s %d times\n", lifted[i].off, lifted[i].name, st[i].checks);
     if (lift_mode != LIFT_VERIFY) return 0;
     int total = 0, bad = 0, used = 0;
     for (int i = 0; i < nlifted; i++) {

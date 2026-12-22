@@ -149,6 +149,7 @@ int main(int argc, char **argv)
     for (int i = 2; i < argc; i++) {
         const char *o = argv[i];
         if (!strcmp(o, "-c")) mode = LIFT_C;
+        else if (!strcmp(o, "-j")) mode = LIFT_JUNK;
         else if (!strcmp(o, "-v")) mode = LIFT_VERIFY;
         else if (!strcmp(o, "-vf")) { mode = LIFT_VERIFY; strict = 1; }
         else if (!strcmp(o, "-l")) run.list = 1;

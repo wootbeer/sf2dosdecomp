@@ -3,7 +3,7 @@
 
 #define rand_a V16(0x3CD0)              /* the random numbers' state, set from the clock at 7F3C */
 #define rand_b V16(0x3CD2)
-#define bit_mask(n) V8(0x3CD4 + (n))    /* 1 << n, from a table */
+#define bit_mask(n) V8(0x3CD4 + (n))    /* 80h >> n, from a table */
 
 // @lift 7F49 near
 /* the next random number in ax */
