@@ -68,7 +68,7 @@ void regs_ctl_reset_keys(void) { ctl_reset_keys(); }
 
 /* ---- the logs ---- */
 
-// @lift 4C42 near junk ax cx di flags
+// @lift 4C42 near junk ax cx di es flags
 void regs_log_clear(void) { log_clear(di, ax); }
 // @lift 4C27 near junk flags
 void regs_log_clear_both(void) { log_clear_both(); }
