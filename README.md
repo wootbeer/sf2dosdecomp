@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** smooth motion, scanlines, whole pixels and volumes, all off to begin with.
+- **Extras:** six buttons, smooth motion, scanlines, whole pixels and volumes, all off to begin with.
 - **Next:** more extras, then the Steam Deck and Android. See [docs/PLAN.md](docs/PLAN.md).
 
 The branch [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) is kept for history: the
@@ -45,9 +45,26 @@ It takes another folder too: `sf2 path/to/game`.
 | Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
 | Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
 | Scanlines | Dark lines, as on a monitor of the time |
+| Six buttons | A button for each strength, below |
 | Music, effects | How loud |
 
-None of them changes what happens in the game.
+Only the six buttons change how the game plays.
+
+### Six Buttons
+The original has every light, medium and heavy punch and kick, but one or two buttons for them: down gives
+the light one, sideways the medium and up the heavy. With this extra each has a button:
+
+| | Light, medium, heavy punch | Light, medium, heavy kick |
+|---|---|---|
+| Gamepad (Xbox names) | X, Y, RB | A, B, RT |
+| Player 1's keys | U I O | J K L |
+| Player 2's keys | R T Y | F G H |
+
+- Hold down to crouch, as usual. Throws: up close, hold left or right with a medium or heavy button.
+- For a special move, any punch button or any kick button will do. The game has one strength of each.
+- The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
+- A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
+  directions, as it can be in the original.
 
 ## Game Files
 Put these in `gamefiles/`:

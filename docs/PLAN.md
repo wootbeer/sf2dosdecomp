@@ -13,8 +13,9 @@
   runs without any of the original's code. Only the command line is not read (`133D`).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, Sound Blaster and speaker, keyboard, gamepads, saving.
 
-- **Extras so far.** Smooth motion, whole pixels, scanlines, volumes. They are all in `port/`: the game in
-  `game/` only tells the port what it draws (`game/watch.h`), and stays checked against the original.
+- **Extras so far.** Six buttons, smooth motion, whole pixels, scanlines, volumes. The game in `game/` only tells
+  the port what it draws (`game/watch.h`), and takes the six buttons (`game/six.h`, off in the rig's checks).
+  It stays checked against the original.
 - **For history.** The branch `original` has everything from before the extras.
 
 ## Next
@@ -27,8 +28,7 @@ Taken from what mmdos-duo and Operation Carnage have, and what suits this game. 
   are already 640 wide), upscaling, replacement packs
 - **Sound:** the MIDI music through a built-in synth or a SoundFont, more effect
   channels, stereo, reverb, custom music
-- **Controls:** remapping, touch, six buttons (the original has one or two: which punch or kick it is
-  goes by the direction)
+- **Controls:** remapping, touch
 - **Play:** save states, rewind, game speed, training mode, playing as the four bosses, cheats
 - **Effects:** screen shake, rumble, hit flash, hit stop
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the

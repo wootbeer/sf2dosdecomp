@@ -15,6 +15,7 @@
 #include "../engine/ports.h"
 #include "../engine/vga.h"
 #include "../game/x86.h"
+#include "../game/six.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -197,6 +198,22 @@ static uint8_t pc_key(SDL_Scancode k)
     return 0;
 }
 
+/* six buttons on the keyboard, if the key is not one that is chosen in the game: U I O and J K L for player 1,
+   R T Y and F G H for player 2 */
+#define KEYS_1 0x2F1E                           /* six pairs: a key, and what it does */
+#define KEYS_2 0x2F2A
+static uint8_t six_keys[2];
+static void six_key(SDL_Scancode k, int down)
+{
+    static const SDL_Scancode keys[2][6] = {
+        { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L },
+        { SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H } };
+    for (int i = 0; i < 6; i++) if (down && (V8(KEYS_1 + i * 2) == pc_key(k) || V8(KEYS_2 + i * 2) == pc_key(k))) return;
+    for (int n = 0; n < 2; n++) for (int i = 0; i < 6; i++) if (keys[n][i] == k) {
+        if (down) six_keys[n] |= 1 << i; else six_keys[n] &= ~(1 << i);
+    }
+}
+
 /* what holds each key down: a bit for the keyboard, and one for each gamepad */
 static uint8_t held[128];
 static uint8_t repeats; static int repeat_in;
@@ -221,16 +238,14 @@ static void key_repeat(void)
     repeat_in = REPEAT_NEXT;
 }
 
-static void all_up(int who) { for (int i = 1; i < 128; i++) if (held[i] & who) key(i, who, 0); }
+static void all_up(int who) { if (who & 1) six_keys[0] = six_keys[1] = 0; for (int i = 1; i < 128; i++) if (held[i] & who) key(i, who, 0); }
 
 /* ---- gamepads ---- */
 /* The first plays as player 1's keys, whatever they are set to in the game, and the second as player 2's */
-#define KEYS_1 0x2F1E                           /* six pairs: a key, and what it does */
-#define KEYS_2 0x2F2A
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, BUTTON_1 = 0x20, BUTTON_2 = 0x40 };
 #define QUESTION_ANSWERED V8(0x4E3E)
 
-static struct { SDL_GameController *c; uint8_t now[128]; int let_go; } pad[2];       /* let_go: what closed the menu is not for the game */
+static struct { SDL_GameController *c; uint8_t now[128], six; int let_go; } pad[2];       /* let_go: what closed the menu is not for the game */
 
 static void pads_find(void)
 {
@@ -245,17 +260,20 @@ static void pads_read(void)
     for (int n = 0; n < 2; n++) {
         SDL_GameController *c = pad[n].c;
         if (!c) continue;
-        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; all_up(2 << n); memset(pad[n].now, 0, 128); continue; }
+        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; all_up(2 << n); memset(pad[n].now, 0, 128); pad[n].six = 0; continue; }
 #define B(b) SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_##b)
         const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
         const int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) |
-            (B(DPAD_RIGHT) || x > far ? RIGHT : 0) | (B(X) || B(Y) ? BUTTON_1 : 0) | (B(A) || B(B) ? BUTTON_2 : 0);
+            (B(DPAD_RIGHT) || x > far ? RIGHT : 0) | (extras.six ? 0 : (B(X) || B(Y) ? BUTTON_1 : 0) | (B(A) || B(B) ? BUTTON_2 : 0));
+        const int six_now = !extras.six ? 0 : (B(X) ? SIX_LP : 0) | (B(Y) ? SIX_MP : 0) | (B(RIGHTSHOULDER) ? SIX_HP : 0) | (B(A) ? SIX_LK : 0) | (B(B) ? SIX_MK : 0) |
+            (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far ? SIX_HK : 0);
         uint8_t now[128] = { 0 };
         for (int i = 0; i < 6; i++) {
             const uint16_t k = (n ? KEYS_2 : KEYS_1) + i * 2;
             if (what & V8(k + 1)) now[V8(k) & 0x7F] = 1;
         }
-        if (pad[n].let_go) { if (what || B(START) || B(BACK)) continue; pad[n].let_go = 0; }
+        if (pad[n].let_go) { if (what || six_now || B(START) || B(BACK)) continue; pad[n].let_go = 0; }
+        pad[n].six = six_now;
         if (B(START)) now[0x1C] = 1;            /* Enter */
         if (B(BACK)) now[0x01] = 1;             /* Esc */
 #undef B
@@ -270,7 +288,7 @@ static void menu_switch(void)
 {
     menu_open = !menu_open;
     all_up(1); all_up(2); all_up(4);
-    for (int n = 0; n < 2; n++) { memset(pad[n].now, 0, sizeof pad[n].now); pad[n].let_go = 1; }
+    for (int n = 0; n < 2; n++) { memset(pad[n].now, 0, sizeof pad[n].now); pad[n].six = 0; pad[n].let_go = 1; }
     pic.again = 1;
 }
 
@@ -319,14 +337,16 @@ static void events(void)
             if (e.key.repeat) break;
             if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
             if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
-            if (!menu_open) key(pc_key(e.key.keysym.scancode), 1, 1);
+            if (!menu_open) { key(pc_key(e.key.keysym.scancode), 1, 1); six_key(e.key.keysym.scancode, 1); }
             break;
-        case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); break;
+        case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); six_key(e.key.keysym.scancode, 0); break;
         }
     }
     if (menu_open) return;
     pads_read();
     key_repeat();
+    six.on = extras.six;
+    for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | pad[n].six;
 }
 
 /* wait until the next frame is due */

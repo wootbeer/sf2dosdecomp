@@ -3,14 +3,15 @@
 #include <stdio.h>
 #include <string.h>
 
-static const Extras as_original = { 0, 0, 0, 10, 10 };
-Extras extras = { 0, 0, 0, 10, 10 };
+static const Extras as_original = { .music = 10, .effects = 10 };
+Extras extras = { .music = 10, .effects = 10 };
 int menu_open;
 
 static const struct { const char *label, *name; int *v, most; } items[] = {
     { "SMOOTH MOTION", "smooth", &extras.smooth, 1 },
     { "WHOLE PIXELS", "whole", &extras.whole, 1 },
     { "SCANLINES", "lines", &extras.lines, 1 },
+    { "SIX BUTTONS", "six", &extras.six, 1 },
     { "MUSIC", "music", &extras.music, 10 },
     { "EFFECTS", "effects", &extras.effects, 10 },
 };
@@ -73,11 +74,11 @@ void menu_key(int what)
 /* letters 5 wide and 7 high: a byte a row, the leftmost in bit 4 */
 static const uint8_t *glyph(char c)
 {
-    static const char known[] = "ACEFGHILMNOPSTUWXDR0123456789.<>";
+    static const char known[] = "ACEFGHILMNOPSTUWXDRB0123456789.<>";
     static const uint8_t bits[][7] = {
         {14,17,17,31,17,17,17},{14,17,16,16,16,17,14},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
         {16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
-        {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},
+        {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},
         {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,6,8,16,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
         {0,0,0,0,0,12,12},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
     };

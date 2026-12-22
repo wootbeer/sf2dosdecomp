@@ -1,6 +1,7 @@
 /* ai.c - the computer player */
 #include "x86.h"
 #include "fight.h"
+#include "six.h"
 
 #define x_1 V16(0x3BA9)                 /* where each fighter stands, across the stage */
 #define x_2 V16(0x3BCC)
@@ -191,6 +192,35 @@ void ai_choose(void)
 #define simple_controls V8(0x302A)
 enum { CTL_LEFT = 4, CTL_RIGHT = 8, CTL_BUTTON = 0x10, CTL_BUTTON_2 = 0x20 };
 
+void log_add(void);                     /* ctl.c */
+
+/* six buttons (six.h): the direction of that strength, for the tables of moves. al: the
+   controls. 0: it was one of the game's own buttons */
+static int six_move(void)
+{
+    const int kicks = !(al & CTL_BUTTON_2), n = obj8(OBJ_PLAYER);
+    const uint8_t pressed = kicks ? six.pressed[n] >> 3 : six.pressed[n] & SIX_PUNCHES;
+    six.pressed[n] = 0;
+    if (!pressed) return 0;
+    if (obj8(OBJ_MOVE) == MOVE_RISE || obj8(OBJ_MOVE) == MOVE_GO_DOWN)
+        obj8(OBJ_ANI_FLAGS) |= ANI_FREE;        /* do not lose it while he crouches down or gets up */
+    const uint8_t held = obj8(OBJ_FACING) & 4 ? six.way[n] : V8(0x254 + six.way[n]);    /* as if he faced left */
+    const uint8_t across = held & (CTL_LEFT | CTL_RIGHT);
+    const uint8_t way = pressed & SIX_HP ? 1 | across : pressed & SIX_MP ? CTL_LEFT : 2 | across;
+    uint16_t state = p_flags(di) & P_STATE;
+    if (state != IN_AIR) state = held & 2 ? CROUCHES : STANDS;            /* what he wants to do now */
+    const uint16_t table = kicks ? 0x14 : 0x12, row = DIRECTION(way) * 8 + state * 64;
+    const uint8_t fighter = obj8(OBJ_FIGHTER);
+    si = fighter_ai(fighter);
+    res_open();
+    al = M8(es, M16(es, table) + row + range);
+    const int must_touch = al == 0xC && fighter == 0xC && V8(0x1684) != 0xFF;     /* Dhalsim: he would do nothing */
+    if (must_touch || (al >= MOVE_THROW && al <= MOVE_HOLD_LAST && !across))        /* a throw needs a direction */
+        al = M8(es, M16(es, table) + row + 7);
+    res_close();
+    return 1;
+}
+
 /* al: the move of the controls al, read by the player as he stands. bp: the controls */
 static void move_of_controls(void)
 {
@@ -218,6 +248,10 @@ static void move_of_controls(void)
         if (bl == 0xFF) bl = 0;
     }
     const uint16_t a = ax, b = bx, d = di, s = si;
+    if (six.on && six.pressed[obj8(OBJ_PLAYER)]) {      /* the log is a tick behind: the button would be missing */
+        al = V8(bp + 7); di = obj8(OBJ_PLAYER) ? 0x2F95 : 0x2F4B;
+        log_add();
+    }
     ah = obj8(OBJ_PLAYER);
     V8(0x3027) = obj8(OBJ_FACING) & 4 ? 0 : 0xFF;
     si = 0x78 + obj8(OBJ_FIGHTER) * 4;
@@ -230,6 +264,7 @@ static void move_of_controls(void)
         if (ah == 8 && al == 0x35) al = 0x33;
         return;
     }
+    if (six.on && six_move()) return;
     uint16_t row, table, state = p_flags(di) & P_STATE;
     const int weak = V8(bp + 6) & 4;
     if (!(al & 0xF)) {

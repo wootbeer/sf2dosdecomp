@@ -1,5 +1,6 @@
 /* ctl.c - keyboard, joysticks, and what each player presses */
 #include "x86.h"
+#include "six.h"
 
 /* ---- keys ---- */
 #define any_key V8(0x1975)
@@ -79,6 +80,7 @@ void ctl_clear(void)
     ctl_last(di) = 0;
     ctl_buttons(di) = 0;
     ctl_now(di) = 0;
+    six.pressed[di == CTL_2] = 0;
 }
 
 // @lift 4D29 near
@@ -134,11 +136,28 @@ void ctl_buttons_or_enter(void)
     flags_al();
 }
 
+Six six;
+
+/* six buttons (six.h): add what is held to al, as the game's two buttons */
+static void six_read(void)
+{
+    const int n = di == CTL_2;
+    const uint8_t now = six.now[n], new = now & ~six.last[n];
+    six.last[n] = now;
+    six.pressed[n] |= new;
+    if (new) six.way[n] = al & 0xF;
+    if (now & SIX_PUNCHES) al |= 0x30;
+    if (now & SIX_KICKS) al |= 0x50;
+    if (new & SIX_PUNCHES) ctl_last(di) &= ~0x30;       /* pressed again, even if another punch is held */
+    if (new & SIX_KICKS) ctl_last(di) &= ~0x50;
+}
+
 // @lift 4DD5 near
 /* read the controls di, which are of kind bx */
 void ctl_read(void)
 {
     call_asm(V16(0x2F37 + bx));         /* al: directions 0Fh, buttons 10h and 60h */
+    if (six.on && bx) six_read();
     if (al & 0x10) ctl_state(di) |= 2;
     else if (ctl_state(di) & 2) ctl_state(di) = (ctl_state(di) & ~2) | 1;
     bh = al;

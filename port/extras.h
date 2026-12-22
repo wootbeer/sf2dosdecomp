@@ -8,6 +8,7 @@ typedef struct {
     int smooth;                         /* pictures in between the game's */
     int whole;                          /* make the pixels larger by a whole number only, and square */
     int lines;                          /* dark lines, as on a monitor of the time */
+    int six;                            /* six buttons: a button for each strength of punch and kick */
     int music, effects;                 /* loudness, 0 to 10 */
 } Extras;
 extern Extras extras;
