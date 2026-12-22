@@ -90,7 +90,7 @@ void ai_idle(void)
 {
     ax = p_flags(di) & P_STATE;
     ah = al;
-    al = ah == STANDS ? MOVE_CROUCH : MOVE_STAND;
+    al = ah == CROUCHES ? MOVE_CROUCH : MOVE_STAND;
 }
 
 static void open_ai(uint16_t resource) { si = resource; res_open(); }
@@ -106,11 +106,11 @@ void ai_answer(void)
     ah = al;
     if ((p_flags2(di) & P2_JUST_HIT) && !(p_flags(di) & P_SHOT)) return;
     al = obj8(OBJ_MOVE);
-    if (al == MOVE_BLOCK || al == MOVE_BLOCK_LOW) { set_cf(0); return; }
+    if (al == MOVE_BLOCK_LOW || al == MOVE_BLOCK) { set_cf(0); return; }
     ai_chance();
     if (get_cf()) {
         ah = p_flags(bx) & P_STATE;
-        al = ah == CROUCHES ? MOVE_BLOCK_LOW : MOVE_BLOCK;
+        al = ah == STANDS ? MOVE_BLOCK : MOVE_BLOCK_LOW;
         set_cf(0);
         return;
     }
@@ -204,7 +204,7 @@ static void move_of_controls(void)
         if (!(al & CTL_BUTTON)) {
             if ((ah & P_ATTACKS) && (ah = p_flags(di) & P_STATE) != IN_AIR
                 && (al & (obj8(OBJ_FACING) & 4 ? CTL_LEFT : CTL_RIGHT))) {      /* back: block */
-                al = ah == CROUCHES ? MOVE_BLOCK_LOW : MOVE_BLOCK;
+                al = ah == STANDS ? MOVE_BLOCK : MOVE_BLOCK_LOW;
                 return;
             }
             ax = (p_flags(di) & P_STATE) * 8;

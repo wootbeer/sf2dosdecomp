@@ -293,7 +293,7 @@ void rule_a(void)
     set_cf(0);
     if (shot) return;
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x35) { ax = p_flags(si) & P_STATE; set_cf(al != STANDS); }
+    if (al == 0x35) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
 }
 
 // @lift 22E4 near junk ax zf
@@ -301,7 +301,7 @@ void rule_8(void)
 {
     set_cf(0);
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x34) { ax = p_flags(si) & P_STATE; set_cf(al != STANDS); }
+    if (al == 0x34) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
 }
 
 // @lift 22F7 near junk ax zf

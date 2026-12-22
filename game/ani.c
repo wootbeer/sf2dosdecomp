@@ -385,7 +385,7 @@ static void step_flight(void)
     uint8_t flags = obj8(OBJ_ANI_FLAGS) & ~ANI_FLIES;
     al = flags;
     if (obj8(OBJ_FLIP)) {
-        player_flags = (player_flags & ~P_STATE) | CROUCHES;
+        player_flags = (player_flags & ~P_STATE) | STANDS;
         flags |= ANI_ENDED;
     } else {
         p_flags2(di) |= P2_LANDED;

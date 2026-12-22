@@ -254,8 +254,8 @@ void fighter_action(void)
 void fighter_block_action(void)
 {
     p_flags(di) &= ~P_BLOCKS;
-    if (al != MOVE_BLOCK_LOW && al != MOVE_BLOCK) return;
-    ch = al - MOVE_BLOCK_LOW + 0xA;
+    if (al != MOVE_BLOCK && al != MOVE_BLOCK_LOW) return;
+    ch = al - MOVE_BLOCK + 0xA;
     cl = 0;
     p_flags(di) |= P_BLOCKS;
 }
@@ -340,7 +340,7 @@ static int was_hit(void)
         if (!IS_SPECIAL(al) && (p_flags(di) & P_BLOCKS)) {      /* did he block it? */
             ah = p_flags(di) & P_STATE;
             ch = p_flags(bx) & P_STATE;
-            if (ch == IN_AIR ? ah == CROUCHES : ah == ch) return 0;
+            if (ch == IN_AIR ? ah == STANDS : ah == ch) return 0;
         }
         uint16_t s = si;
         si = p_obj(bx);
@@ -451,7 +451,7 @@ static void try_move(void)
     if ((ah & ANI_NEW) && !(ah & ANI_FREE)) { not_now(0); return; }
     if (!p_freeze(di)) face_other_unless_2();
 
-    if (al != MOVE_BLOCK && al != MOVE_BLOCK_LOW && al != MOVE_FORWARDS && al != MOVE_BACK) {
+    if (al != MOVE_BLOCK_LOW && al != MOVE_BLOCK && al != MOVE_FORWARDS && al != MOVE_BACK) {
         if (IS_JUMP(cl) && !(ah & ANI_ENDED) && (al < 0x18 || al > 0x2B)) { not_now(al < 0x18); return; }
         if (IS_JUMP(al) && al == cl) {  /* the same jump again */
             obj8(OBJ_OLD_ACTION) = 0xFF;

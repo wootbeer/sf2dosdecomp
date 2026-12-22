@@ -28,7 +28,7 @@
 #define p_stun(p) V8((p) + 0x22)        /* frames before he can do anything */
 
 /* p_flags */
-enum { P_STATE = 3, STANDS = 0, CROUCHES = 1, IN_AIR = 2, P_AT_LEFT = 8, P_AT_RIGHT = 0x10, P_ATTACKS = 0x20, P_BLOCKS = 0x40,
+enum { P_STATE = 3, CROUCHES = 0, STANDS = 1, IN_AIR = 2, P_AT_LEFT = 8, P_AT_RIGHT = 0x10, P_ATTACKS = 0x20, P_BLOCKS = 0x40,
        P_HAS_HIT = 0x80, P_WAS_HIT = 0x100, P_ABSENT = 0x400, P_REVERSED = 0x800, P_PUSHED = 0x1000, P_OVER = 0x2000,
        P_SHOT = 0x4000, P_WON = 0x8000 };
 /* p_flags2 */
@@ -65,7 +65,7 @@ enum { OBJ_SHOWN = 1, OBJ_USED = 2, OBJ_FLIP_X = 4, OBJ_FLIP_Y = 8, OBJ_RELATIVE
 
 /* moves with a meaning of their own */
 enum { MOVE_THROW = 0x28, MOVE_HOLD_FIRST = 0x2C, MOVE_HOLD_LAST = 0x33, MOVE_SPECIAL_FIRST = 0x34, MOVE_SPECIAL_LAST = 0x37,
-       MOVE_HURT = 0x3A, MOVE_BLOCK_LOW = 0x3E, MOVE_BLOCK = 0x3F, MOVE_FORWARDS = 0x40, MOVE_BACK = 0x41,
+       MOVE_HURT = 0x3A, MOVE_BLOCK = 0x3E, MOVE_BLOCK_LOW = 0x3F, MOVE_FORWARDS = 0x40, MOVE_BACK = 0x41,
        MOVE_JUMP = 0x42, MOVE_JUMP_LEFT = 0x43, MOVE_JUMP_RIGHT = 0x44, MOVE_STAND = 0x47, MOVE_CROUCH = 0x48 };
 #define IS_SPECIAL(m) ((m) >= MOVE_SPECIAL_FIRST && (m) <= MOVE_SPECIAL_LAST)
 #define IS_JUMP(m) ((m) >= MOVE_JUMP && (m) <= MOVE_JUMP_RIGHT)
