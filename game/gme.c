@@ -91,7 +91,8 @@ void pal_general(void) { pal_load_once(PAL_GENERAL, 0, 0x20); }
 uint8_t credits_screen(void)
 {
     static const struct { uint16_t x, y, text; } LINES[] = {
-        { 4, 146, TEXT_CODED_BY }, { 20, 155, TEXT_CREATIVE }, { 0, 173, TEXT_COPYRIGHT }, { 12, 182, TEXT_RIGHTS }, { 32, 191, TEXT_TRADEMARK } };
+        { 4, 146, TEXT_CODED_BY }, { 20, 155, TEXT_CREATIVE }, { 0, 173, TEXT_COPYRIGHT },
+        { 12, 182, TEXT_RIGHTS }, { 32, 191, TEXT_TRADEMARK } };
     key_clear_all();
     ctl_stop();
     screen_clear();

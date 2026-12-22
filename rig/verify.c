@@ -35,21 +35,24 @@ static int junk_memory(uint32_t at[JUNK_BYTES])
         if (M16(game_dseg, player ? CONTROLS_2 : CONTROLS_1)) at[n++] = LIN(game_dseg, (player ? PLAYER_2 : PLAYER_1) + 0x18);
     at[n++] = LIN(game_dseg, 0x50F6);                   /* the high byte of the MT-32's effect */
     for (int voice = 0; voice < 11; voice++) at[n++] = LIN(game_dseg, 0x5214 + voice);  /* how loud, for the AdLib's music */
-    at[n++] = LIN(fx, 0x24C + (M8(fx, 0x248) & 15));    /* the free place for the next effect, */
-    at[n++] = LIN(fx, 0x25C);                           /* and the one after the last */
+    at[n++] = LIN(fx, 0x24C + (M8(fx, 0x248) & 15));    /* the free place for the next effect */
     return n;
 }
+/* The one known difference: this does get read, and the C has 0 (adlib_fx_play) */
+#define FX_LEFTOVER LIN(lift_code_seg + 0x1086, 0x25C)
 
 /* make what l leaves as junk the same as in s, so it is not compared */
 static void ignore_junk(const Lifted *l, const EngMachine *s)
 {
     for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] = s->cpu.r[r];
     if (l->junk & JUNK_AH) ((uint8_t *)&cpu.r[AX])[1] = s->cpu.r[AX] >> 8;
+    if (l->junk & JUNK_AL_IF_CF && s->cpu.flags & F_CF) al = s->cpu.r[AX];
     if (l->junk & JUNK_ES) es = s->cpu.s[ES];
     uint16_t f = (l->junk & JUNK_CF ? F_CF : 0) | (l->junk & JUNK_ZF ? F_ZF : 0);
     cpu.flags = (cpu.flags & ~f) | (s->cpu.flags & f);
     uint32_t at[JUNK_BYTES];
     for (int i = junk_memory(at); i--;) eng_m.mem[at[i]] = s->mem[at[i]];
+    eng_m.mem[FX_LEFTOVER] = s->mem[FX_LEFTOVER];
 }
 
 static int run_and_compare(const Lifted *l, int i, const char *how)
@@ -140,6 +143,7 @@ static void leave(void)
         if (!returned(&inside[ninside].ret)) continue;
         for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] ^= 0xFFFF;
         if (l->junk & JUNK_AH) cpu.r[AX] ^= 0xFF00;
+        if (l->junk & JUNK_AL_IF_CF && cpu.flags & F_CF) cpu.r[AX] ^= 0xFF;
         if (l->junk & JUNK_ES) es ^= 0xFFFF;
         if (l->junk & JUNK_CF) cpu.flags ^= F_CF;
         if (l->junk & JUNK_ZF) cpu.flags ^= F_ZF;

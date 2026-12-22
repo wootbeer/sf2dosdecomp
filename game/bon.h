@@ -8,7 +8,8 @@ enum { BONUS_SECONDS = 40, BONUS_TICKS = 50 };
 
 void barrels_begin(void), barrels_frame(void), barrels_end(void);
 void barrel_place(Object *o), barrel_move(Object *o), barrel_run(Object *o), barrel_hit(Object *o);
-void barrel_new(Object *o), barrel_on_top(Object *o), barrel_drops(Object *o), barrel_bounces(Object *o), barrel_rolls(Object *o);
+void barrel_new(Object *o), barrel_on_top(Object *o), barrel_drops(Object *o), barrel_bounces(Object *o);
+void barrel_rolls(Object *o);
 void counter_digit(uint8_t digit, uint16_t x, uint16_t y), counter_number(uint8_t n, uint16_t x, uint16_t y);
 
 void car_begin(void), car_frame(void), car_end(void);

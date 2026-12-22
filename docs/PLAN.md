@@ -11,6 +11,8 @@
   They reach every screen, the fighters' special moves, the bonus stages and one of the endings.
 - **C version.** The whole game, 612 routines, checked call by call against the original in the rig. It
   runs without any of the original's code. Only the command line is not read (`133D`).
+- **Readable C.** Plain functions with names, parameters and results. The registers are only in `game/regs/`, for the
+  checks ([how](CONVERTING.md)).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont), Sound Blaster and speaker, keyboard, gamepads, saving.
 
 - **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, smooth motion, whole pixels, scanlines, volumes, gamepad buttons, saved fights. The game in `game/` only tells
@@ -20,10 +22,8 @@
 - **For history.** The branch `original` has everything from before the extras.
 
 ## Next
-1. **Readable C.** Names for all the addresses: done. Parameters and results in place of registers: 12 of the 28
-   files so far ([how](CONVERTING.md)).
-2. **Extras**, all off by default.
-3. **Steam Deck** and **Android**: made. To be tried on real ones.
+1. **Extras**, all off by default.
+2. **Steam Deck** and **Android**: made. To be tried on real ones.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.

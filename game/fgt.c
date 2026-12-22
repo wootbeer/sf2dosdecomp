@@ -1,664 +1,576 @@
-/* fgt.c - the two fighters: put on the stage, and each frame of them */
-#include "x86.h"
-#include "fight.h"
+/* fgt.c - the two fighters: put on the stage, and what each does in a frame.
+ *
+ * Each frame a fighter's object runs fighter_run. That finds out what happened to him, or else which move he wants,
+ * from his controls or the computer (ai.c). A move has an action, and ani.c shows it */
+#include "memory.h"
+#include "controls.h"
+#include "fight_own.h"
 #include "train.h"
 #include "boss.h"
 #include "watch.h"
 
-#define FIGHTER_COLOURS 0x3C11          /* resources, by fighter */
-#define FIGHTER_COLOURS_2 0x3C29
+#define fighter_colours_of(f) V16(0x3C11 + (f))         /* resources */
+#define fighter_colours_2(f) V16(0x3C29 + (f))
 #define shot_colours(f) V16(0x3C41 + (f))
-#define TURNED_ACTIONS 0x3BEF           /* those that depend on the way he faces: 4 bytes: action, routine. FFh ends them */
 #define dizzy_ends(level) V8(0x3C59 + (level))
 #define knocks_down(f) V8(0x3CC4 + ((f) >> 1))          /* the move of each fighter that does */
 #define can_hold(f, n) V8(0x3C64 + (uint8_t)((f) * 4 + (n)))    /* 1: he has it */
 #define hit_move V8(0x43BA)
 #define dizzies_less V8(0x43BB)         /* FFh: the one who hits is one of the three whose hits do */
+/* the routines of the objects */
 #define FIGHTER_RUN 0x7665
+#define PART_1_RUN 0x9C1
+#define PART_2_RUN 0x9C8
+#define SHADOW_RUN 0xA8A
+enum { BEFORE_FIRST = 0xFF };           /* no action yet */
+enum { DIZZY_FROM = 0x32 };
+
+static int is_human(const Player *p) { return controls_of(his(p)->player)->kind != KIND_NONE; }
 
 /* ---- the start of a round ---- */
 
-// @lift 7588 near junk flags
-/* the colours of fighter al for player ah, from palette entry dl. The second of two the same has his
- * other colours */
-void fighter_colours(void)
+/* His colours, from this palette entry on, and those of his shots. The second of two the same has his others */
+void fighter_colours(uint8_t fighter, int player, uint8_t first)
 {
-    uint16_t a = ax, b = bx, c = cx, s = si;
-    si = V16((both_same == 0xFF && ah ? FIGHTER_COLOURS_2 : FIGHTER_COLOURS) + al);
-    bx = dl;
-    cx = 16;
-    regs_pal_load();
-    si = shot_colours(al);              /* and of his shots */
-    if (si) { bx += 32; regs_pal_load(); }
-    ax = a; bx = b; cx = c; si = s;
+    pal_load(both_same == 0xFF && player ? fighter_colours_2(fighter) : fighter_colours_of(fighter), first, 16);
+    if (shot_colours(fighter)) pal_load(shot_colours(fighter), first + 32, 16);
 }
 
-// @lift 746E near junk ax bx cx dx si di es flags
-/* Player bp, number ah, is fighter al (80h: nobody), at bx from the middle. cl: his objects' depth */
-void fighter_begin(void)
+/* He is drawn in two parts, and a shadow */
+static void add_parts(const Object *whole, uint16_t colours)
 {
-    const uint16_t p = bp;
-    const int absent = al & 0x80;
-    p_flags(p) = 0x201;
-    p_flags2(p) = 0;
-    p_health(p) = 100;
-    p_wait(p) = 2;
-    p_freeze(p) = 0;
-    p_stun(p) = 0;
-    p_block_wait(p) = 0;
-    V8(p + 0x15) = 0;
-    p_dizzy(p) = 0;
-    p_stun_next(p) = 0;
-    p_last_move(p) = 0xFF;
-    V8(p + 0x16) = 100;
-    bx += camera_x + 160;
-    if (absent) { p_flags(p) |= P_ABSENT; bx = 152; }
-    p_x(p) = bx;
-    p_y(p) = 200;
-    al &= 0x7F;
-    dl = ah * 16 + 0x30;
-    dh = dl;
-
-    di = FIGHTER_RUN; regs_obj_add();             /* himself. He is not drawn: his parts are */
-    bx = si;
-    obj8(OBJ_DEPTH) = cl;
-    obj8(OBJ_FACING) = 0;
-    if (!ah) { obj16(OBJ_FLAGS) |= OBJ_FLIP_X; obj8(OBJ_FACING) |= 4; }
-    obj16(OBJ_COLOURS) = dx;
-    obj8(OBJ_POSE) = 0x7D;
-    obj8(OBJ_FRAME) = 0;
-    obj8(OBJ_HIT_ACTION) = 0xFF;
-    obj8(OBJ_PLAYER) = ah;
-    obj8(OBJ_FIGHTER) = al;
-    obj8(OBJ_ACTION) = 0x18;
-    obj8(OBJ_SUB) = 0;
-    obj8(OBJ_OLD_ACTION) = 0xFF;
-    obj8(OBJ_OLD_SUB) = 0xFF;
-    obj8(OBJ_ANI_FLAGS) = 1;
-    obj8(OBJ_MOVE) = MOVE_STAND;
-    p_obj(p) = bx;
-    if (absent) obj16(OBJ_FLAGS) |= OBJ_ASLEEP;
-
-    for (int part = 0; part < 2; part++) {
-        di = part ? 0x9C8 : 0x9C1; regs_obj_add_big();
-        obj16(OBJ_ON) = bx;
-        obj16(OBJ_FLAGS) |= OBJ_RELATIVE;
-        obj16(OBJ_COLOURS) = dx;
+    for (int second = 0; second < 2; second++) {
+        Object *part = obj_add_big(second ? PART_2_RUN : PART_1_RUN);
+        part->on = address_of(whole);
+        part->flags |= OBJ_RELATIVE;
+        part->colours = colours;
     }
-    di = 0xA8A; regs_obj_add();
-    obj16(OBJ_ON) = bx;
-    obj8(OBJ_DEPTH) = 0x70;
-    obj16(OBJ_COLOURS) = 0x1010;
-    obj16(OBJ_FLAGS) |= OBJ_RELATIVE | OBJ_SMALL;
-    obj_sprite = SPR_SHAD0001;
-    if (!absent) fighter_colours();
+    Object *shadow = obj_add(SHADOW_RUN);
+    shadow->on = address_of(whole);
+    shadow->depth = 0x70;
+    shadow->colours = 0x1010;
+    shadow->flags |= OBJ_RELATIVE | OBJ_SMALL;
+    shadow->sprite = SPR_SHAD0001;
 }
 
-// @lift 7466 near junk flags
-/* load fighter al, unless it is nobody */
-void fighter_load(void)
+/* Player 0 or 1 is this fighter. IS_ABSENT with it: there is nobody */
+void fighter_begin(int player, uint8_t fighter, int16_t from_middle, uint8_t depth)
 {
-    if (!(al & 0x80)) ai_load();
+    Player *p = player ? player_2 : player_1;
+    const int absent = fighter & IS_ABSENT;
+    const uint16_t colours = (player * 16 + 0x30) * 0x101;
+    fighter &= ~IS_ABSENT;
+    p->flags = P_SCORE_CHANGED | STANDS | (absent ? P_ABSENT : 0);
+    p->flags2 = 0;
+    p->health = p->health_shown = 100;
+    p->health_drawn = 0;
+    p->wait = 2;
+    p->block_wait = 0;
+    p->freeze = p->stun = p->stun_next = p->dizzy = 0;
+    p->last_move = 0xFF;
+    p->x = absent ? 152 : camera_x + 160 + from_middle;
+    p->y = FLOOR;
+
+    Object *o = obj_add(FIGHTER_RUN);
+    Fighter *f = fighter_of(o);
+    p->obj = address_of(o);
+    o->depth = depth;
+    o->facing = player ? 0 : TO_LEFT;
+    o->flags |= (player ? 0 : OBJ_FLIP_X) | (absent ? OBJ_ASLEEP : 0);
+    o->colours = colours;
+    f->pose = 0x7D;
+    f->frame = 0;
+    f->hit_action = 0xFF;
+    f->player = player;
+    f->fighter = fighter;
+    f->action = ACTION(ACT_STAND);
+    f->sub = 0;
+    f->old_action = f->old_sub = BEFORE_FIRST;
+    f->state = STANDS;
+    f->move = MOVE_STAND;
+
+    add_parts(o, colours);
+    if (!absent) fighter_colours(fighter, player, colours);
 }
 
-// @lift 7416 near junk ax bx cx dx si di bp es flags
-/* a round of fighters al and ah */
-void regs_fighters_begin(void)
+void fighter_load(uint8_t fighter) { if (!(fighter & IS_ABSENT)) ai_load(fighter); }
+
+void fighters_begin(uint8_t fighter_1, uint8_t fighter_2)
 {
-    const uint16_t both = ax;
     camera_x = stage >= CARS ? 0 : 160;
     camera_y = -32;
     camera_moved = 0;
-    both_same = al == ah ? 0xFF : 0;
-    ah = 0;
-    bx = -80; bp = PLAYER_1; cl = 0x20;
-    fighter_begin();
-    ax = both;
-    al = ah; ah = 1;
-    bx = 80; bp = PLAYER_2; cl = 0x28;
-    fighter_begin();
-    ax = both; fighter_load();
-    al = ah; fighter_load();
+    both_same = fighter_1 == fighter_2 ? 0xFF : 0;
+    fighter_begin(0, fighter_1, -80, 0x20);
+    fighter_begin(1, fighter_2, 80, 0x28);
+    fighter_load(fighter_1);
+    fighter_load(fighter_2);
 }
 
-// @lift 7413 near
-void fighters_ready(void) { al = 0; flags_logic(0); }
+/* ---- the camera ---- */
 
-/* ---- each frame ---- */
-
-// @lift 7620 near junk flags
-/* is the player di at the edge of the screen, or the end of the stage? */
-void fighter_edges(void)
+/* is he at the edge of the screen, or the end of the stage? */
+void fighter_edges(Player *me)
 {
-    p_flags(di) &= ~(P_AT_LEFT | P_AT_RIGHT);
-    p_flags2(di) &= ~(P2_END_LEFT | P2_END_RIGHT | P2_DONE);
-    ax = p_x(di) - camera_x;
-    if ((int16_t)ax <= 48) {
-        p_flags(di) |= P_AT_LEFT;
-        if (!camera_x) p_flags2(di) |= P2_END_LEFT;
+    const int16_t x = me->x - camera_x;
+    me->flags &= ~(P_AT_LEFT | P_AT_RIGHT);
+    me->flags2 &= ~(P2_END_LEFT | P2_END_RIGHT | P2_DONE);
+    if (x <= 48) {
+        me->flags |= P_AT_LEFT;
+        if (!camera_x) me->flags2 |= P2_END_LEFT;
     }
-    if ((int16_t)ax >= 272) {
-        p_flags(di) |= P_AT_RIGHT;
-        ax = camera_x;
-        if (ax == camera_max) p_flags2(di) |= P2_END_RIGHT;
+    if (x >= 272) {
+        me->flags |= P_AT_RIGHT;
+        if (camera_x == camera_max) me->flags2 |= P2_END_RIGHT;
     }
 }
 
-// @lift 75C5 near junk cx flags
-/* move the camera. ax, bx: where it is */
-void regs_fighters_camera(void)
+void fighters_camera(uint16_t *x, uint16_t *y)
 {
     if (camera_moved == 0xFF) { camera_x = camera_next; camera_moved = 0; }
-    di = PLAYER_1; fighter_edges();
-    di = PLAYER_2; fighter_edges();
-    ax = camera_x;
-    di = PLAYER_1; si = PLAYER_2;
-    bx = -32;
+    fighter_edges(player_1);
+    fighter_edges(player_2);
+    *x = camera_x;
+    *y = -32;
     if (follows_jumps != 0xFF) return;
-    int16_t top = p_y(di), other = p_y(si);
-    if (other < top) top = other;
-    top -= 192;
-    if (top < 0) {                      /* up, when one of them jumps */
-        uint16_t up = -top;
-        if (up > 128) up = 128;
-        bx = (up >> 2) - 32;
-    }
-    camera_y = bx;
+    int up = 192 - (player_1->y < player_2->y ? player_1->y : player_2->y);     /* when one of them jumps */
+    if (up > 128) up = 128;
+    if (up > 0) *y = (up >> 2) - 32;
+    camera_y = *y;
 }
 
-// @lift 76E0 near junk zf
-/* some moves have a routine for their action */
-void fighter_turned_action(void)
+/* ---- moves and actions ---- */
+
+/* go on with his action. At the bonus stages the other stays beside him */
+void fighter_step(Player *me)
 {
-    uint16_t p = bp;
-    bp = TURNED_ACTIONS;
-    do {
-        if (al == V8(bp)) { call_asm(V16(bp + 2)); break; }
-        bp += 4;
-    } while (V8(bp) != 0xFF);
-    bp = p;
+    Player *him = other_of(me);
+    Fighter *f = his(me);
+    ani_step(me, f->action, f->sub);
+    f->old_action = f->action;
+    f->old_sub = f->sub;
+    if (me->flags & P_ABSENT || stage < CARS) return;
+    him->x = me->x + (him->x < me->x ? -79 : 79);
 }
 
-// @lift 76FC near junk cx dx es flags
-/* go on with his action */
-void fighter_step(void)
+/* how long a hit of that move counts */
+void fighter_hit_time(Player *me, uint8_t move)
 {
-    ch = obj8(OBJ_ACTION); cl = obj8(OBJ_SUB);
-    ax = ch;
-    ani_step();
-    ah = obj8(OBJ_ACTION); al = obj8(OBJ_SUB);
-    obj8(OBJ_OLD_ACTION) = ah;
-    obj8(OBJ_OLD_SUB) = al;
-    if ((p_flags(di) & P_ABSENT) || stage < CARS) return;
-    p_x(bx) = p_x(di) + ((int16_t)(p_x(bx) - p_x(di)) < 0 ? -79 : 79);
+    me->hit_time = fighter_info(his(me)->fighter, INFO_HIT_TIME, move);
+    me->flags &= ~P_HAS_HIT;
 }
 
-// @lift 7C9E near junk flags
-/* how long a hit of move al counts */
-void fighter_hit_time(void)
+/* walking has a second part of its action that says which way: 80h is forwards, 81h back */
+uint8_t fighter_turned_action(const Player *me, uint8_t move, uint8_t sub)
 {
-    uint16_t a = ax, b = bx;
-    bx = al; ax = 0xC;
-    ai_info();
-    p_hit_time(di) = al;
-    p_flags(di) &= ~P_HAS_HIT;
-    ax = a; bx = b;
+    if (move != MOVE_FORWARDS && move != MOVE_BACK) return sub;
+    if (sub < 0x80) fatal(0x0902);      /* Info (CL) is < 080h */
+    return sub == 0x80 ? ai_action_forwards(me) : ai_action_back(me);
 }
 
-// @lift 7C4C near junk flags
-/* he does move al from now: action ch, cl */
-void fighter_set_move(void)
+/* he does that move from now */
+void fighter_set_move(Player *me, uint8_t move, uint8_t action, uint8_t sub)
 {
-    if (al != obj8(OBJ_MOVE)) {
-        if (al == MOVE_FORWARDS || al == MOVE_BACK) {
-            uint16_t a = ax;
-            p_wait(di) = 0;
-            regs_rand_next();
-            p_block_wait(di) = (al & 7) + 2;
-            ax = a;
+    Fighter *f = his(me);
+    if (move != f->move) {
+        if (move == MOVE_FORWARDS || move == MOVE_BACK) {
+            me->wait = 0;
+            me->block_wait = (rand_next() & 7) + 2;
         }
-        obj8(OBJ_HIT_ACTION) = 0xFF;
-        if (al != MOVE_HURT && al < MOVE_FORWARDS) {
-            if (al == MOVE_THROW) obj8(OBJ_ANI_FLAGS) &= ~ANI_FLIES;
-            fighter_hit_time();
-            p_stun(di) = 0;
+        f->hit_action = 0xFF;
+        if (move < MOVE_FORWARDS && move != MOVE_HURT) {
+            if (move == MOVE_THROW) f->state &= ~ANI_FLIES;
+            fighter_hit_time(me, move);
+            me->stun = 0;
         }
     }
-    obj8(OBJ_MOVE) = al;
-    ch <<= 2;
-    fighter_turned_action();
-    obj8(OBJ_ACTION) = ch;
-    obj8(OBJ_SUB) = cl;
-    if (!p_freeze(di)) face_other_unless_2();
+    f->move = move;
+    f->action = ACTION(action);
+    f->sub = fighter_turned_action(me, move, sub);
+    if (!me->freeze) face_other_unless_2(me);
 }
 
-// @lift 7BD7 near junk flags
-/* he is hurt, falls or wins: action ch */
-void fighter_react(void)
+/* he is hurt, falls or wins */
+void fighter_react(Player *me, uint8_t action)
 {
-    al = MOVE_HURT;
-    cl = 0;
-    obj8(OBJ_ANI_FLAGS) &= ~ANI_FLIES;
-    fighter_set_move();
+    his(me)->state &= ~ANI_FLIES;
+    fighter_set_move(me, MOVE_HURT, action, 0);
 }
 
-// @lift 7BE1 near junk flags
-/* ch, cl: the action of move al. A move without one is the one before it (_logGetANIMove) */
-void fighter_action(void)
+/* The action of a move. A move without one has that of the move before it (_logGetANIMove) */
+void fighter_action(const Player *me, uint8_t move, uint8_t *action, uint8_t *sub)
 {
-    if (al > MOVE_LAST) fatal(0x7BE7);  /* A.I. move out of range */
-    uint16_t b = bx, s = si, e = es;
-    si = fighter_ai(obj8(OBJ_FIGHTER));
-    regs_res_open();
-    uint16_t table = M16(es, 2);
-    bx = al * 2 + 2;
-    do {
-        bx -= 2;
-        if ((int16_t)bx < 0) fatal(0x7C12); /* No valid 'XLAT' table entry */
-        ch = M8(es, table + bx);
-        cl = M8(es, table + bx + 1);
-    } while (!cx);
-    regs_res_close();
-    if (al < MOVE_FORWARDS) cl = 0;
-    bx = b; si = s; es = e;
+    if (move > MOVE_LAST) fatal(0x7BE7);        /* A.I. move out of range */
+    const uint16_t info = fighter_ai(his(me)->fighter), seg = res_open(info), table = M16(seg, INFO_ACTIONS);
+    int n = move;
+    while (!M16(seg, table + n * 2)) if (--n < 0) fatal(0x7C12);        /* No valid 'XLAT' table entry */
+    *action = M8(seg, table + n * 2);
+    *sub = move < MOVE_FORWARDS ? 0 : M8(seg, table + n * 2 + 1);
+    res_close(info);
 }
 
-// @lift 7C31 near junk flags
 /* unless it is a block */
-void fighter_block_action(void)
+void fighter_block_action(Player *me, uint8_t move, uint8_t *action, uint8_t *sub)
 {
-    p_flags(di) &= ~P_BLOCKS;
-    if (al != MOVE_BLOCK && al != MOVE_BLOCK_LOW) return;
-    ch = al - MOVE_BLOCK + ACT_BLOCK;
-    cl = 0;
-    p_flags(di) |= P_BLOCKS;
+    me->flags &= ~P_BLOCKS;
+    if (move != MOVE_BLOCK && move != MOVE_BLOCK_LOW) return;
+    *action = move == MOVE_BLOCK ? ACT_BLOCK : ACT_BLOCK_LOW;
+    *sub = 0;
+    me->flags |= P_BLOCKS;
 }
 
-// @lift 7BB6 near junk zf
-/* begin move al */
-void fighter_begin_move(void)
+void fighter_begin_move(Player *me, uint8_t move)
 {
-    fighter_special(0);
-    fighter_action();
-    fighter_block_action();
-    fighter_set_move();
-    set_cf(0);
+    uint8_t action, sub;
+    move = special_move(me, move);
+    fighter_action(me, move, &action, &sub);
+    fighter_block_action(me, move, &action, &sub);
+    fighter_set_move(me, move, action, sub);
 }
 
-/* Each of the next six returns 1 if it chose what he does, and the rest are left out. The original
- * then returns to its caller's caller */
-#define SKIP_REST() (ax = pop16(), set_cf(0))
+/* ---- what happened to him. Each returns 1 if that says what he does, and he chooses nothing ---- */
 
-static int is_dizzy(void)
+static int is_throw(uint8_t move) { return move >= MOVE_THROW && move <= MOVE_HOLD_LAST; }
+
+/* Enough hits and he falls, or gets up with stars over his head. It wears off by itself */
+int fighter_is_dizzy(Player *me)
 {
-    if (p_flags(di) & P_OVER) return 0;
-    if (p_dizzy(di) >= 0x32) {
-        if (!(obj8(OBJ_ANI_FLAGS) & ANI_ENDED)) return 0;
-        uint8_t action = obj8(OBJ_ACTION);
-        int stars = action == ACTION(ACT_HURT_IN_AIR) || action == ACTION(ACT_FALL) || action == ACTION(ACT_BURNS);
-        if (!stars) { al = p_hit_by(di); stars = al >= MOVE_THROW && al <= MOVE_HOLD_LAST; }
-        if (stars) {
-            p_dizzy(di) = 0x31;
-            p_flags2(di) |= P2_DIZZY;
-            dizzy_stars();
-            ch = ACT_DIZZY;
-        } else {
-            p_dizzy(di) = 0x33;
-            ch = ACT_FALL;
-        }
-    } else {                            /* it wears off */
-        al = p_dizzy(di);
-        if (!al || frame_odd != 0xFF) return 0;
-        p_dizzy(di) = --al;
-        if (!(p_flags2(di) & P2_DIZZY) || al >= dizzy_ends(p_level(di))) return 0;
-        p_flags2(di) &= ~P2_DIZZY;
-        ch = ACT_STAND;
+    const Fighter *f = his(me);
+    if (me->flags & P_OVER) return 0;
+    if (me->dizzy < DIZZY_FROM) {
+        if (!me->dizzy || frame_odd != 0xFF) return 0;
+        me->dizzy--;
+        if (!(me->flags2 & P2_DIZZY) || me->dizzy >= dizzy_ends(me->level)) return 0;
+        me->flags2 &= ~P2_DIZZY;
+        fighter_react(me, ACT_STAND);
+        return 1;
     }
-    fighter_react();
-    return 1;
-}
-
-static int has_won(void)
-{
-    if (!(p_flags(di) & P_WON)) return 0;
-    if (p_flags(di) & P_OVER) return 1;
-    p_flags(di) |= P_OVER;
-    p_flags2(di) &= ~(P2_THROWN | P2_HURT_AFTER | P2_FALLS);
-    ch = V8((obj8(OBJ_PLAYER) ? SIDE_2 : SIDE_1) + 1) ? ACT_WINS : ACT_WINS_ROUND;
-    fighter_special(8);
-    fighter_react();
-    return 1;
-}
-
-static int is_out(void)
-{
-    if (!(p_flags(di) & P_OVER)) {
-        if (p_health(di)) return 0;
-        round_over = 0xFF;
-        p_flags(di) |= P_OVER;
-        p_flags2(di) &= ~(P2_THROWN | P2_HURT_AFTER | P2_FALLS);
-        ch = ACT_FALL;
-        fighter_react();
-    }
-    return 1;
-}
-
-static int was_hit(void)
-{
-    if (!(p_flags(di) & P_WAS_HIT)) return 0;
-    p_flags2(di) |= P2_JUST_HIT;
-    p_flags(di) &= ~P_WAS_HIT;
-    int burnt = p_flags2(di) & P2_BURNT;
-    if (!burnt) {
-        al = p_hit_by(di);
-        if (!IS_SPECIAL(al) && (p_flags(di) & P_BLOCKS)) {      /* did he block it? */
-            ah = p_flags(di) & P_STATE;
-            ch = p_flags(bx) & P_STATE;
-            if (ch == IN_AIR ? ah == STANDS : ah == ch) return 0;
-        }
-        uint16_t s = si;
-        si = p_obj(bx);
-        damage();
-        regs_score_hit();
-        si = s;
-        p_wait(di) = p_stun(di) = p_block_wait(di) = p_stun_next(di) = 0;
-        if (p_flags2(di) & P2_DIZZY) { p_dizzy(di) = 0; p_flags2(di) &= ~P2_DIZZY; }
-        al = p_hit_by(di);
-        ah = V8(p_obj(bx) + OBJ_FIGHTER);
-        if (al == knocks_down(ah)) ch = ACT_FALL;     /* that fighter's move that knocks down */
-        else {
-            if (IS_SPECIAL(al) && (p_flags(di) & P_BLOCKS)) return 0;
-            if (IS_SPECIAL(al) && (ah == M_BISON || ah == DHALSIM)) burnt = 1;
-            else if (ah == BLANKA && al == MOVE_SPECIAL_1) ch = ACT_SHOCKED;
-            else {
-                face_other();
-                ch = p_flags(di) & P_STATE;
-                if (ch != IN_AIR) p_y(di) = 200;
-            }
-        }
-    }
-    if (burnt) {
-        ch = ACT_BURNS;
-        p_flags2(di) &= P2_BURNT;       /* the original's mistake: this keeps it and clears the rest */
-    }
-    fighter_react();
-    return 1;
-}
-
-/* al: the move he wants, from the controls (bp) or the computer */
-static int choose_move(void)
-{
-    if (p_stun(di)) { p_stun(di)--; ai_idle(); }
-    else if (p_flags2(di) & P2_WATCHES) ai_idle();
-    else if (p_flags2(di) & P2_THROWN) return 1;
-    else if (ctl_kind(bp)) {
-        if (p_flags2(di) & P2_NO_INPUT) ai_idle();
-        else {
-            al = ctl_now(bp);
-            cli();
-            al |= ctl_buttons(bp);
-            ctl_buttons(bp) = 0;
-            sti();
-            ctl_state(bp) &= ~8;
-            p_controls(di) = al;
-            p_last_move(di) = ah;       /* whatever is in it. Only the computer's is ever used */
-            fighter_car_side();
-            ctl_move();
-        }
+    if (!(f->state & ANI_ENDED)) return 0;
+    const int fell = f->action == ACTION(ACT_HURT_IN_AIR) || f->action == ACTION(ACT_FALL) || f->action == ACTION(ACT_BURNS);
+    if (fell || is_throw(me->hit_by)) {
+        me->dizzy = DIZZY_FROM - 1;
+        me->flags2 |= P2_DIZZY;
+        dizzy_stars(me);
+        fighter_react(me, ACT_DIZZY);
     } else {
-        int chosen = 1;
-        if (p_block_wait(di)) {
-            al = p_block_wait(di)--;
-            ai_block();
-            if (get_cf()) return 1;
-        } else if (p_wait(di)) {
-            p_wait(di)--;
-            ax = p_flags(di) & P_STATE;
-            if (al == IN_AIR) return 1;
-            ai_block();
-            if (get_cf()) { ai_idle(); chosen = 0; }
-        } else ai_choose();
-        if (chosen) p_controls(di) = 0;
+        me->dizzy = DIZZY_FROM + 1;
+        fighter_react(me, ACT_FALL);
     }
-    p_flags2(di) &= ~P2_JUST_HIT;
-    p_flags(di) &= ~P_SHOT;
-    return 0;
+    return 1;
 }
 
-/* no carry: he stays as he is, but goes on. Carry: he does not even do that this frame */
-static void not_now(int cf) { set_cf(cf); }
-
-static int near_other(void)
+static void round_ends(Player *me)
 {
-    int16_t d = p_x(di) - p_x(bx);
-    cx = d < 0 ? -d : d;
-    return cx < 80;                     /* the height is not looked at: the original's mistake */
+    me->flags |= P_OVER;
+    me->flags2 &= ~(P2_THROWN | P2_HURT_AFTER | P2_FALLS);
+}
+
+int fighter_has_won(Player *me)
+{
+    if (!(me->flags & P_WON)) return 0;
+    if (me->flags & P_OVER) return 1;
+    round_ends(me);
+    const uint8_t action = s_wins(his(me)->player ? SIDE_2 : SIDE_1) ? ACT_WINS : ACT_WINS_ROUND;
+    special_wins(me, action);
+    fighter_react(me, action);
+    return 1;
+}
+
+int fighter_is_out(Player *me)
+{
+    if (me->flags & P_OVER) return 1;
+    if (me->health) return 0;
+    round_over = 0xFF;
+    round_ends(me);
+    fighter_react(me, ACT_FALL);
+    return 1;
+}
+
+/* a hit counts for some frames */
+void fighter_hit_timer(Player *me)
+{
+    if (me->flags & P_HAS_HIT && me->hit_time && --me->hit_time) me->flags &= ~P_HAS_HIT;
+}
+
+/* he blocks, and as high as the other stands. In the air he has to stand */
+static int has_blocked(const Player *me)
+{
+    const int by = state_of(other_of(me)), state = state_of(me);
+    return me->flags & P_BLOCKS && !IS_SPECIAL(me->hit_by) && (by == IN_AIR ? state == STANDS : state == by);
+}
+
+int fighter_was_hit(Player *me)
+{
+    Player *him = other_of(me);
+    if (!(me->flags & P_WAS_HIT)) return 0;
+    me->flags2 |= P2_JUST_HIT;
+    me->flags &= ~P_WAS_HIT;
+    uint8_t action = ACT_BURNS;
+    if (!(me->flags2 & P2_BURNT)) {
+        if (has_blocked(me)) return 0;
+        damage(him, me);
+        score_hit(him, me);
+        me->wait = me->stun = me->block_wait = me->stun_next = 0;
+        if (me->flags2 & P2_DIZZY) { me->dizzy = 0; me->flags2 &= ~P2_DIZZY; }
+        const uint8_t by = his(him)->fighter, move = me->hit_by;
+        if (move == knocks_down(by)) action = ACT_FALL;
+        else if (IS_SPECIAL(move) && me->flags & P_BLOCKS) return 0;
+        else if (IS_SPECIAL(move) && (by == M_BISON || by == DHALSIM)) action = ACT_BURNS;
+        else if (by == BLANKA && move == MOVE_SPECIAL_1) action = ACT_SHOCKED;
+        else {
+            face_other(me);
+            action = ACT_HURT + state_of(me);
+            if (state_of(me) != IN_AIR) me->y = FLOOR;
+        }
+    }
+    if (action == ACT_BURNS) me->flags2 &= P2_BURNT;    /* the original's mistake: this keeps it and clears the rest */
+    fighter_react(me, action);
+    return 1;
+}
+
+/* ---- which move he wants ---- */
+
+/* what he holds, and the buttons since he was last asked */
+static uint8_t read_controls(Controls *c)
+{
+    cli();
+    const uint8_t pressed = c->now | c->buttons;
+    c->buttons = 0;
+    sti();
+    c->state &= ~CTL_IS_NEW;
+    return pressed;
+}
+
+/* the computer. NO_MOVE: he goes on as he is */
+static int computer_chooses(Player *me)
+{
+    int move;
+    if (me->block_wait) {
+        me->block_wait--;
+        move = ai_block(me);
+        if (move == NO_MOVE) return NO_MOVE;
+    } else if (me->wait) {
+        me->wait--;
+        if (state_of(me) == IN_AIR) return NO_MOVE;
+        move = ai_block(me);
+        if (move == NO_MOVE) return ai_idle(me);
+    } else move = ai_choose(me);
+    me->controls = 0;
+    return move;
+}
+
+int fighter_choose(Player *me)
+{
+    int move;
+    Controls *c = controls_of(his(me)->player);
+    if (me->stun) { me->stun--; move = ai_idle(me); }
+    else if (me->flags2 & P2_WATCHES) move = ai_idle(me);
+    else if (me->flags2 & P2_THROWN) return NO_MOVE;
+    else if (c->kind == KIND_NONE) move = computer_chooses(me);
+    else if (me->flags2 & P2_NO_INPUT) move = ai_idle(me);
+    else {
+        me->controls = read_controls(c);
+        fighter_car_side(me, me->controls);
+        move = ctl_move(me, me->controls);
+    }
+    if (move == NO_MOVE) return NO_MOVE;
+    me->flags2 &= ~P2_JUST_HIT;
+    me->flags &= ~P_SHOT;
+    return move;
+}
+
+/* ---- and whether he can ---- */
+
+enum { GOES_ON = 0, IS_DONE = 1 };      /* IS_DONE: not even his action goes on this frame */
+
+/* the height is not looked at: the original's mistake */
+static int near_other(const Player *me)
+{
+    const int16_t d = me->x - other_of(me)->x;
+    return (uint16_t)(d < 0 ? -d : d) < 80;
 }
 
 /* change places before a throw */
-static void swap_places(void)
+static void swap_places(Player *me)
 {
-    const uint16_t other = p_obj(bx);
-    uint16_t x = p_x(di), flags = obj16(OBJ_FLAGS);
-    uint8_t facing = obj8(OBJ_FACING);
-    p_x(di) = p_x(bx); p_x(bx) = x;
-    obj16(OBJ_FLAGS) = V16(other + OBJ_FLAGS); V16(other + OBJ_FLAGS) = flags;
-    obj8(OBJ_FACING) = V8(other + OBJ_FACING); V8(other + OBJ_FACING) = facing;
+    Player *him = other_of(me);
+    Object *a = object_of(me), *b = object_of(him);
+    const int16_t x = me->x;
+    const uint16_t flags = a->flags;
+    const uint8_t facing = a->facing;
+    me->x = him->x; him->x = x;
+    a->flags = b->flags; b->flags = flags;
+    a->facing = b->facing; b->facing = facing;
 }
 
-static void grab(void)
+static int grab(Player *me, uint8_t move)
 {
-    fighter_begin_move();
-    fighter_step();
-    fighter_throw();
-    p_freeze(di) = 0;
-    set_cf(1);
+    fighter_begin_move(me, move);
+    fighter_step(me);
+    fighter_throw(me);
+    me->freeze = 0;
+    return IS_DONE;
 }
 
-/* begin move al if he can. Carry: his frame is done */
-static void try_move(void)
+/* some of their holds throw the other way round */
+static int throws_back(uint8_t f, uint8_t move)
 {
-    if (al == MOVE_JUMP_LEFT_TOO) al = MOVE_JUMP_LEFT;
-    if (al == MOVE_JUMP_RIGHT_TOO) al = MOVE_JUMP_RIGHT;
-    ah = obj8(OBJ_ANI_FLAGS);
-    cl = obj8(OBJ_MOVE);
-    if ((ah & ANI_NEW) && !(ah & ANI_FREE)) { not_now(0); return; }
-    if (!p_freeze(di)) face_other_unless_2();
+    if (move == MOVE_HOLD_1) return f == CHUN_LI || f == ZANGIEF || f == GUILE;
+    return move == MOVE_HOLD_2 && (f == CHUN_LI || f == ZANGIEF || f == KEN);
+}
 
-    if (al != MOVE_BLOCK_LOW && al != MOVE_BLOCK && al != MOVE_FORWARDS && al != MOVE_BACK) {
-        if (IS_JUMP(cl) && !(ah & ANI_ENDED) && (al < MOVE_AIR_FIRST || al > MOVE_THROW_LAST)) { not_now(al < MOVE_AIR_FIRST); return; }
-        if (IS_JUMP(al) && al == cl) {  /* the same jump again */
-            obj8(OBJ_OLD_ACTION) = 0xFF;
-            face_other();
+static int hold(Player *me, uint8_t move)
+{
+    const uint8_t f = his(me)->fighter;
+    if (can_hold(f, move - MOVE_HOLD_FIRST) == 1) {
+        const int forwards = me->controls & (object_of(me)->facing & TO_LEFT ? CTL_RIGHT : CTL_LEFT);
+        if (throws_back(f, move) ? !forwards : forwards) swap_places(me);
+    }
+    return grab(me, move);
+}
+
+static int throw_in_air(Player *me, uint8_t move)
+{
+    const Player *him = other_of(me);
+    if (state_of(him) != IN_AIR) return state_of(him) < IN_AIR ? IS_DONE : GOES_ON;
+    if (IS_SPECIAL(his(him)->move)) return his(him)->move < MOVE_SPECIAL_LAST ? IS_DONE : GOES_ON;
+    return near_other(me) ? grab(me, move) : GOES_ON;
+}
+
+static int in_air_move(uint8_t move) { return move >= MOVE_AIR_FIRST && move <= MOVE_THROW_LAST; }
+
+int fighter_try_move(Player *me, uint8_t move)
+{
+    const Player *him = other_of(me);
+    Fighter *f = his(me);
+    if (move == MOVE_JUMP_LEFT_TOO) move = MOVE_JUMP_LEFT;
+    if (move == MOVE_JUMP_RIGHT_TOO) move = MOVE_JUMP_RIGHT;
+    const uint8_t state = f->state, now = f->move;
+    if (state & ANI_NEW && !(state & ANI_FREE)) return GOES_ON;
+    if (!me->freeze) face_other_unless_2(me);
+
+    if (move != MOVE_BLOCK && move != MOVE_BLOCK_LOW && move != MOVE_FORWARDS && move != MOVE_BACK) {
+        if (IS_JUMP(now) && !(state & ANI_ENDED) && !in_air_move(move)) return move < MOVE_AIR_FIRST ? IS_DONE : GOES_ON;
+        if (IS_JUMP(move) && move == now) {     /* the same jump again */
+            f->old_action = BEFORE_FIRST;
+            face_other(me);
         }
-        if ((p_flags(di) & P2_THROWN) && !IS_SPECIAL(al)) {
-            int stays = 0;
-            dl = ah & P_STATE;
-            if (dl == IN_AIR) {
-                stays = IS_JUMP(al) || al == MOVE_STAND || al == MOVE_CROUCH;
-                if (!stays && (cl < MOVE_AIR_FIRST || cl > MOVE_THROW_LAST)) { not_now(cl < MOVE_AIR_FIRST); return; }
-                if (!stays && !(ah & ANI_ENDED)) { not_now(0); return; }
+        if (me->flags & P2_THROWN && !IS_SPECIAL(move)) {       /* the original's mistake: that is a bit of flags2 */
+            const int in_air = (state & P_STATE) == IN_AIR;
+            const int stays = in_air && (IS_JUMP(move) || move == MOVE_STAND || move == MOVE_CROUCH);
+            if (in_air && !stays) {
+                if (!in_air_move(now)) return now < MOVE_AIR_FIRST ? IS_DONE : GOES_ON;
+                if (!(state & ANI_ENDED)) return GOES_ON;
             }
-            if (!stays) ai_idle();
+            if (!stays) move = ai_idle(me);
         }
     }
 
-    if (al == MOVE_THROW) {
-        ah = p_flags(bx) & P_STATE;
-        if (ah != IN_AIR) { not_now(ah < IN_AIR); return; }
-        ah = V8(p_obj(bx) + OBJ_MOVE);
-        if (IS_SPECIAL(ah)) { not_now(ah < MOVE_SPECIAL_LAST); return; }
-        if (near_other()) grab();
-        else not_now(0);
-        return;
+    if (move == MOVE_THROW) return throw_in_air(me, move);
+    if (move >= MOVE_HOLD_FIRST && move <= MOVE_HOLD_LAST) {
+        if (!(him->flags & P_ABSENT) && state_of(him) != IN_AIR && near_other(me)) return hold(me, move);
+        move = ai_idle(me);
     }
-    if (al >= MOVE_HOLD_FIRST && al <= MOVE_HOLD_LAST) {
-        if (!(p_flags(bx) & P_ABSENT) && (ah = p_flags(bx) & P_STATE) != IN_AIR && near_other()) {
-            const uint8_t f = obj8(OBJ_FIGHTER);
-            if (can_hold(f, al - MOVE_HOLD_FIRST) == 1) {
-                uint8_t forwards = obj8(OBJ_FACING) & 4 ? 8 : 4;
-                int held = p_controls(di) & forwards;
-                /* some of their throws are the other way round */
-                int turned = al == MOVE_HOLD_1 ? f == CHUN_LI || f == ZANGIEF || f == GUILE
-                    : al == MOVE_HOLD_2 ? f == CHUN_LI || f == ZANGIEF || f == KEN : 0;
-                if (turned ? !held : held) swap_places();
-            }
-            grab();
-            return;
-        }
-        ai_idle();
-    }
-    fighter_begin_move();
+    fighter_begin_move(me, move);
+    return GOES_ON;
 }
 
-// @lift 7737 near skips junk ax cx dx es flags
-void fighter_dizzy(void) { if (is_dizzy()) SKIP_REST(); }
-
-// @lift 77B3 near skips junk ax cx dx es flags
-void fighter_won(void) { if (has_won()) SKIP_REST(); }
-
-// @lift 7803 near skips junk ax cx dx es flags
-void fighter_out(void) { if (is_out()) SKIP_REST(); }
-
-// @lift 7830 near junk flags
-void fighter_hit_timer(void)
+/* what he does now */
+int fighter_think(Player *me)
 {
-    if (!(p_flags(di) & P_HAS_HIT)) return;
-    al = p_hit_time(di);
-    if (al && --p_hit_time(di)) p_flags(di) &= ~P_HAS_HIT;
+    if (fighter_is_dizzy(me) || fighter_has_won(me) || fighter_is_out(me)) return GOES_ON;
+    fighter_hit_timer(me);
+    if (fighter_was_hit(me)) return GOES_ON;
+    const int move = fighter_choose(me);
+    return move == NO_MOVE ? GOES_ON : fighter_try_move(me, move);
 }
 
-// @lift 7849 near skips junk ax cx dx es flags
-void fighter_was_hit(void) { if (was_hit()) SKIP_REST(); }
-
-// @lift 7929 near skips junk cx dx es flags
-void fighter_choose(void) { if (choose_move()) SKIP_REST(); }
-
-// @lift 79B7 near junk ax cx dx es zf
-void fighter_try_move(void) { try_move(); }
-
-// @lift 76CA near junk ax cx dx es zf
-/* What he does now. Carry: his frame is done */
-void fighter_think(void)
-{
-    set_cf(0);
-    if (is_dizzy() || has_won() || is_out()) { set_cf(0); return; }
-    fighter_hit_timer();
-    if (was_hit() || choose_move()) { set_cf(0); return; }
-    try_move();
-}
-
-/* training (train.h) */
+/* an extra: training (train.h) */
 uint8_t training;
 static uint8_t since_hit[2];            /* frames */
-static void train(void)
+static void train(Player *me)
 {
-    uint8_t *since = &since_hit[obj8(OBJ_PLAYER)];
+    uint8_t *since = &since_hit[his(me)->player];
     if (*since < 10) ++*since;
-    else if (stage < CARS) p_health(di) = 100;
+    else if (stage < CARS) me->health = 100;
 }
 
-// @lift 7665 near junk cx dx bx di bp es flags
-/* the fighter si's routine, each frame */
-void fighter_run(void)
+/* his object's routine, each frame */
+void fighter_run(Object *o)
 {
-    if (is_paused == 0xFF) return;
-    di = PLAYER_1; bx = PLAYER_2; bp = CONTROLS_1;
-    if (obj8(OBJ_PLAYER)) { di = PLAYER_2; bx = PLAYER_1; bp = CONTROLS_2; }
-    if (p_flags(di) & P_ABSENT) return;
-    if (training) train();
-    if ((p_flags2(di) & P2_THROWN) && !(p_flags2(bx) & P2_DONE)) {     /* the one who throws goes first */
-        uint16_t b = bx, d = di, p = bp, s = si;
-        si = p_obj(bx);
-        fighter_run();
-        bx = b; di = d; bp = p; si = s;
-    }
-    if (p_flags2(di) & P2_DONE) return;
-    fighter_think();
-    if (!get_cf()) fighter_step();
-    obj_x = p_x(di) - camera_x;
-    ax = back_scroll_y + p_y(di);
-    obj_y = ax;
-    p_flags2(di) |= P2_DONE;
+    Player *me = player_of(o), *him = other_of(me);
+    if (is_paused == 0xFF || me->flags & P_ABSENT) return;
+    if (training) train(me);
+    /* the one who throws goes first */
+    if (me->flags2 & P2_THROWN && !(him->flags2 & P2_DONE)) fighter_run(object_of(him));
+    if (me->flags2 & P2_DONE) return;
+    if (fighter_think(me) == GOES_ON) fighter_step(me);
+    o->x = me->x - camera_x;
+    o->y = me->y + back_scroll_y;
+    me->flags2 |= P2_DONE;
 }
 
-// @lift 7CB5 near junk cx dx es flags
-/* The other player bx is thrown, by the move di is in. How is in that move's information: 20h he is
- * carried, 40h he falls after it, 80h he is hurt at its end */
-void fighter_throw(void)
+/* ---- throws ---- */
+
+/* He throws the other, by the move he is in. How is in that move's information */
+void fighter_throw(Player *me)
 {
-    const uint16_t a = ax, me = di, my_obj = si, other = bx;
+    enum { HOW_ACTION = 0x1F, HOW_CARRIED = 0x20, HOW_FALLS = 0x40, HOW_HURT_AFTER = 0x80 };
+    Player *him = other_of(me);
+    Fighter *thrown = his(him);
+    const Fighter *f = his(me);
     play_sound(SOUND_CHUCK);
-    bx = me; di = other;
-    p_x(di) = p_x(bx);
-    dx = p_y(bx);
-    obj8(OBJ_DEPTH) = 0x20;
-    al = obj8(OBJ_MOVE);
-    p_hit_by(di) = al;
-    bx = al * 2 + 1; ax = 2;
-    ai_info();
-    uint8_t how = al;
-    p_y(di) = how & 0x20 ? dx : 200;
-    si = p_obj(di); bx = me;
-    p_flags(di) &= ~P_WAS_HIT;
-    p_wait(di) = p_stun(di) = p_block_wait(di) = p_stun_next(di) = 0;
-    uint16_t flags = p_flags2(di);
-    if (flags & P2_DIZZY) { flags &= ~P2_DIZZY; p_dizzy(di) = 0; }
-    flags &= ~(P2_CARRIED | P2_HURT_AFTER | P2_FALLS);
-    if (how & 0x20) { flags |= P2_CARRIED; obj16(0x24) = 0; obj16(0x28) = 0; }
-    if (how & 0x40) flags |= P2_FALLS;
-    if (how & 0x80) flags |= P2_HURT_AFTER;
-    p_flags2(di) = flags | P2_THROWN;
-    how &= 0x1F;
-    ch = how == 0 ? 0xC : how == 1 ? 0x1B : how + 0x20;
-    obj8(OBJ_DEPTH) = 0x28;
-    fighter_react();
-    fighter_step();
-    ax = a; bx = other; di = me; si = my_obj;
+    const uint8_t how = fighter_info(f->fighter, INFO_ACTIONS, f->move * 2 + 1), n = how & HOW_ACTION;
+    object_of(me)->depth = 0x20;
+    object_of(him)->depth = 0x28;
+    him->hit_by = f->move;
+    him->x = me->x;
+    him->y = how & HOW_CARRIED ? me->y : FLOOR;
+    him->flags &= ~P_WAS_HIT;
+    him->wait = him->stun = him->block_wait = him->stun_next = 0;
+    if (him->flags2 & P2_DIZZY) him->dizzy = 0;
+    him->flags2 &= ~(P2_DIZZY | P2_CARRIED | P2_HURT_AFTER | P2_FALLS);
+    him->flags2 |= P2_THROWN;
+    if (how & HOW_CARRIED) { him->flags2 |= P2_CARRIED; thrown->speed_x &= 0xFFFF; thrown->speed_y &= 0xFFFF; }
+    if (how & HOW_FALLS) him->flags2 |= P2_FALLS;
+    if (how & HOW_HURT_AFTER) him->flags2 |= P2_HURT_AFTER;
+    fighter_react(him, n == 0 ? 0xC : n == 1 ? 0x1B : n + 0x20);
+    fighter_step(him);
 }
 
-// @lift 7D74 near junk flags
-/* at the car, the other "player" stands beside him, where the controls al point */
-void fighter_car_side(void)
+/* at the bonus stages, the other "player" stands beside him, where he points */
+void fighter_car_side(Player *me, uint8_t pressed)
 {
-    if (stage < CARS) return;
-    int16_t d = al & 8 ? 79 : al & 4 ? -79 : 0;
-    if (d) p_x(bx) = p_x(di) + d;
+    if (stage < CARS || !(pressed & (CTL_LEFT | CTL_RIGHT))) return;
+    other_of(me)->x = me->x + (pressed & CTL_RIGHT ? 79 : -79);
 }
 
 /* ---- damage ---- */
 
-// @lift 857C near junk flags
-/* the player bx hits the player di with move p_hit_by. si: bx's object */
-void damage(void)
+/* `hit` is hurt, by the move in hit_by */
+void damage(Player *by, Player *hit)
 {
+    enum { NEARLY_OUT = 0x19 };
     if (stage >= CARS) return;
-    const uint16_t a = ax, b = bx, c = cx;
-    const uint8_t move = p_hit_by(di);
+    const uint8_t move = hit->hit_by, f = his(by)->fighter;
     hit_move = move;
-    bx = move; ax = 0xA;
-    ai_info();
-    if (boss.on && IS_BOSS(V8(p_obj(b) + OBJ_FIGHTER)) && V16(V8(p_obj(b) + OBJ_PLAYER) ? CONTROLS_2 : CONTROLS_1)) al = boss_damage(V8(p_obj(b) + OBJ_FIGHTER), move);
-    p_stun_next(di) = (al / 5) | 1;
-    al *= 2;
-    if (!V16(V8(p_obj(di) + OBJ_PLAYER) ? CONTROLS_2 : CONTROLS_1)) al = al * 0xD9 >> 8;        /* the computer is hurt less */
-    uint8_t extra = p_level(b) * 3, points, f = V8(p_obj(b) + OBJ_FIGHTER);
+    uint8_t strength = fighter_info(f, INFO_DAMAGE, move);
+    if (boss.on && IS_BOSS(f) && is_human(by)) strength = boss_damage(f, move);
+    hit->stun_next = (strength / 5) | 1;
+    strength *= 2;
+    if (!is_human(hit)) strength = strength * 0xD9 >> 8;        /* the computer is hurt less */
     dizzies_less = f == E_HONDA || f == DHALSIM || f == BLANKA ? 0xFF : 0;
+    uint8_t extra = by->level * 3;
     if (dizzies_less && move == MOVE_HOLD_1) extra >>= 1;
-    points = al + extra;
+    uint8_t points = strength + extra;
     if ((int8_t)points <= 0) points = 1;
-    if ((p_flags(di) & P_BLOCKS) && IS_SPECIAL(move)) points = 6;
+    if (hit->flags & P_BLOCKS && IS_SPECIAL(move)) points = 6;
     points >>= 1;
-    if (!(p_flags2(di) & P2_DIZZY)) p_dizzy(di) += dizzies_less == 0xFF ? points >> 1 : points;
-    al = p_health(di) - points;
-    if ((int8_t)al < 0) al = 0;
-    if (training) { since_hit[V8(p_obj(di) + OBJ_PLAYER)] = 0; if (al < 0x19) al = 0x19; }
-    p_health(di) = al;
-    WATCH(WATCH_HIT, V8(p_obj(di) + OBJ_PLAYER), points, al, 0);
-    if (al < 0x19) low_health = 0xFF;   /* nearly out */
-    ax = a; bx = b; cx = c;
+    if (!(hit->flags2 & P2_DIZZY)) hit->dizzy += dizzies_less ? points >> 1 : points;
+    int8_t health = hit->health - points;
+    if (health < 0) health = 0;
+    if (training) { since_hit[his(hit)->player] = 0; if (health < NEARLY_OUT) health = NEARLY_OUT; }
+    hit->health = health;
+    WATCH(WATCH_HIT, his(hit)->player, points, health, 0);
+    if (health < NEARLY_OUT) low_health = 0xFF;
 }
-
-/* ---- for those that are plain C (gme.h) ---- */
-void fighters_begin(uint8_t fighter_1, uint8_t fighter_2) { al = fighter_1; ah = fighter_2; regs_fighters_begin(); }
-void fighters_camera(uint16_t *x, uint16_t *y) { regs_fighters_camera(); *x = ax; *y = bx; }

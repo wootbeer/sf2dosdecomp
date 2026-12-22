@@ -137,7 +137,8 @@
 #define CAR_SHAKE_NONE 0x366C
 #define CAR_STRENGTH 0x363E             /* of each part: a byte for hits at first, and one for hits left */
 #define car_parts V8(0x375D)            /* a bit for each part that can still be hit, the top bit first */
-#define car_damage V8(0x375E)           /* which of its pictures. 15: it is wrecked */
+#define car_damage V8(0x375E)           /* which of its pictures */
+#define CAR_WRECKED 15
 #define car_shakes V8(0x375F)           /* FEh: it was just hit, FFh: it shakes */
 #define car_shake_step V8(0x3760)
 

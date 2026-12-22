@@ -7,6 +7,8 @@
 
 /* ---- snd.c ---- */
 
+// @lift A021 near junk ax cx dx flags
+void regs_track_headers(void) { track_headers(); es = track_seg; si = track_at; }
 // @lift 9BC6 near junk flags
 void regs_song_load(void) { KEEP(song_load(si)); }
 // @lift 9CBF near junk ax flags
@@ -95,10 +97,10 @@ void regs_midi_effects_play(void) { ax = midi_effects_play(); }
 
 // @lift A9A4 near junk ax dx flags
 void regs_fm_write(void) { fm_write(al, ah); }
-// @lift A8AF near junk ax bx cx dx di flags
-void regs_fm_pitch(void) { fm_pitch(al, bl, cx, dl); }
-// @lift A658 near junk ax bx cx dx di flags
-void regs_voice_off(void) { voice_off(al, bl, cl); }
+// @lift A8AF near junk ax dx di flags
+void regs_fm_pitch(void) { bx = fm_pitch(al, bl, cx, dl); cl = 5; }
+// @lift A658 near junk ax dx di flags
+void regs_voice_off(void) { bx = voice_off(al, bl, cl); cx = 0x2005; }
 // @lift A5DC near junk ax bx cx dx di flags
 void regs_voice_on(void) { voice_on(al, bl, cl); }
 // @lift A6A7 near junk ax bx cx dx di bp flags

@@ -21,8 +21,7 @@ void regs_text_length(void) { cx = text_length(si); }
   only stood in for (`game/sbd.c`), so it is not checked.
 - `game/lifted.c` is made from the markers by the build. Do not edit it.
 
-This is under way. Done: `util`, `clk`, `extras`, `dosfile`, `mem`, `gfx`, `fnt`, `res`, `dec`, `spr`, `bak` and
-`ctl`. The other files still take their values in registers (`game/x86.h`) and call the `regs_` routines.
+All of the game is like this. Only what talks to DOS or a driver still uses registers itself.
 
 ## Where Things Are
 | File | |
@@ -33,7 +32,9 @@ This is under way. Done: `util`, `clk`, `extras`, `dosfile`, `mem`, `gfx`, `fnt`
 | `lib.h` | files, memory, resources, the picture, text, time |
 | `objects.h` | objects and sprites, the stage |
 | `controls.h` | keys, joysticks, special moves |
-| `lib_own.h` | what only `lib.h`'s own routines and the checks use |
+| `fight.h` | the players, their objects, hits, moves and scores |
+| `gme.h` | the game around the fights: screens, matches, rounds, sound |
+| `lib_own.h`, `fight_own.h`, `bon.h`, `opt.h`, `sel.h`, `sound.h` | what only their own files and the checks use |
 | `x86.h` | registers (`ax`, `bl`) and flags (`set_cf`), for `regs/` and for calls of DOS or a driver |
 
 Records are structs that lie over the original's data (`Object`, `Controls`), so a run can be compared with it.
@@ -55,8 +56,16 @@ too), and it is not compared:
 ```c
 // @lift 1EFE near junk ax bx cx dx si di bp es flags
 ```
+`al_if_cf` is for a routine that sets carry when it has no result.
+
 `python3 tools/verify.py --junk` tests that. It changes the junk each time the original returns from
 such a routine, and the pictures and sounds of the whole run must stay the same.
+
+A few bytes of memory also get whatever is in a register, and nothing reads them. They are in `junk_memory` in
+`rig/verify.c`, and are left out and tested in the same way.
+
+One is read, and is a known difference: how loud the first channel of the AdLib's effects is, which the original changes
+by accident with each sixteenth effect (`adlib_fx_play` in `game/adl.c`).
 
 ## Routines That Wait
 A routine that waits for the clock or the player cannot be checked call by call. Mark it `nocheck`, and
@@ -65,11 +74,12 @@ put `idle()` in every loop that waits: under `-c` the C takes no time, so withou
 python3 tools/calls.py options lose ending
 ```
 This runs the script with the original and with the C, and compares what they draw, load and play, in
-order. So far `attract`, `ending`, `joystick`, `lose`, `options`, `quit`, `time` and `versus` are the same.
+order. A routine it should see is in two lists in `rig/calls.c`.
+So far `attract`, `ending`, `joystick`, `lose`, `options`, `quit`, `time` and `versus` are the same.
 
 ## Returning Early
 Some routines drop their own return address and return to their caller's caller. Mark them `skips`,
-and take the address off with `pop16()` before returning (see `fighter_dizzy` in `game/fgt.c`).
+and take the address off with `pop16()` before returning (see `skip_rest` in `game/regs/fight.c`).
 
 ## Stopping With a Message
 `fatal(0x3029)` stops the game with the message whose number the original has at that address.

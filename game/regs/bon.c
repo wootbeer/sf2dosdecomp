@@ -2,6 +2,8 @@
 #include "../x86.h"
 #include "../bon.h"
 
+#define KEEP(...) do { const Cpu keep = cpu; __VA_ARGS__; cpu = keep; } while (0)
+
 static void begins(void (*stage_begin)(void)) { stage_begin(); ah = BONUS_SECONDS; al = BONUS_TICKS; }
 
 // @lift 5F73 near junk bx cx dx si di bp es flags
@@ -31,10 +33,10 @@ void regs_barrel_new(void) { barrel_new(object(si)); }
 void regs_barrel_run(void) { barrel_run(object(si)); }
 // @lift 61D0 near junk ax cx dx bx flags
 void regs_barrel_hit(void) { barrel_hit(object(si)); }
-// @lift 62B5 near junk ax bx dx si flags
-void regs_counter_digit(void) { counter_digit(al, cx, dx); }
-// @lift 62A6 near junk ax bx cx dx si flags
-void regs_counter_number(void) { counter_number(al, cx, dx); }
+// @lift 62B5 near junk ax bx si flags
+void regs_counter_digit(void) { KEEP(counter_digit(al, cx, dx)); }
+// @lift 62A6 near junk ax bx si flags
+void regs_counter_number(void) { KEEP(counter_number(al, cx, dx)); cx += 37; }
 
 // @lift 63A7 near junk ax cx dx bx di bp flags
 void regs_wheel_run(void) { wheel_run(object(si)); }

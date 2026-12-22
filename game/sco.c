@@ -65,7 +65,7 @@ void score_add(Player *p, uint16_t points)
 
 void score_hit(Player *by, Player *hit)
 {
-    const uint8_t fighter = V8(by->obj + OBJ_FIGHTER);
+    const uint8_t fighter = his(by)->fighter;
     score_add(by, fighter_info(fighter, 8, hit->hit_by));
 }
 
@@ -162,7 +162,7 @@ static void part(uint16_t x, uint16_t wide, uint16_t colours) { if (wide) gfx_bo
  * screen for the first player and from the outside for the second */
 void health_bar(Player *p, uint16_t x)
 {
-    const int second = V8(p->obj + OBJ_PLAYER) != 0;
+    const int second = his(p)->player != 0;
     const int health = (int8_t)p->health;
     int now = (int8_t)p->health_shown;
     if (now < health) now = now + 3 < health ? now + 3 : health;
@@ -190,7 +190,7 @@ void ko_sign(void) { gfx_draw_res(low_health == 0xFF && blink_fast != 0xFF ? LIN
 
 void bar_name(const Player *p, uint16_t x)
 {
-    if (!(p->flags & P_ABSENT)) font_text(fighter_name(V8(p->obj + OBJ_FIGHTER)), x, 27, CLEAR | FONT_SMALL);
+    if (!(p->flags & P_ABSENT)) font_text(fighter_name(his(p)->fighter), x, 27, CLEAR | FONT_SMALL);
 }
 
 // @lift 8521 near junk ax bx cx dx si di bp flags
@@ -205,5 +205,5 @@ void bars_draw(void)
         ko_sign();
     }
     bar_name(player_1, 24);
-    bar_name(player_2, 296 - name_length(V8(player_2->obj + OBJ_FIGHTER)) * 8);
+    bar_name(player_2, 296 - name_length(his(player_2)->fighter) * 8);
 }

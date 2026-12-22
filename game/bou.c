@@ -120,11 +120,11 @@ void round_won(void)
     const int second = player_1->health <= player_2->health;
     Player *winner = second ? player_2 : player_1;
     const Object *o = object_of(winner);
-    winner_side = V8(address_of(o) + OBJ_PLAYER) ? SIDE_2 : SIDE_1;
+    winner_side = fighter_of(o)->player ? SIDE_2 : SIDE_1;
     Side *side = (Side *)&V8(winner_side);
     side->wins++;
     if (!controls_of(second)->kind) { message(120, TEXT_YOU_LOSE); return; }    /* the computer has */
-    const uint8_t f = V8(address_of(o) + OBJ_FIGHTER);
+    const uint8_t f = fighter_of(o)->fighter;
     text_copy(TEXT_WINS, text_copy(fighter_name(f), TEXT_WHO_WINS));
     message(160 - (((uint8_t)name_length(f) * 10 + 40) >> 1), TEXT_WHO_WINS);
     const uint8_t health = winner->health;

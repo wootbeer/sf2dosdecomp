@@ -16,6 +16,7 @@ extracted/
 # build output
 rig/rig
 rig/calls
+rig/libgame.so
 game/lifted.c
 build/
 build-*/

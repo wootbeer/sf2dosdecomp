@@ -159,7 +159,8 @@ void fm_operator(uint8_t n, uint8_t voice, uint16_t sound)
     fm_write(0x40 + slot, value(S_SCALE_LEVEL) << 6 | value(S_LEVEL));
     fm_write(0x60 + slot, value(S_ATTACK) << 4 | value(S_DECAY));
     fm_write(0x80 + slot, value(S_SUSTAIN) << 4 | value(S_RELEASE));
-    fm_write(0x20 + slot, value(S_TREMOLO) << 7 | value(S_VIBRATO) << 6 | value(S_HOLDS) << 5 | value(S_SCALE_RATE) << 4 | value(S_MULTIPLE));
+    fm_write(0x20 + slot, value(S_TREMOLO) << 7 | value(S_VIBRATO) << 6
+        | value(S_HOLDS) << 5 | value(S_SCALE_RATE) << 4 | value(S_MULTIPLE));
     fm_write(0xE0 + slot, value(S_WAVE));
 }
 

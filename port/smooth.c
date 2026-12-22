@@ -76,9 +76,9 @@ static void watch(int what, const uint16_t *v)
     case WATCH_OBJECT: {
         if (part != ITS_OBJECTS || now->n == 32) break;
         t = &now->thing[now->n++];
-        const uint16_t on = V16(a + OBJ_FLAGS) & OBJ_RELATIVE ? V16(a + OBJ_ON) : a;
-        t->obj = a; t->run = V16(a + OBJ_RUN);
-        t->ax_ = word(on); t->ay_ = word(on + 2);
+        const Object *o = object(a), *on = o->flags & OBJ_RELATIVE ? object(o->on) : o;
+        t->obj = a; t->run = o->run;
+        t->ax_ = on->x; t->ay_ = on->y;
         t->w = 0;
         break; }
     case WATCH_SPRITE:

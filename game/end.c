@@ -168,7 +168,8 @@ static void question_find(uint16_t n)
     }
 }
 
-/* choose one and show it (_manDispPos). The answer goes in row 176, which is cleared */
+/* choose one and show it (_manDispPos). The answer goes in row 176, which is cleared: the
+ * original goes on past the edge, by a count it never set */
 void question_draw(void)
 {
     uint16_t n, to = QUESTION_FILLED;

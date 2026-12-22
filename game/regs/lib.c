@@ -232,13 +232,14 @@ void regs_font_info(void) { font_is(font_info(di)); }
 void regs_font_info_bp(void) { font_is(font_info(bp)); }
 // @lift 150D near junk flags
 void regs_font_char(void) { const Cpu keep = cpu; const uint16_t x = font_char(al, cx, dx, bp); cpu = keep; cx = x; }
-// @lift 1507 near junk flags
+// @lift 1507 near
 void regs_font_text(void)
 {
     const Cpu keep = cpu;
     const uint16_t x = font_text(si, cx, dx, bp);
     cpu = keep;
     cx = x; si += text_length(si) + 1; al = 0;
+    flags_logic(0);                     /* something looks at them later */
 }
 // @lift 15D7 near junk zf
 void regs_str_add(void) { const uint16_t s = str_add(si, cx, dx, bp); if (s) ax = s; set_cf(!s); }

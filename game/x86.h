@@ -1,9 +1,8 @@
-/* x86.h - the machine's registers (ax, al, ...) and the flags callers test. Only for files that need them:
- * those that call DOS or a driver, the routines in regs/, and those that are not yet turned into plain C */
+/* x86.h - the machine's registers (ax, al, ...) and the flags callers test. Only for files that need them: those that
+ * call DOS or a driver, and the routines in regs/ */
 #ifndef GAME_X86_H
 #define GAME_X86_H
 #include "memory.h"
-#include "regs.h"
 
 #define ax cpu.r[AX]
 #define cx cpu.r[CX]

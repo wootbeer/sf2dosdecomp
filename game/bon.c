@@ -239,7 +239,6 @@ void barrels_frame(void)
 
 /* ---- the car. hit.c says how it is damaged ---- */
 #define smoke_left V8(0x3761)           /* puffs until the round ends */
-#define CAR_WRECKED 15
 #define CAR_FILES 0x34F2                /* resources: the car by its damage come first */
 #define car_sprite(damage) V16(CAR_FILES + (damage) * 2)
 #define smoke_sprite(step) V16(0x3514 + (step))

@@ -7,8 +7,9 @@ SRC = $(wildcard *.c) ../port/state.c $(wildcard ../engine/*.c) $(GAME)
 rig: $(SRC) $(wildcard *.h ../engine/*.h ../game/*.h) ../port/state.h ../tools/gen_lifted.py Makefile
 	$(PYTHON) ../tools/gen_lifted.py
 	$(CC) $(CFLAGS) -o $@ $(SRC) ../game/lifted.c
-# for tools/calls.py: the C reports each of its functions as it is entered
+# for tools/calls.py: the game is a library, so calls.c sees the calls inside it
 calls: rig
-	$(CC) $(subst -flto=auto,,$(CFLAGS)) -finstrument-functions -finstrument-functions-exclude-file-list=../engine/,x86.h,main.c,verify.c,cpu.c,calls.c -o $@ $(SRC) ../game/lifted.c
+	$(CC) $(subst -flto=auto,,$(CFLAGS)) -fPIC -fsemantic-interposition -shared -Wl,-soname,libgame.so -o libgame.so $(GAME) ../game/lifted.c
+	$(CC) $(CFLAGS) -DSEE_C -rdynamic -o $@ $(filter-out $(GAME),$(SRC)) ./libgame.so -Wl,-rpath,'$$ORIGIN' -ldl
 clean:
-	rm -f rig calls ../game/lifted.c
+	rm -f rig calls libgame.so ../game/lifted.c

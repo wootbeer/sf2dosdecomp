@@ -23,7 +23,8 @@ typedef struct __attribute__((packed, may_alias)) {
 _Static_assert(sizeof(Object) == 0x48, "an object");
 
 enum { OBJ_SHOWN = 1, OBJ_USED = 2, OBJ_FLIP_X = 4, OBJ_FLIP_Y = 8, OBJ_RELATIVE = 0x10, OBJ_DRAWN = 0x20,
-       OBJ_SMALL = 0x100, OBJ_CAN_BREAK = 0x200, OBJ_CAN_HURT = 0x400, OBJ_ASLEEP = 0x800, OBJ_IS_SHOT = 0x1000, OBJ_BURNS = 0x2000 };
+       OBJ_SMALL = 0x100, OBJ_CAN_BREAK = 0x200, OBJ_CAN_HURT = 0x400, OBJ_ASLEEP = 0x800,
+       OBJ_IS_SHOT = 0x1000, OBJ_BURNS = 0x2000 };
 
 static inline Object *object(uint16_t at) { return (Object *)&V8(at); }
 static inline uint16_t address_of(const void *in_data) { return (const uint8_t *)in_data - &V8(0); }

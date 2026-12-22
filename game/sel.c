@@ -280,7 +280,8 @@ void flags_draw(void)
     }
     for (int i = 0; i < (boss.on ? 12 : faces_open); i++) {
         const uint8_t f = fighter_at(i);
-        const int here = (cursor_1->at != NOWHERE && f == cursor_1->fighter) || (cursor_2->at != NOWHERE && f == cursor_2->fighter);
+        const int here = (cursor_1->at != NOWHERE && f == cursor_1->fighter)
+            || (cursor_2->at != NOWHERE && f == cursor_2->fighter);
         if (i >= faces_open && !here) continue;
         sprite_draw(flag_sprite(f), flag_x(f), flag_y(f), here ? COLOURS_FLAG : COLOURS_FLAG_GREY, 0);
         if (is_beaten(i)) sprite_draw(SPR_FLAG_CRO, flag_x(f), flag_y(f), COLOURS_FLAG, 0);
@@ -327,7 +328,8 @@ static uint8_t find_opponent(const Match *m, int first)
 {
     if (first < 0 && faces_open != 8) {
         uint8_t place = 7;
-        do place++; while (is_beaten(place) || (place < 11 && boss.on && is_in(m, fighter_at(place))));        /* M. Bison meets himself */
+        /* M. Bison meets himself */
+        do place++; while (is_beaten(place) || (place < 11 && boss.on && is_in(m, fighter_at(place))));
         return place;
     }
     for (;;) {
@@ -500,7 +502,8 @@ int select_screen(Match *m)
 {
     int chosen = 1;
     choosers = m->players;
-    boss.on = boss.wanted || (m->players & PLAYER_ONE && IS_BOSS(m->fighter_1)) || (m->players & PLAYER_TWO && IS_BOSS(m->fighter_2));
+    boss.on = boss.wanted
+        || (m->players & PLAYER_ONE && IS_BOSS(m->fighter_1)) || (m->players & PLAYER_TWO && IS_BOSS(m->fighter_2));
     before_1 = m->fighter_1;
     before_2 = m->fighter_2;
     fade_out();

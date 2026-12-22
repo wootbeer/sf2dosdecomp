@@ -78,14 +78,10 @@ void type_text(uint16_t text, uint16_t x, uint16_t y, uint8_t wide);    /* slowl
  * taken back. Returns how many there are */
 int line_read(uint16_t x, uint16_t y, uint16_t font, int most, int first, void (*keep)(int at, uint8_t c));
 
-/* ---- the fighters (fgt.c, hit.c, ai.c) ---- */
-void fighters_begin(uint8_t fighter_1, uint8_t fighter_2);
-void fighters_camera(uint16_t *x, uint16_t *y);         /* where the stage is scrolled to */
-void ai_range(void), hit_load(void), hit_all(void);
-
 /* ---- the PC (sys.c) ---- */
 void quit(uint16_t message);            /* put the PC back as it was, and end */
-void errors_begin(void), mem_begin(void), res_begin(void), gfx_begin(void), timer_begin(void), keyboard_begin(void), stick_begin(void);
+void errors_begin(void), mem_begin(void), res_begin(void), gfx_begin(void);
+void timer_begin(void), keyboard_begin(void), stick_begin(void);
 void errors_end(void), mem_end(void), res_end(void), gfx_end(void), timer_end(void), keyboard_end(void);
 int stick_read(Stick *s);               /* 0: there is none */
 void stick_tick(void);

@@ -5,6 +5,7 @@
 A routine is marked on the line before its comment or definition, with its offset in the code segment
 and how it returns (near, far or iret). fx: before it is for the AdLib's driver, sb: for the Sound Blaster's. Then nocheck if the rig cannot check it (it waits for a key),
 skips if it may return to its caller's caller, and junk with what it leaves of no use to any caller: registers, cf, zf, or flags for both.
+al_if_cf: al, when carry is set.
     // @lift 7F49 near
     void rand_next(void)
 """
@@ -12,7 +13,7 @@ import glob, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = re.compile(r'\s*//\s*@lift\s+(?:(fx|sb):)?([0-9A-Fa-f]{4})\s+(near|far|iret)(\s+nocheck)?(\s+skips)?(?:\s+junk((?:\s+\w+)+))?\s*$')
-JUNK = {'ax': 1, 'ah': 0x800, 'cx': 2, 'dx': 4, 'bx': 8, 'bp': 0x20, 'si': 0x40, 'di': 0x80, 'es': 0x100, 'cf': 0x200, 'zf': 0x400, 'flags': 0x600}
+JUNK = {'ax': 1, 'ah': 0x800, 'al_if_cf': 0x1000, 'cx': 2, 'dx': 4, 'bx': 8, 'bp': 0x20, 'si': 0x40, 'di': 0x80, 'es': 0x100, 'cf': 0x200, 'zf': 0x400, 'flags': 0x600}
 SEGS = {'fx': 1, 'sb': 2}
 FUNC = re.compile(r'\s*void\s+(\w+)\s*\(\s*void\s*\)')
 

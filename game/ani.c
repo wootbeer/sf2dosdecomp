@@ -1,557 +1,513 @@
-/* ani.c - what an animation frame does to its fighter. si: the object, di: the player, bx: the other */
-#include "x86.h"
-#include "fight.h"
+/* ani.c - the animations of the fighters: how each frame moves them, and the parts they are drawn with.
+ *
+ * The files are resources. An animation has its first frame's offset, a byte of flags (KIND_), and the pose that hurts
+ * when it is a throw. A frame is 4 bytes, and pose FFh ends them. A pose has two sprites and four boxes */
+#include "memory.h"
+#include "fight_own.h"
+
+enum { KIND_STATE = 3, KIND_ENDS = 4, KIND_REPEATS = 8, KIND_STAYS = 0x10, KIND_ATTACKS = 0x20,
+       KIND_LEAPS = 0x40, KIND_FREE = 0x80 };
+enum { FRAME_FLIP_X = OBJ_FLIP_X, FRAME_FLIP_Y = OBJ_FLIP_Y };
+typedef struct { uint8_t pose; int8_t x, y; uint8_t flags; } Frame;
+#define POSE_SIZE 42
 
 /* by fighter */
 #define hold_push(f) V16(0x296 + (f))   /* how far his second hold throws the other back */
-#define jump_rise(f) V16(0x2AE + (f))
+#define jump_rise(f) ((int16_t)V16(0x2AE + (f)))
 #define jump_speed(f) V16(0x2C6 + (f))
 
-#define player_flags p_flags(di)
+/* the car's roof is a floor too, 48 up */
+enum { ROOF_LEFT = 123, ROOF_RIGHT = 251, ROOF = 152 };
 
-// @lift 1317 near
-/* turn to face the other player */
-void face_other(void)
+static uint16_t animations_open(const Object *o) { return res_open(fighter_animations(fighter_of(o)->fighter)); }
+static void animations_close(const Object *o) { res_close(fighter_animations(fighter_of(o)->fighter)); }
+static Frame frame_at(uint16_t seg, uint16_t at)
 {
-    int16_t x = V16(di), other_x = V16(bx);
-    obj8(OBJ_FACING) &= ~4;
-    flags_cmp(x, other_x);
-    if (x == other_x) {                 /* on the same spot: the opposite way to the other */
-        obj8(OBJ_FACING) |= ~V8(V16(bx + 4) + OBJ_FACING) & 4;
-        flags_logic(obj8(OBJ_FACING));
-    } else if (x < other_x) {
-        obj8(OBJ_FACING) |= 4;
-        flags_logic(4);
+    return (Frame){ M8(seg, at), M8(seg, at + 1), M8(seg, at + 2), M8(seg, at + 3) };
+}
+
+/* ---- which way he faces ---- */
+
+/* On the same spot it is the opposite way to the other */
+void face_other(Player *me)
+{
+    const Player *him = other_of(me);
+    Object *o = object_of(me);
+    const int to_left = me->x == him->x ? !(object_of(him)->facing & TO_LEFT) : me->x < him->x;
+    o->facing = (o->facing & ~TO_LEFT) | (to_left ? TO_LEFT : 0);
+}
+
+/* not in the air */
+void face_other_unless_2(Player *me) { if (state_of(me) != IN_AIR) face_other(me); }
+
+/* ---- pushed and thrown ---- */
+
+/* Does moving by that take him through the floor? Then f->floor is where he lands */
+int floor_reached(Player *me, int16_t by_x, int16_t by_y)
+{
+    Fighter *f = his(me);
+    const int16_t x = me->x + by_x, y = me->y + by_y;
+    int16_t floor = FLOOR;
+    if (stage == CARS && !IS_SPECIAL(f->move)) {
+        if (f->speed_y < 0) return 0;
+        if (x >= ROOF_LEFT && x < ROOF_RIGHT) floor = ROOF;
     }
+    if (y <= floor) return 0;
+    f->floor = floor;
+    return 1;
 }
 
-// @lift 1306 near
-/* the same, unless the player is in state 2 */
-void face_other_unless_2(void)
+static void set_rise(Fighter *f, int16_t speed)
 {
-    if ((player_flags & 3) == 2) flags_logic(0);
-    else face_other();
+    f->speed_y = speed * 0x10000;
+    f->rise = speed * 8;
 }
 
-// @lift 12B0 near
-/* Does moving by cx, dx take the player through the floor? Carry: yes, and obj+2Ch is the floor. The
- * car's roof is a floor too */
-void floor_reached(void)
+static void set_speed_x(Fighter *f, int16_t speed) { f->speed_x = speed * 0x10000 | (f->speed_x & 0xFFFF); }
+
+/* Along the ground. How far depends on the other's fighter and move. Returns the speed */
+int16_t push_back(Player *me)
 {
-    int16_t x = cx + V16(di), y = dx + V16(di + 2), floor = 200;
-    uint8_t move = obj8(OBJ_MOVE);
-    if (stage == CARS && !IS_SPECIAL(move)) {
-        if ((int16_t)obj16(0x28) < 0) { set_cf(0); set_zf(0); return; }
-        if (x >= 123 && x < 251) floor = 152;
+    const Fighter *him = his(other_of(me));
+    Fighter *f = his(me);
+    int16_t speed = him->move == MOVE_HOLD_2 ? hold_push(him->fighter) : 18;
+    if (!(object_of(me)->facing & TO_LEFT)) speed = -speed;
+    f->state |= ANI_FLIES;
+    set_speed_x(f, speed);
+    f->frame_way = 0;
+    set_rise(f, 0);
+    me->flags &= ~P_WAS_HIT;
+    return speed;
+}
+
+/* he knocks the other off his feet */
+void knock_down(Player *me)
+{
+    Player *him = other_of(me);
+    Fighter *f = his(him);
+    him->flags2 &= ~P2_HURT_AFTER;
+    me->flags2 &= ~P2_FALLS;
+    f->action = 0xF8;
+    f->sub = 0;
+    f->state = (f->state & ~ANI_ENDED) | ANI_FLIES;
+    f->move = MOVE_HURT;
+    f->frame = 0x1C;
+    f->frame_way = -4;
+    set_speed_x(f, object_of(him)->facing & TO_LEFT ? -12 : 12);
+    set_rise(f, -16);
+}
+
+/* ---- the frames ---- */
+
+/* of a throw: the pose at which the other is hurt */
+uint8_t ani_hurt_pose(const Object *o)
+{
+    const uint16_t seg = animations_open(o);
+    const uint8_t pose = M8(seg, fighter_of(o)->animation + 3);
+    animations_close(o);
+    return pose;
+}
+
+/* the flags of the animation */
+uint8_t ani_kind(const Object *o)
+{
+    const uint16_t seg = animations_open(o);
+    const uint8_t kind = M8(seg, fighter_of(o)->animation + 2);
+    if (!kind) fatal(0x0C50);           /* Zero flags - have a look at DI */
+    animations_close(o);
+    return kind;
+}
+
+static void flip(Object *o, uint8_t flags)
+{
+    const uint8_t across = o->facing ^ (flags & FRAME_FLIP_X);
+    o->flags = (o->flags & ~(OBJ_FLIP_X | OBJ_FLIP_Y)) | (flags & FRAME_FLIP_Y) | across;
+}
+
+/* The frame he is in: its movement and its pose */
+uint8_t ani_frame(Player *me, int16_t *by_x, int16_t *by_y)
+{
+    Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    const uint16_t seg = animations_open(o);
+    const Frame frame = frame_at(seg, M16(seg, f->animation) + f->frame);
+    const uint8_t kind = M8(seg, f->animation + 2);
+    me->flags = (me->flags & ~P_ATTACKS) | (kind & KIND_ATTACKS);
+    f->state = (f->state & ~ANI_FREE) | (kind & KIND_FREE ? ANI_FREE : 0);
+    flip(o, frame.flags);
+    animations_close(o);
+    *by_x = frame.x;
+    *by_y = frame.y;
+    return frame.pose;
+}
+
+/* the same, and it goes on to the next */
+void ani_move(Object *o, int16_t *by_x, int16_t *by_y)
+{
+    Fighter *f = fighter_of(o);
+    const uint16_t seg = animations_open(o), first = M16(seg, f->animation);
+    const uint8_t kind = M8(seg, f->animation + 2);
+    uint16_t at = first + f->frame;
+    const Frame frame = frame_at(seg, at);
+    if (frame.pose == 0xFF) fatal(f->frame ? 0x0B01 : 0x0AFB);
+    at += 4;
+    if (M8(seg, at) == 0xFF) {
+        if (kind & KIND_ENDS) { f->state |= ANI_ENDED; at = first; }
+        if (kind & KIND_REPEATS) at = first;
+        if (kind & KIND_STAYS) { f->state |= ANI_ENDED; at -= 4; }
     }
-    if (y <= floor) { set_cf(0); set_zf(y == floor); return; }
-    obj16(0x2C) = floor;
-    set_cf(1); set_zf(0);
-}
-
-/* the speed up and down, 65536ths in dx:ax */
-static void set_rise(void)
-{
-    obj16(0x28) = dx;
-    obj16(0x26) = ax;
-    uint32_t v = ((uint32_t)dx << 16 | ax) << 2;
-    set_cf(v >> 31);
-    v <<= 1;
-    dx = v >> 16; ax = (uint16_t)v;
-    set_zf(ax == 0);
-    obj16(0x30) = dx;
-}
-
-// @lift 10CA near
-/* pushed back along the ground, by how far depends on the other's fighter and move */
-void push_back(void)
-{
-    uint16_t other = V16(bx + 4);
-    obj8(0x38) |= 0x80;
-    al = V8(other + OBJ_MOVE);
-    cx = al == MOVE_HOLD_2 ? hold_push(V8(other + OBJ_FIGHTER)) : 18;
-    if (!(obj8(OBJ_FACING) & 4)) cx = -cx;
-    obj16(0x24) = cx;
-    obj8(0x34) = 0;
-    ax = dx = 0;
-    set_rise();
-    player_flags &= ~0x100;
-    flags_logic(player_flags);
-}
-
-// @lift 1114 near
-/* the player bx is knocked off his feet by di */
-void knock_down(void)
-{
-    uint16_t s = si;
-    si = V16(bx + 4);
-    V16(bx + 0xC) &= ~0x80;
-    V16(di + 0xC) &= ~0x20;
-    obj8(0x39) = 0xF8;
-    obj8(0x3A) = 0;
-    obj8(0x38) = (obj8(0x38) & ~0x10) | 0x80;
-    obj8(OBJ_MOVE) = 0x3A;
-    cx = obj8(OBJ_FACING) & 4 ? -12 : 12;
-    obj16(0x24) = cx;
-    obj8(0x32) = 0x1C;
-    obj8(0x34) = 0xFC;
-    dx = 0xFFF0; ax = 0;
-    set_rise();
-    si = s;
-}
-
-
-// @lift 0BFD near junk flags
-/* al: the 4th byte of the animation the object is in */
-void ani_byte_3(void)
-{
-    uint16_t s = si, e = es;
-    ax = si;
-    si = fighter_animations(obj8(OBJ_FIGHTER));
-    regs_res_open();
-    al = M8(es, V16(s + 0x20) + 3);
-    regs_res_close();
-    si = s; es = e;
-}
-
-// @lift 0B7F near junk flags
-/* The object's animation frame: al its sprite, cx, dx its movement. Its flags go to the object and
- * the player */
-void ani_frame(void)
-{
-    uint16_t s = si, e = es, ani = obj16(0x20);
-    si = fighter_animations(obj8(OBJ_FIGHTER));
-    ax = s;
-    regs_res_open();
-    uint16_t frame = M16(es, ani) + V8(s + 0x32);
-    uint8_t kind = M8(es, ani + 2), flags = M8(es, frame + 3);
-    player_flags = (player_flags & ~0x20) | (kind & 0x20);
-    V8(s + 0x38) = (V8(s + 0x38) & ~8) | (kind & 0x80 ? 8 : 0);
-    cx = (int8_t)M8(es, frame + 1);
-    dx = (int8_t)M8(es, frame + 2);
-    ah = flags & 4;
-    al = M8(es, frame);
-    V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~8) | (flags & 8);
-    V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~4) | (V8(s + OBJ_FACING) ^ ah);
-    regs_res_close();
-    si = s; es = e;
-}
-
-// @lift 0C32 near junk flags
-/* ax: the flags of the animation the object is in */
-void ani_get_flags(void)
-{
-    uint16_t s = si;
-    si = fighter_animations(obj8(OBJ_FIGHTER));
-    regs_res_open();
-    ax = M8(es, V16(s + OBJ_ANI) + 2);
-    if (!ax) fatal(0x0C50);             /* Zero flags - have a look at DI */
-    regs_res_close();
-    si = s;
-}
-
-// @lift 0C26 near junk flags
-/* ax: FFFFh if it attacks */
-void ani_attacks(void)
-{
-    ani_get_flags();
-    ax = ax & 0x20 ? 0xFFFF : 0;
-}
-
-// @lift 0AB1 near junk flags
-/* The object's next animation frame. cx, dx: how far it moves */
-void ani_move(void)
-{
-    const uint16_t s = si, a = ax, ani = obj16(OBJ_ANI);
-    si = fighter_animations(obj8(OBJ_FIGHTER));
-    regs_res_open();
-    uint16_t first = M16(es, ani), frame = first + V8(s + OBJ_FRAME);
-    uint8_t kind = M8(es, ani + 2), pose = M8(es, frame), flags = M8(es, frame + 3);
-    cx = (int8_t)M8(es, frame + 1);
-    dx = (int8_t)M8(es, frame + 2);
-    if (pose == 0xFF) fatal(V8(s + OBJ_FRAME) ? 0x0B01 : 0x0AFB);
-    frame += 4;
-    if (M8(es, frame) == 0xFF) {
-        if (kind & 4) { V8(s + OBJ_ANI_FLAGS) |= ANI_ENDED; frame = first; }
-        if (kind & 8) frame = first;    /* it repeats */
-        if (kind & 0x10) { V8(s + OBJ_ANI_FLAGS) |= ANI_ENDED; frame -= 4; }    /* it stays on the last */
-    }
-    V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~8) | (flags & 8);
-    V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~4) | (V8(s + OBJ_FACING) ^ (flags & 4));
-    V8(s + OBJ_FRAME) = frame - first;
-    V8(s + OBJ_POSE) = pose;
-    regs_res_close();
-    si = s; ax = a;
+    flip(o, frame.flags);
+    f->frame = at - first;
+    f->pose = frame.pose;
+    animations_close(o);
+    *by_x = frame.x;
+    *by_y = frame.y;
 }
 
 /* ---- the parts of a fighter: two sprites and a shadow ---- */
-
-// @lift 09CF near junk cx dx bx si di bp es flags
-/* show the part si of the fighter it goes with: the sprite at bp (0 or 8) in his pose */
-void part_show(void)
+typedef struct { uint16_t sprite, x, y, x_flipped; } PosePart;
+static PosePart pose_part(uint16_t seg, uint16_t at)
 {
-    const uint16_t s = si, fighter = obj16(OBJ_ON);
-    obj8(OBJ_DEPTH) = V8(fighter + OBJ_DEPTH);
-    ah = V8(fighter + OBJ_FIGHTER);
-    al = V8(fighter + OBJ_POSE);
-    ch = V8(fighter + OBJ_ACTION);
-    if (al >= 0xC8) fatal(0x09E7);      /* Illegal frame ID */
-    const uint16_t pose = al * 42, p = pose + bp, poses = fighter_poses(ah);
-    obj16(OBJ_FLAGS) = (obj16(OBJ_FLAGS) & ~0xC) | (V16(fighter + OBJ_FLAGS) & 0xC);
-    si = poses;
-    regs_res_open();
-    uint16_t y = M16(es, p + 4);
-    if (M16(es, p) != SPR_BLANKSPR && M16(es, p + 8) != SPR_BLANKSPR && (V16(s + OBJ_FLAGS) & OBJ_FLIP_Y)) {
-        si = M16(es, pose);
-        regs_sprite_size_cx();
-        y = -dx;
-        if (bp) {
-            si = M16(es, pose + 8);
-            regs_sprite_size_cx();
-            y = M16(es, pose + 4) - M16(es, pose + 12) - dx;
-        }
-        y += 16;
-    }
-    V16(s + 2) = y;
-    V16(s) = M16(es, p + (V16(s + OBJ_FLAGS) & OBJ_FLIP_X ? 6 : 2));
-    V16(s + OBJ_FLAGS) &= ~OBJ_SHOWN;
-    ax = M16(es, p);
-    if (ax != SPR_BLANKSPR && !(V16(fighter + OBJ_FLAGS) & OBJ_ASLEEP)) {
-        V16(s + 4) = ax;
-        V16(s + OBJ_FLAGS) |= OBJ_SHOWN;
-    }
-    si = poses;
-    regs_res_close();
+    return (PosePart){ M16(seg, at), M16(seg, at + 2), M16(seg, at + 4), M16(seg, at + 6) };
 }
 
-// @lift 09C1 near junk cx dx bx si di bp es flags
-void part_1(void) { bp = 0; part_show(); }
-
-// @lift 09C8 near junk cx dx bx si di bp es flags
-void part_2(void) { bp = 8; part_show(); }
-
-// @lift 0A8A near junk di flags
-/* his shadow */
-void part_shadow(void)
+static uint16_t sprite_high(uint16_t sprite)
 {
-    di = obj16(OBJ_ON);
-    obj16(OBJ_FLAGS) &= ~OBJ_SHOWN;
-    if (V16(di + OBJ_FLAGS) & OBJ_ASLEEP) return;
-    ax = 200 + back_scroll_y - V16(di + 2) + 8;
-    V16(si) = -38;
-    V16(si + 2) = ax;
-    obj16(OBJ_FLAGS) |= OBJ_SHOWN;
+    uint16_t wide, high;
+    sprite_size(sprite, &wide, &high);
+    return high;
+}
+
+/* show the first or second sprite of the fighter it goes with. Returns it */
+uint16_t part_show(Object *o, int second)
+{
+    const Object *whole = object(o->on);
+    const Fighter *f = fighter_of(whole);
+    o->depth = whole->depth;
+    if (f->pose >= 200) fatal(0x09E7);  /* Illegal frame ID */
+    const uint16_t poses = fighter_poses(f->fighter), seg = res_open(poses), pose = f->pose * POSE_SIZE;
+    const PosePart first = pose_part(seg, pose), other = pose_part(seg, pose + 8), part = second ? other : first;
+    const uint16_t beyond = second ? M16(seg, pose + 16) : other.sprite;        /* the second looks at what is after it */
+    o->flags = (o->flags & ~(OBJ_FLIP_X | OBJ_FLIP_Y | OBJ_SHOWN)) | (whole->flags & (OBJ_FLIP_X | OBJ_FLIP_Y));
+    o->y = part.y;
+    if (part.sprite != SPR_BLANKSPR && beyond != SPR_BLANKSPR && o->flags & OBJ_FLIP_Y) {
+        o->y = 16 - sprite_high(first.sprite);
+        if (second) o->y = 16 + first.y - other.y - sprite_high(other.sprite);
+    }
+    o->x = o->flags & OBJ_FLIP_X ? part.x_flipped : part.x;
+    if (part.sprite != SPR_BLANKSPR && !(whole->flags & OBJ_ASLEEP)) {
+        o->sprite = part.sprite;
+        o->flags |= OBJ_SHOWN;
+    }
+    res_close(poses);
+    return part.sprite;
+}
+
+void part_shadow(Object *o)
+{
+    const Object *whole = object(o->on);
+    o->flags &= ~OBJ_SHOWN;
+    if (whole->flags & OBJ_ASLEEP) return;
+    o->x = -38;
+    o->y = FLOOR + 8 + back_scroll_y - whole->y;
+    o->flags |= OBJ_SHOWN;
+}
+
+/* ---- where he can go ---- */
+
+/* on the car, and at its sides */
+static void car_limits(Player *me, int16_t *by_x, int16_t *by_y)
+{
+    const Fighter *f = his(me);
+    const int16_t x = me->x + *by_x, y = me->y + *by_y;
+    const int on_roof = x >= ROOF_LEFT && x < ROOF_RIGHT;
+    if (IS_SPECIAL(f->move)) {
+        if (y <= ROOF) return;
+    } else if (f->steps) {
+        car_reset(0);
+        return;
+    } else if (y != FLOOR) {
+        if (y != ROOF && y != ROOF + 1) return;
+        car_reset(3);
+        if (on_roof) return;
+        *by_y = FLOOR - ROOF;           /* he steps off it */
+        car_reset(0);
+        return;
+    }
+    if (*by_x > 0 && on_roof) *by_x = me->x - ROOF_LEFT;
+    else if (*by_x < 0 && x > ROOF_LEFT && x <= ROOF_RIGHT) *by_x = me->x - ROOF_RIGHT;
+}
+
+/* Keep his movement inside the stage, and scroll it. In a corner it is the other who is pushed */
+void move_limits(Player *me, int16_t *by_x, int16_t *by_y)
+{
+    enum { EDGE_LEFT = 48, EDGE_RIGHT = 272 };
+    Player *him = other_of(me);
+    if (stage == CARS) car_limits(me, by_x, by_y);
+    const int16_t wanted = *by_x;
+    int16_t camera = camera_moved == 0xFF ? camera_next : camera_x;
+    const int16_t from = me->x - camera, to = from + wanted;
+    const int can_push = his(me)->action <= ACTION(ACT_HURT_IN_AIR) || me->flags2 & P2_THROWN;
+    if (to < EDGE_LEFT) {
+        if (him->flags & P_AT_RIGHT) *by_x = EDGE_LEFT - from;
+        else if (!camera) {
+            *by_x = EDGE_LEFT - from;
+            if (can_push) him->x += *by_x - wanted;
+        } else {
+            camera += to - EDGE_LEFT;
+            if (camera < 0) { *by_x -= camera; camera = 0; }
+        }
+    } else if (to > EDGE_RIGHT) {
+        if (him->flags & P_AT_LEFT) *by_x = EDGE_RIGHT - from;
+        else {
+            camera += to - EDGE_RIGHT;
+            if (camera > (int16_t)camera_max) {
+                *by_x -= camera - camera_max;
+                camera = camera_max;
+                if (can_push) him->x += *by_x - wanted;
+            }
+        }
+    }
+    if ((uint16_t)camera != camera_x) { camera_next = camera; camera_moved = 0xFF; }
 }
 
 /* ---- a fighter's frame ---- */
 
-/* on the car: its roof is from 123 to 251 */
-static void car_limits(void)
+static void hurts(Player *by, Player *hit)
 {
-    int16_t x, y = dx + p_y(di);
-    al = obj8(OBJ_MOVE);
-    if (IS_SPECIAL(al)) {
-        if (y <= 152) return;
-    } else if (obj16(OBJ_STEPS)) {
-        al = 0;
-        car_reset();
-        return;
-    } else if (y != 200) {
-        if (y != 152 && y != 153) return;
-        al = 3;
-        car_reset();
-        x = cx + p_x(di);
-        if (x >= 123 && x < 251) return;
-        dx = 48;                        /* he steps off it */
-        al = 0;
-        car_reset();
-        return;
+    damage(by, hit);
+    score_hit(by, hit);
+}
+
+static void begin_jump(Player *me)
+{
+    const Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    const int left = o->facing & TO_LEFT;
+    int16_t speed = 0;
+    int back = 0;
+    if (f->move == MOVE_JUMP_LEFT) { speed = -jump_speed(f->fighter); back = left; }
+    else if (f->move == MOVE_JUMP_RIGHT) { speed = jump_speed(f->fighter); back = !left; }
+    f->state |= ANI_FLIES;
+    set_speed_x(f, speed);
+    f->frame = back ? 0x1C : 0;         /* a jump back is shown last frame first */
+    f->frame_way = back ? -4 : 4;
+    set_rise(f, jump_rise(f->fighter));
+}
+
+static void new_action(Player *me, uint8_t action)
+{
+    const Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    special_action(me, f->move);
+    f->state = (f->state | ANI_NEW) & ~(ANI_FREE | ANI_ENDED);
+    f->animation = action;
+    f->frame = 0;
+    me->flags &= ~P_ATTACKS;
+    me->flags2 = (me->flags2 & ~P2_LANDED) | (action < ACTION(3) ? P2_LANDED : 0);
+    const uint8_t kind = ani_kind(o);
+    if (kind & KIND_ATTACKS) me->flags |= P_ATTACKS;
+    if (kind & KIND_FREE) f->state |= ANI_FREE;
+    if (IS_JUMP(f->move)) begin_jump(me);
+    else if (f->move >= MOVE_AIR_FIRST && f->move <= MOVE_AIR_LAST) f->frame_way = 4;
+    else {
+        f->steps = 0;
+        f->floor = me->y;
     }
-    if (!cx) return;
-    x = cx + p_x(di);
-    if ((int16_t)cx >= 0) {
-        if (x >= 123 && x < 251) cx = p_x(di) - 123;
-    } else if (x > 123 && x <= 251) cx = p_x(di) - 251;
 }
 
-// @lift 1172 near junk ax flags
-/* Keep the move cx, dx inside the stage, and scroll it. In a corner it is the other who is pushed */
-void move_limits(void)
+/* in the air */
+static void step_flight(Player *me, int16_t *by_x, int16_t *by_y)
 {
-    if (stage == CARS) car_limits();
-    uint16_t down = dx, camera = camera_moved == 0xFF ? camera_next : camera_x;
-    int16_t from = p_x(di) - camera, to = from + cx;
-    const int can_push = obj8(OBJ_ACTION) <= 8 || (p_flags2(di) & P2_THROWN);
-    uint16_t wanted = cx;
-    if (to < 48) {
-        if (p_flags(bx) & P_AT_RIGHT) cx = 48 - from;
-        else if (!camera) {
-            cx = 48 - from;
-            if (can_push) p_x(bx) += cx - wanted;
-        } else {
-            camera += to - 48;
-            if ((int16_t)camera < 0) { cx -= camera; camera = 0; }
-        }
-    } else if (to > 272) {
-        if (p_flags(bx) & P_AT_LEFT) cx = 272 - from;
-        else {
-            camera += to - 272;
-            if ((int16_t)camera > (int16_t)camera_max) {
-                cx -= camera - camera_max;
-                camera = camera_max;
-                if (can_push) p_x(bx) += cx - wanted;
-            }
-        }
-    }
-    if (camera != camera_x) { camera_next = camera; camera_moved = 0xFF; }
-    dx = down;
-}
-
-/* the player di hurts the player bx */
-static void hurt_other(void)
-{
-    uint16_t a = ax, b = bx, c = cx, d = dx, e = di, s = si;
-    bx = e; di = b;
-    si = p_obj(bx);
-    damage();
-    regs_score_hit();
-    ax = a; bx = b; cx = c; dx = d; di = e; si = s;
-}
-
-/* cx: away from the way he faces, unless al says which way */
-static void turn_move(int by_flags)
-{
-    if (by_flags && (al & 2) ? al & 1 : obj8(OBJ_FACING) & 4) cx = -cx;
-}
-
-/* the action ch begins */
-static void new_action(void)
-{
-    uint16_t a = ax;
-    al = obj8(OBJ_MOVE);
-    fighter_special(2);
-    ax = a;
-    uint16_t c = cx;
-    obj8(OBJ_ANI_FLAGS) = (obj8(OBJ_ANI_FLAGS) | ANI_NEW) & ~(ANI_FREE | ANI_ENDED);
-    obj16(OBJ_ANI) = ax;
-    obj8(OBJ_FRAME) = 0;
-    player_flags &= ~P_ATTACKS;
-    p_flags2(di) = (p_flags2(di) & ~P2_LANDED) | (ch < 0xC ? P2_LANDED : 0);
-    ani_get_flags();
-    if (ax & 0x20) player_flags |= P_ATTACKS;
-    if (ax & 0x80) obj8(OBJ_ANI_FLAGS) |= ANI_FREE;
-    al = obj8(OBJ_MOVE);
-    if (IS_JUMP(al)) {
-        int left = obj8(OBJ_FACING) & 4, back = 0;
-        obj8(OBJ_ANI_FLAGS) |= ANI_FLIES;
-        cx = 0;
-        if (al != MOVE_JUMP) {
-            cx = jump_speed(obj8(OBJ_FIGHTER));
-            if (al == MOVE_JUMP_LEFT) { cx = -cx; back = left; }
-            else back = !left;
-        }
-        obj16(0x24) = cx;
-        obj8(OBJ_FRAME) = back ? 0x1C : 0;      /* a jump back is shown last frame first */
-        obj8(OBJ_FLIP) = back ? -4 : 4;
-        dx = jump_rise(obj8(OBJ_FIGHTER)); ax = 0;
-        set_rise();
-    } else if (al >= MOVE_AIR_FIRST && al <= MOVE_AIR_LAST) {
-        ah = 4;
-        obj8(OBJ_FRAME) = 0;
-        obj8(OBJ_FLIP) = 4;
-    } else {
-        obj16(OBJ_STEPS) = 0;
-        obj16(OBJ_FLOOR) = p_y(di);
-    }
-    cx = c;
-}
-
-/* in the air. cx, dx: how far he moves */
-static void step_flight(void)
-{
-    ani_frame();
-    obj8(OBJ_POSE) = al;
-    uint32_t rise = ((uint32_t)obj16(0x28) << 16 | obj16(0x26)) + 0x38000;     /* he falls faster */
-    obj16(0x28) = rise >> 16;
-    obj16(0x26) = rise;
-    if (obj8(OBJ_FLIP)) {               /* the frame is by how fast he goes up or down */
-        int16_t start = obj16(0x30), sum = start + (uint16_t)(rise >> 13 << 3);
-        int16_t two = start * 2;
-        uint16_t n = 4 - (two ? sum / two : 0);
+    Fighter *f = his(me);
+    f->pose = ani_frame(me, by_x, by_y);
+    f->speed_y += 0x38000;              /* he falls faster */
+    if (f->frame_way) {                 /* the frame is by how fast he goes up or down */
+        const int16_t sum = f->rise + (int16_t)(f->speed_y >> 13 << 3), twice = f->rise * 2;
+        uint16_t n = 4 - (twice ? sum / twice : 0);
         if (n > 7) n = 7;
-        if (obj8(OBJ_FLIP) != 4) n = 7 - n;
-        obj8(OBJ_FRAME) = n * 4;
+        if (f->frame_way != 4) n = 7 - n;
+        f->frame = n * 4;
     }
-    dx = rise >> 16;
-    cx = obj16(0x24);
-    floor_reached();
-    if (!get_cf()) return;
-    uint8_t flags = obj8(OBJ_ANI_FLAGS) & ~ANI_FLIES;
-    al = flags;
-    if (obj8(OBJ_FLIP)) {
-        player_flags = (player_flags & ~P_STATE) | STANDS;
-        flags |= ANI_ENDED;
+    *by_y = f->speed_y >> 16;
+    *by_x = f->speed_x >> 16;
+    if (!floor_reached(me, *by_x, *by_y)) return;
+    f->state &= ~ANI_FLIES;
+    if (f->frame_way) {
+        me->flags = (me->flags & ~P_STATE) | STANDS;
+        f->state |= ANI_ENDED;
     } else {
-        p_flags2(di) |= P2_LANDED;
+        me->flags2 |= P2_LANDED;
         play_sound(SOUND_BLOCK);
-        uint16_t c = cx, d = dx, s = si;
-        si = p_obj(bx);
-        damage();
-        regs_score_hit();
-        si = s; dx = d; cx = c;
+        hurts(other_of(me), me);
     }
-    obj8(OBJ_ANI_FLAGS) = flags;
-    dx = obj16(OBJ_FLOOR) - p_y(di);
-    obj16(OBJ_STEPS) = 0;
+    *by_y = f->floor - me->y;
+    f->steps = 0;
 }
 
-/* a leap whose length is in the animation, done in up to 32 steps a frame. 0: it did not begin */
-static int step_leap(void)
+/* Some animations say which way they move: 2 is always, by the lowest bit. If not it is away from where he faces */
+static int16_t turned(const Player *me, int16_t by_x, uint8_t way)
 {
-    if (!obj16(OBJ_STEPS)) {
-        al = cl;
-        p_y(di) = obj16(OBJ_FLOOR);
-        ani_move();
-        turn_move(1);
-        uint16_t b = bx, d = dx, p = bp;
-        regs_gfx_line_steps_from_0();
-        obj16(0x24) = bx; obj16(0x22) = ax;
-        obj16(0x28) = cx; obj16(0x26) = dx;
-        obj16(OBJ_STEPS) = bp;
-        bp = p; bx = b;
-        obj16(OBJ_FLOOR) = d + p_y(di);
-        if (!obj16(OBJ_STEPS)) return 0;
+    const int turn = way & 2 ? way & 1 : object_of(me)->facing & TO_LEFT;
+    return turn ? -by_x : by_x;
+}
+
+/* A leap whose length is in the animation, done in up to 32 steps a frame. 0: it did not begin */
+static int step_leap(Player *me, uint8_t way, int16_t *by_x, int16_t *by_y)
+{
+    Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    if (!f->steps) {
+        me->y = f->floor;
+        ani_move(o, by_x, by_y);
+        *by_x = turned(me, *by_x, way);
+        const Steps s = gfx_line_steps(0, 0, *by_x, *by_y);
+        f->speed_x = s.x;
+        f->speed_y = s.y;
+        f->steps = s.count;
+        f->floor = *by_y + me->y;
+        if (!f->steps) return 0;
     }
-    uint32_t x = p_part_x(di), y = p_part_y(di);
+    uint32_t x = me->part_x, y = me->part_y;
     for (int n = 32; n; n--) {
-        x += (uint32_t)obj16(0x24) << 16 | obj16(0x22);
-        y += (uint32_t)obj16(0x28) << 16 | obj16(0x26);
-        cx = x >> 16; dx = y >> 16;
-        if (!obj16(OBJ_STEPS)) break;
-        floor_reached();
-        if (get_cf()) {
-            obj16(OBJ_STEPS) = 0;
-            dx = obj16(OBJ_FLOOR) - p_y(di);
+        x += f->speed_x;
+        y += f->speed_y;
+        *by_x = x >> 16;
+        *by_y = y >> 16;
+        if (!f->steps) break;
+        if (floor_reached(me, *by_x, *by_y)) {
+            f->steps = 0;
+            *by_y = f->floor - me->y;
             break;
         }
-        obj16(OBJ_STEPS)--;
+        f->steps--;
     }
-    p_part_x(di) = x; p_part_y(di) = y;
+    me->part_x = x;
+    me->part_y = y;
     return 1;
 }
 
-/* his frame is over */
-static void step_end(void)
+/* he is thrown: he goes where the other takes him */
+static void step_carried(Player *me)
 {
-    al = obj8(OBJ_ANI_FLAGS);
-    if (!(al & ANI_ENDED) || obj16(OBJ_STEPS)) return;
-    obj8(OBJ_ANI_FLAGS) &= ~ANI_NEW;
-    if (p_flags2(di) & P2_LANDED) p_wait(di) = p_block_wait(di) = 0;
-    if (p_flags2(bx) & P2_HURT_AFTER) {
-        if (p_flags2(bx) & P2_CARRIED) {
-            play_sound(SOUND_CHUCK);
-            hurt_other();
-            p_flags2(bx) &= ~P2_CARRIED;
-        }
-        p_flags2(bx) &= ~P2_THROWN;
-        if (p_flags2(bx) & P2_FALLS) knock_down();
+    const Player *him = other_of(me);
+    const Fighter *thrower = his(him);
+    Fighter *f = his(me);
+    int16_t x, y;
+    if (thrower->frame != f->frame) {
+        f->frame = thrower->frame - 4;
+        ani_move(object_of(me), &x, &y);
+        f->speed_x += x * 0x10000;
+        f->speed_y += y * 0x10000;
     }
-    al = obj8(OBJ_MOVE);
-    ah = p_stun_next(di);
-    if (ah) { p_stun(di) += ah; p_stun_next(di) = 0; }
-    else if (al != MOVE_HURT) ai_set_wait();
-    fighter_special(6);
+    x = f->speed_x >> 16;
+    me->x = him->x + (object_of(him)->facing & TO_LEFT ? -x : x);
+    me->y = him->y + (f->speed_y >> 16);
 }
 
-// @lift 0C5D near junk ax cx dx es flags
-/* A frame of the fighter si: he goes on with action ch, or begins it at animation ax, and moves */
-void ani_step(void)
+/* how many frames each frame of an animation stays: less for walking, and more while he holds the other */
+static uint8_t frame_stays(const Player *me)
 {
-    enum { AS_IS, TURN, PUSH, MOVE } then = MOVE;
+    const Player *him = other_of(me);
+    const uint8_t action = his(me)->action;
+    int wait = !(him->flags2 & P2_THROWN) ? 0 : him->flags2 & P2_FALLS ? 2 : 1;
+    if (action != ACTION(ACT_STAND)) wait -= action == ACTION(ACT_WALK) ? 2 : 1;
+    return wait < 0 ? 0 : wait;
+}
 
-    if (ch != obj8(OBJ_OLD_ACTION)) new_action();
-    al = obj8(OBJ_MOVE);
-    ah = obj8(OBJ_FRAME);
-    fighter_special(4);
-    ani_get_flags();
-    const uint16_t kind = ax;
-    obj8(OBJ_ANI_FLAGS) = (obj8(OBJ_ANI_FLAGS) & ~P_STATE) | (kind & P_STATE);
-    player_flags = (player_flags & ~P_STATE) | (kind & P_STATE);
+/* the frame is over */
+static void step_end(Player *me)
+{
+    Player *him = other_of(me);
+    Fighter *f = his(me);
+    if (!(f->state & ANI_ENDED) || f->steps) return;
+    f->state &= ~ANI_NEW;
+    if (me->flags2 & P2_LANDED) me->wait = me->block_wait = 0;
+    if (him->flags2 & P2_HURT_AFTER) {
+        if (him->flags2 & P2_CARRIED) {
+            play_sound(SOUND_CHUCK);
+            hurts(me, him);
+            him->flags2 &= ~P2_CARRIED;
+        }
+        him->flags2 &= ~P2_THROWN;
+        if (him->flags2 & P2_FALLS) knock_down(me);
+    }
+    if (me->stun_next) { me->stun += me->stun_next; me->stun_next = 0; }
+    else if (f->move != MOVE_HURT) ai_set_wait(me, f->move);
+}
 
-    if (obj8(OBJ_ANI_FLAGS) & ANI_FLIES) {
-        step_flight();
-        if (player_flags & P_PUSHED) then = PUSH;
-    } else if (p_flags2(di) & P2_CARRIED) {     /* he goes where the other takes him */
-        uint16_t other = p_obj(bx);
-        if (V8(other + OBJ_FRAME) != obj8(OBJ_FRAME)) {
-            obj8(OBJ_FRAME) = V8(other + OBJ_FRAME) - 4;
-            ani_move();
-            obj16(0x24) += cx;
-            obj16(0x28) += dx;
-        }
-        cx = V8(other + OBJ_FACING) & 4 ? -obj16(0x24) : obj16(0x24);
-        p_x(di) = cx + p_x(bx);
-        p_y(di) = obj16(0x28) + p_y(bx);
-        then = AS_IS;
-    } else if (kind & 0x40) {
-        if (!step_leap()) then = AS_IS;
-        else if (player_flags & P_PUSHED) then = PUSH;
-    } else {
-        if (!(p_flags2(di) & P2_THROWN)) {
-            if (p_freeze(di)) { p_freeze(di)--; return; }
-        } else if (!(p_flags2(di) & P2_HURT_AFTER) && !(obj8(OBJ_ANI_FLAGS) & ANI_FLIES)) {
-            uint16_t other = p_obj(bx);
-            cl = V8(other + OBJ_FIGHTER) == KEN && V8(other + OBJ_MOVE) == MOVE_HOLD_2 ? 0x24 : 0x20;
-            if (obj8(OBJ_FRAME) == cl) {        /* let go */
-                push_back();
-                p_flags(bx) &= ~P_ATTACKS;
-                p_flags2(di) &= ~P2_THROWN;
-            }
-        }
-        /* slower while he holds the other */
-        int16_t wait = !(p_flags2(bx) & P2_THROWN) ? 5 : p_flags2(bx) & P2_FALLS ? 7 : 6;
-        if (obj8(OBJ_ACTION) != ACTION(ACT_STAND)) wait -= obj8(OBJ_ACTION) == ACTION(ACT_WALK) ? 2 : 1;
-        wait -= 5;
-        ax = wait < 0 ? 0 : wait;
-        p_freeze(di) = al;
-        obj16(OBJ_STEPS) = 0;
-        al = cl;
-        if (p_flags2(di) & P2_THROWN) {
-            uint8_t frame = V8(p_obj(bx) + OBJ_FRAME);
-            if (frame == obj8(OBJ_FRAME)) then = AS_IS;
-            else {
-                obj8(OBJ_FRAME) = frame - 4;
-                ani_move();
-                then = TURN;
-            }
-        } else {
-            ani_move();
-            if (p_flags2(bx) & P2_THROWN) {
-                ani_byte_3();
-                if (al == obj8(OBJ_POSE)) {     /* the pose that hurts */
-                    uint16_t b = bx, d = di, s = si;
-                    bx = d; di = b;
-                    si = p_obj(bx);
-                    damage();
-                    regs_score_hit();
-                    si = s; di = d; bx = b;
-                }
-            }
-            if (player_flags & P_PUSHED) then = PUSH;
-            else turn_move(1);
+/* move him, unless he stays where he is */
+static void move(Player *me, int16_t by_x, int16_t by_y)
+{
+    if (me->flags & P_REVERSED) { by_x = -by_x; me->flags &= ~P_REVERSED; }
+    move_limits(me, &by_x, &by_y);
+    me->x += by_x;
+    me->y += by_y;
+}
+
+/* the same when he was pushed: by how much is in `push` */
+static void move_pushed(Player *me, int16_t by_y)
+{
+    me->flags &= ~P_PUSHED;
+    move(me, turned(me, me->push, 0), by_y);
+}
+
+/* On the ground, by the animation. 0: he stands still for some frames, and nothing else happens */
+static int step_ground(Player *me, uint8_t way)
+{
+    Player *him = other_of(me);
+    Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    const Fighter *thrower = his(him);
+    int16_t x, y;
+    if (!(me->flags2 & P2_THROWN)) {
+        if (me->freeze) { me->freeze--; return 0; }
+    } else if (!(me->flags2 & P2_HURT_AFTER) && !(f->state & ANI_FLIES)) {
+        if (f->frame == (thrower->fighter == KEN && thrower->move == MOVE_HOLD_2 ? 0x24 : 0x20)) {      /* let go */
+            way = push_back(me);
+            him->flags &= ~P_ATTACKS;
+            me->flags2 &= ~P2_THROWN;
         }
     }
+    me->freeze = frame_stays(me);
+    f->steps = 0;
+    if (me->flags2 & P2_THROWN) {       /* he goes with the frames of the other */
+        if (thrower->frame == f->frame) return 1;
+        f->frame = thrower->frame - 4;
+        ani_move(o, &x, &y);
+        move(me, turned(me, x, 0), y);
+        return 1;
+    }
+    ani_move(o, &x, &y);
+    if (him->flags2 & P2_THROWN) {
+        way = ani_hurt_pose(o);
+        if (way == f->pose) hurts(me, him);
+    }
+    if (me->flags & P_PUSHED) move_pushed(me, y);
+    else move(me, turned(me, x, way), y);
+    return 1;
+}
 
-    if (then == PUSH) {
-        player_flags &= ~P_PUSHED;
-        cx = p_push(di);
-    }
-    if (then == PUSH || then == TURN) turn_move(0);
-    if (then != AS_IS) {
-        if (player_flags & P_REVERSED) { cx = -cx; player_flags &= ~P_REVERSED; }
-        move_limits();
-        p_x(di) += cx;
-        p_y(di) += dx;
-    }
-    step_end();
+/* He goes on with the action, or begins it, and moves */
+void ani_step(Player *me, uint8_t action, uint8_t sub)
+{
+    const Object *o = object_of(me);
+    Fighter *f = fighter_of(o);
+    int16_t x, y;
+    if (action != f->old_action) new_action(me, action);
+    special_frame(me, f->move, f->frame);
+    const uint8_t kind = ani_kind(o);
+    f->state = (f->state & ~P_STATE) | (kind & KIND_STATE);
+    me->flags = (me->flags & ~P_STATE) | (kind & KIND_STATE);
+
+    if (f->state & ANI_FLIES) {
+        step_flight(me, &x, &y);
+        if (me->flags & P_PUSHED) move_pushed(me, y); else move(me, x, y);
+    } else if (me->flags2 & P2_CARRIED) step_carried(me);
+    else if (kind & KIND_LEAPS) {
+        if (step_leap(me, sub, &x, &y)) {
+            if (me->flags & P_PUSHED) move_pushed(me, y); else move(me, x, y);
+        }
+    } else if (!step_ground(me, sub)) return;
+    step_end(me);
 }

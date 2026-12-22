@@ -150,7 +150,8 @@ void xms_begin(void)
     dx = page_count >> 3;
     xms(9);
     if (!ax) fatal(0x356E);             /* BL = Error code */
-    xms_handle = dx; V16(XMS_TO_BUFFER + 4) = dx; V16(XMS_FROM_BUFFER + 10) = dx;       /* the handle, in the records for copying too */
+    xms_handle = dx;
+    V16(XMS_TO_BUFFER + 4) = dx; V16(XMS_FROM_BUFFER + 10) = dx;       /* and in the records for copying */
     has_xms = 0xFF;
     mem_tables();
 }

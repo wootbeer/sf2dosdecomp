@@ -1,5 +1,4 @@
-/* fight.h - the players and their objects. In these routines si is mostly the object, di its player
- * and bx the other player */
+/* fight.h - the players and their objects, and all that happens between them */
 #ifndef GAME_FIGHT_H
 #define GAME_FIGHT_H
 #include "objects.h"
@@ -31,80 +30,102 @@ _Static_assert(sizeof(Player) == 0x23, "a player");
 #define player_2 ((Player *)&V8(PLAYER_2))
 #define object_of(player) object((player)->obj)
 
-/* the same by address, PLAYER_1 or PLAYER_2 */
-#define p_x(p) V16(p)                   /* across the stage */
-#define p_y(p) V16((p) + 2)             /* 200: on the floor */
-#define p_obj(p) V16((p) + 4)
-#define p_flags(p) V16((p) + 0xA)
-#define p_flags2(p) V16((p) + 0xC)
-#define p_push(p) V16((p) + 0xE)        /* with P_PUSHED: by how much */
-#define p_part_x(p) V16((p) + 0x10)     /* 65536ths of its place, in a jump */
-#define p_part_y(p) V16((p) + 0x12)
-#define p_health(p) V8((p) + 0x14)
-#define p_controls(p) V8((p) + 0x17)
-#define p_last_move(p) V8((p) + 0x18)
-#define p_dizzy(p) V8((p) + 0x19)       /* goes up with each hit; from 32h he is dizzy */
-#define p_wait(p) V8((p) + 0x1A)        /* computer: frames to the next choice */
-#define p_block_wait(p) V8((p) + 0x1B)
-#define p_level(p) V8((p) + 0x1C)
-#define p_hit_by(p) V8((p) + 0x1E)      /* the move that hit him */
-#define p_freeze(p) V8((p) + 0x1F)      /* frames to stand still */
-#define p_hit_time(p) V8((p) + 0x20)
-#define p_stun_next(p) V8((p) + 0x21)
-#define p_stun(p) V8((p) + 0x22)        /* frames before he can do anything */
-
-/* p_flags */
-enum { P_STATE = 3, P_SCORE_CHANGED = 0x200, CROUCHES = 0, STANDS = 1, IN_AIR = 2, P_AT_LEFT = 8, P_AT_RIGHT = 0x10, P_ATTACKS = 0x20, P_BLOCKS = 0x40,
+/* flags */
+enum { P_STATE = 3, P_SCORE_CHANGED = 0x200, CROUCHES = 0, STANDS = 1, IN_AIR = 2, P_AT_LEFT = 8,
+       P_AT_RIGHT = 0x10, P_ATTACKS = 0x20, P_BLOCKS = 0x40,
        P_HAS_HIT = 0x80, P_WAS_HIT = 0x100, P_ABSENT = 0x400, P_REVERSED = 0x800, P_PUSHED = 0x1000, P_OVER = 0x2000,
        P_SHOT = 0x4000, P_WON = 0x8000 };
-/* p_flags2 */
+/* flags2 */
 enum { P2_END_LEFT = 1, P2_END_RIGHT = 2, P2_THROWN = 4, P2_NO_INPUT = 8, P2_DIZZY = 0x10, P2_FALLS = 0x20, P2_DONE = 0x40,
-       P2_HURT_AFTER = 0x80, P2_LANDED = 0x100, P2_WATCHES = 0x200, P2_CARRIED = 0x400, P2_JUST_HIT = 0x800, P2_BURNT = 0x1000 };
+       P2_HURT_AFTER = 0x80, P2_LANDED = 0x100, P2_WATCHES = 0x200, P2_CARRIED = 0x400, P2_JUST_HIT = 0x800,
+       P2_BURNT = 0x1000 };
 
-/* ---- the object si ---- */
-#define obj8(o) V8(si + (o))
-#define obj16(o) V16(si + (o))
-#define OBJ_ON 6                        /* the object it goes with */
-#define OBJ_RUN 0xC
-#define OBJ_COLOURS 0x1A
-#define OBJ_DEPTH 0x1F
-#define OBJ_ANI 0x20                    /* fighters: where in the animations */
-#define OBJ_HIT 0x24                    /* shots: the routine when it hits */
-#define OBJ_OWNER 0x26
-#define OBJ_FLOOR 0x2C
-#define OBJ_STEPS 0x2E                  /* left in this jump */
-#define OBJ_FRAME 0x32
-#define OBJ_HIT_ACTION 0x33
-#define OBJ_FLIP 0x34
-#define OBJ_POSE 0x35                   /* the sprites and boxes shown */
-#define OBJ_PLAYER 0x36                 /* 0 or 1 */
-#define OBJ_ANI_FLAGS 0x38
-#define OBJ_ACTION 0x39                 /* times 4 */
-#define OBJ_SUB 0x3A
-#define OBJ_OLD_ACTION 0x3B
-#define OBJ_OLD_SUB 0x3C
-/* OBJ_ANI_FLAGS: bits 0-1 are the state */
+/* ---- the object of a player: what it keeps for itself ---- */
+typedef struct __attribute__((packed, may_alias)) {
+    uint16_t animation;                 /* the one he is in, in his fighter's animations */
+    int32_t speed_x, speed_y;           /* 65536ths. In a jump, and when he is thrown */
+    uint8_t unused[2];
+    uint16_t floor;                     /* where he lands */
+    uint16_t steps;                     /* left in this leap */
+    int16_t rise;                       /* the speed up at first, times 8 */
+    uint8_t frame;                      /* times 4 */
+    uint8_t hit_action;                 /* the action that has hit the car */
+    int8_t frame_way;                   /* in a jump: 4 the frames go forwards, -4 back. 0: he is pushed back */
+    uint8_t pose;                       /* the sprites and boxes shown */
+    uint8_t player;                     /* 0 or 1 */
+    uint8_t fighter;                    /* times 2 */
+    uint8_t state;                      /* P_STATE and ANI_ */
+    uint8_t action, sub;                /* the action times 4 */
+    uint8_t old_action, old_sub;
+    uint8_t move;
+} Fighter;
+#define fighter_of(o) ((Fighter *)(o)->own)
+#define his(player) fighter_of(object_of(player))
 enum { ANI_NEW = 4, ANI_FREE = 8, ANI_ENDED = 0x10, ANI_HAS_SHOT = 0x40, ANI_FLIES = 0x80 };
+enum { TO_LEFT = 4 };                   /* an object's `facing` */
+enum { FLOOR = 200 };
 
+static inline Player *player_of(const Object *o) { return fighter_of(o)->player ? player_2 : player_1; }
+static inline Player *other_of(const Player *p) { return p == player_1 ? player_2 : player_1; }
+static inline int state_of(const Player *p) { return p->flags & P_STATE; }
+
+/* ---- what can hit or be hit without being a player: shots and things ---- */
+typedef struct __attribute__((packed, may_alias)) {
+    int16_t x, y;                       /* the shots of the fighters: y */
+    uint16_t hit_run;                   /* its routine from when it hits */
+    uint16_t owner;                     /* shots: the object of the fighter. Pieces: their list */
+    uint8_t hit;                        /* HIT_ */
+    int8_t speed;
+    uint8_t unused;
+    uint8_t step;                       /* which sprite */
+    uint8_t move;                       /* the one it counts as */
+} Shot;
+#define shot_of(o) ((Shot *)(o)->own)
+enum { HIT_PLAYER = 1, HIT_ROUND = 2, HIT_USED_UP = 4, HIT_BREAKS = 0x10 };     /* the first: whose it is */
+
+/* ---- by fighter ---- */
 #define fighter_ai(f) V16(0x60 + (f))   /* resources */
 #define fighter_poses(f) V16(0x266 + (f))
 #define fighter_animations(f) V16(0x27E + (f))
 #define fighter_files(f) V16(0x2DE + (f))       /* a list of all else he needs */
-
-void play_sound(uint8_t n);
-void fighter_special(uint16_t when);
-void obj_position(void), hit_boxes(void), hit_star(void), hit_circle(void), hit_car(void);
-void dizzy_stars(void), damage(void);
-void ai_idle(void), ai_block(void), ai_answer(void), ai_choose(void), ai_set_wait(void), ai_load(void), ctl_move(void);
-void ani_move(void), ani_get_flags(void), ani_step(void), ani_frame(void), ani_byte_3(void), face_other_unless_2(void);
-void fighter_step(void), fighter_throw(void), fighter_car_side(void);
-void car_reset(void);
-void piece_frame(Object *o);            /* the next frame of something in pieces (hit.c) */
-
 /* what the game knows about a fighter (ai.c): entry n of a table */
 uint8_t fighter_info(uint8_t fighter, uint16_t table, uint8_t n);
+enum { INFO_ACTIONS = 2, INFO_DAMAGE = 0xA, INFO_HIT_TIME = 0xC };
 
-/* ---- scores and health bars (sco.c) ---- */
+void play_sound(uint8_t n);
+
+/* ---- the fighters (fgt.c) ---- */
+void fighters_begin(uint8_t fighter_1, uint8_t fighter_2);
+void fighters_camera(uint16_t *x, uint16_t *y);         /* where the stage is scrolled to */
+void damage(Player *by, Player *hit);
+
+/* ---- animations (ani.c) ---- */
+void face_other(Player *me), face_other_unless_2(Player *me);
+void ani_step(Player *me, uint8_t action, uint8_t sub); /* a frame of the action */
+
+/* ---- the computer player, and the moves of the controls (ai.c) ---- */
+enum { NO_MOVE = -1 };
+void ai_range(void);                    /* how far apart they are */
+void ai_load(uint8_t fighter);          /* load all that he needs */
+int ai_block(const Player *me);         /* MOVE_BLOCK or so if he should, by chance, or NO_MOVE */
+uint8_t ai_choose(Player *me);          /* the computer's next move */
+uint8_t ai_idle(const Player *me);      /* the move that is none: he stands or crouches */
+void ai_set_wait(Player *me, uint8_t move);
+uint8_t ctl_move(Player *me, uint8_t pressed);
+
+/* ---- what is special to each fighter (chr.c) ---- */
+uint8_t special_move(Player *me, uint8_t move);         /* he chose that. Returns what he does */
+void special_action(Player *me, uint8_t move);          /* an action of it begins */
+void special_frame(Player *me, uint8_t move, uint8_t frame);
+void special_wins(Player *me, uint8_t action);
+
+/* ---- hits (hit.c) ---- */
+void hit_load(void), hit_all(void);
+void dizzy_stars(Player *me);
+void car_reset(uint8_t step);
+void piece_frame(Object *o);            /* the next frame of something in pieces */
+
+/* ---- scores (sco.c) ---- */
 void score_add(Player *p, uint16_t points);
 void score_hit(Player *by, Player *hit);        /* points for a hit, by the move and the fighter */
 #endif

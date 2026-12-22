@@ -420,7 +420,8 @@ int joystick_screen(void)
 #define TEXT_DEFINE 0x328F              /* DEFINE CONTROLS */
 #define TEXT_ESC_ABORT 0x329F
 #define new_key(i) V8(0x3228 + (i))
-enum { NO_KEY = 0x80, SCAN_P = 0x19, SCAN_F10 = 0x44, SCAN_F11 = 0x57, SCAN_F12 = 0x58, SCAN_LEFT_SHIFT = 0x2A, SCAN_RIGHT_SHIFT = 0x36 };
+enum { NO_KEY = 0x80, SCAN_P = 0x19, SCAN_F10 = 0x44, SCAN_F11 = 0x57, SCAN_F12 = 0x58,
+       SCAN_LEFT_SHIFT = 0x2A, SCAN_RIGHT_SHIFT = 0x36 };
 
 uint8_t key_code(void)
 {
@@ -445,7 +446,10 @@ uint8_t key_letter(uint8_t key)
 static void keys_up(void) { do idle(); while (key_code() != NO_KEY); }
 
 /* those that go with another */
-static int is_shift(uint8_t k) { return k == SCAN_LEFT_SHIFT || k == SCAN_RIGHT_SHIFT || k == 0x7E || k == KEY_CTRL || k == KEY_ALT; }
+static int is_shift(uint8_t k)
+{
+    return k == SCAN_LEFT_SHIFT || k == SCAN_RIGHT_SHIFT || k == 0x7E || k == KEY_CTRL || k == KEY_ALT;
+}
 
 /* F keys, and P that pauses */
 static int not_allowed(uint8_t k) { return (k >= KEY_F1 && k <= SCAN_F10) || k == SCAN_F11 || k == SCAN_F12 || k == SCAN_P; }

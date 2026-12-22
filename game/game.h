@@ -14,20 +14,4 @@
 #define clip_y1 V16(0x648)
 #define row_at(y) V16(0x652 + (y) * 2)  /* offset of a row in the picture */
 #define dirty_all V8(0x1553)            /* the whole picture has changed */
-
-/* an object: 48h bytes, for all that is drawn and moves by itself. In most routines si is the one that
- * is meant. fight.h has the rest of it */
-#define obj_x V16(si)
-#define obj_y V16(si + 2)
-#define obj_sprite V16(si + 4)          /* resource */
-#define obj_wide V16(si + 8)
-#define obj_high V16(si + 0xA)
-#define OBJ_FLAGS 0x1C                  /* word */
-#define OBJ_FACING 0x1E                 /* bit 2: to the left */
-#define OBJ_FIGHTER 0x37                /* times 2 */
-#define OBJ_MOVE 0x3D
-
-/* ---- in C, as the original calls them: values in registers ---- */
-void ai_info(void), ai_chance(void);
-void face_other(void);
 #endif

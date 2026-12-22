@@ -151,20 +151,27 @@ void regs_large_face_label(void) { KEEP(large_face_label(di != address_of(cursor
 void regs_flags_draw(void) { KEEP(flags_draw()); }
 // @lift 90D3 near junk bx cx flags
 void regs_faces_colours(void) { faces_colours(); }
-// @lift 8A6B near junk bx flags
+// @lift 8A6B near junk flags
 /* the player ah, whose cursor is at di. al: who pressed. dl: add him if he is there, cl: his fighter */
-void regs_cursor_choice(void) { uint8_t f; if (cursor_choice(ah == PLAYER_TWO, al, &f)) dl |= ah; cl = f; }
+void regs_cursor_choice(void)
+{
+    uint8_t fighter;
+    if (cursor_choice(ah == PLAYER_TWO, al, &fighter)) dl |= ah;
+    cl = fighter;
+    bx = V8(di + 1);
+}
 
 static int choices(void)
 {
     Match m;
     const int all = select_choices(al, &m);
     ch = m.fighter_1; cl = m.fighter_2; dl = m.players;
+    bx = V8(0x4528);                    /* where the second cursor is: regs_select_opponent needs bh to be 0 */
     return all;
 }
-// @lift 8A4F near junk ah bx si di zf
+// @lift 8A4F near junk ah si di zf
 void regs_cursor_choices(void) { choices(); set_cf(0); }
-// @lift 8A34 near junk ah bx si di zf
+// @lift 8A34 near junk ah si di zf
 void regs_select_choices(void) { set_cf(!choices()); }
 // @lift 8A9D near junk flags
 void regs_select_opponent(void) { Match m = match(); select_opponent(&m); ch = m.fighter_1; cl = m.fighter_2; }
@@ -208,12 +215,19 @@ void regs_versus_screen(void) { const Match m = match(); KEEP(versus_screen(&m))
 
 /* ---- sco.c ---- */
 
-// @lift 82CA near junk ax bx cx dx si di bp es flags
+// @lift 82CA near junk ax bx cx dx si di bp flags
 void regs_score_line(void) { score_line(bx == CONTROLS_2); }
 // @lift 8382 near junk flags
 void regs_score_add(void) { score_add(player_at(di), ax); }
-// @lift 836B near junk ax flags
-void regs_score_hit(void) { KEEP(score_hit(player_at(bx), player_at(di))); }
+// @lift 836B near junk flags
+void regs_score_hit(void)
+{
+    Player *by = player_at(bx), *hit = player_at(di);
+    uint8_t points;
+    KEEP(score_hit(by, hit));
+    KEEP(points = fighter_info(his(by)->fighter, 8, hit->hit_by));
+    ax = points;
+}
 // @lift 8233 near junk ax cx dx si bp flags
 void regs_scores_init(void) { scores_init(); }
 // @lift 831B near junk ax bx cx dx flags
@@ -226,8 +240,8 @@ void regs_high_scores_show(void) { KEEP(high_scores_show()); }
 void regs_high_score_enter(void) { high_score_enter(LONG(dx, ax)); }
 // @lift 850A near junk ax flags
 void regs_bars_init(void) { bars_init(); }
-// @lift 864E near junk ax bx cx dx si di bp flags
-void regs_health_bar(void) { health_bar(player_at(di), cx); }
+// @lift 864E near junk ax bx cx dx si di flags
+void regs_health_bar(void) { health_bar(player_at(di), cx); bp = 0xFFFF; }
 // @lift 86F5 near junk ax dx si bp flags
 void regs_win_mark(void) { KEEP(win_mark(side_at(si), cx)); }
 // @lift 872D near junk ax bx cx dx si bp flags
@@ -235,10 +249,11 @@ void regs_bar_name(void) { KEEP(bar_name(player_at(di), cx)); }
 
 /* ---- end.c ---- */
 
-static void word_is(void) { bh = word_length(si); }
-// @lift 9505 near junk ax flags
+/* al: the character after it. The original's callers keep something in ah */
+static void word_is(void) { bh = word_length(si); al = V8(si + bh); set_zf(!bh); }
+// @lift 9505 near junk cf
 void regs_word_length(void) { word_is(); }
-// @lift 9720 near junk ax flags
+// @lift 9720 near junk cf
 /* the same again */
 void regs_word_length_2(void) { word_is(); }
 // @lift 94B7 near junk ax bx cx dx si bp flags
@@ -279,7 +294,10 @@ static void option_row(int row)
     if (get_cf()) {
         int leave;
         KEEP(leave = option_press(row, item_there));
-        if (row == 1 || row == 2) bx &= 15;       /* the original leaves only the column */
+        if (row == 1 || row == 2) {             /* the original leaves only the column */
+            bx &= 15;
+            if (bl < 4) si = row == 1 ? CONTROLS_1 : CONTROLS_2;
+        }
         set_cf(leave);
         return;
     }
@@ -290,9 +308,9 @@ static void option_row(int row)
 }
 // @lift 5635 near junk ax cx dx di bp zf
 void option_level_1(void) { option_row(0); }
-// @lift 56E7 near junk ax cx dx si di bp es zf
+// @lift 56E7 near junk ax cx dx di bp es zf
 void option_controls_1(void) { option_row(1); }
-// @lift 5745 near junk ax cx dx si di bp es zf
+// @lift 5745 near junk ax cx dx di bp es zf
 void option_controls_2(void) { option_row(2); }
 // @lift 5657 near junk ax cx dx di bp zf
 void option_level_2(void) { option_row(3); }
@@ -318,11 +336,19 @@ void regs_options_cursor(void) { options_cursor(object(si)); }
 // @lift 549A near junk ax bx cx dx di zf
 void regs_options_move(void) { set_cf(options_move(al)); }
 // @lift 5525 near nocheck
-void regs_options_press(void) { const uint8_t i = V8(0x3234); set_cf(option_press(i >> 4, (Item *)&V8(V16(0x308E + (i >> 4) * 4)) + (i & 15))); }
+void regs_options_press(void)
+{
+    const uint8_t row = V8(0x3234) >> 4, column = V8(0x3234) & 15;
+    set_cf(option_press(row, (Item *)&V8(V16(0x308E + row * 4)) + column));
+}
 // @lift 53C4 near nocheck
 void regs_options(void) { options(); }
-// @lift 5973 near junk ax bx cx dx si di bp flags
-void regs_cards_draw(void) { KEEP(cards_draw(bh)); }
+// @lift 5973 near junk ax cx dx si di bp flags
+void regs_cards_draw(void)
+{
+    KEEP(cards_draw(bh));
+    for (bl = 0; V16(0x31B6 + bl / 2 * 12); bl += 2) {}       /* it counts them */
+}
 // @lift 5890 near nocheck
 void regs_card_screen(void) { ax = card_screen(); }
 // @lift 5B5B near junk ax bx cx dx di bp flags

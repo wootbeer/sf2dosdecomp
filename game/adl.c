@@ -348,6 +348,9 @@ void adlib_fx_tick(void)
     if (whole(&X8(0x226), X8(0x20A)) && !--X8(0x225)) { X8(0x225) = X8(0x224); X8(0x227)++; }
 }
 
+/* A known difference. The original writes a word, whose high byte is whatever the caller had in ah. For the last place
+ * that is the first byte of channel 0, which is added to its loudness: so each sixteenth effect may change how loud
+ * that channel is from then on. Here it stays as the effects have it */
 void adlib_fx_play(uint8_t n)
 {
     waiting(wait_in) = n;

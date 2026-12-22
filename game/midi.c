@@ -140,7 +140,6 @@ void midi_long(uint8_t first, uint16_t *at)
     }
 }
 
-// @lift A021 near junk ax cx dx si es flags
 /* past the headers of the file at track_seg, track_at */
 void track_headers(void)
 {
