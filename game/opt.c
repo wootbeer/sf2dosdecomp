@@ -3,6 +3,8 @@
 #include "fight.h"
 #include "gme.h"
 
+#define KEY_TEXTS 0x307A                /* the addresses of the texts for what keys do, 0 ends them */
+
 /* An item is a row (times 16) and a column. Each row has its items and a routine:
  *   with carry, a button was pressed on it. Carry back: leave the options
  *   without, bl comes back as the column to show as chosen, FFh for none
@@ -24,11 +26,25 @@ enum { TO_UP = 8, TO_DOWN = 9, TO_LEFT = 10, TO_RIGHT = 11 };
 #define music_test V8(0x323C)           /* numbers */
 #define effect_test V8(0x323B)
 #define effect_most(card) V8(0x321C + (card))
-#define sound_card V8(0x2F36)           /* times 2 */
-#define sound_now V16(0x4F4E)           /* the one in use */
 #define CARDS 0x31B6                    /* items of the screen for the sound card */
-#define can_do_both V8(0x5042)          /* FFh: the card plays music and effects at once */
-#define does_music V8(0x5043)           /* FFh: it is set for music, 0: for effects */
+#define card_sprite(card) V16(0x3200 + (card))
+#define KIND_1 0x2F08                   /* where controls_1 and controls_2 are */
+#define KIND_2 0x2F0A
+#define ITEM_MUSIC_NUMBER 0x3180
+#define ITEM_EFFECT_NUMBER 0x318C
+/* texts */
+#define TEXT_OPTION 0x323E              /* two digits */
+#define TEXT_DEFINE 0x328F              /* DEFINE CONTROLS */
+#define TEXT_ESC_ABORT 0x329F
+#define TEXT_STICK_1 0x33BB
+#define TEXT_STICK_2 0x33C8
+#define TEXT_F1 0x33D5                  /* to calibrate */
+#define TEXT_F2 0x33E6
+#define TEXT_ESC_DONE 0x33F7
+/* routines of objects, and a byte in the code of the first */
+#define CURSOR_RUN 0x55F7
+#define STICK_DOT 0x5B5B
+#define CURSOR_COLOURS 0x56E6
 
 static uint16_t row_of(uint8_t i) { return ROWS + (i >> 4) * 4; }
 static uint16_t item_of(uint8_t i) { return V16(row_of(i)) + (i & 15) * ITEM_SIZE; }
@@ -40,13 +56,13 @@ static void show_cursor(void) { bl = bh & 0xF0 ? 0xFF : bl & 15; }
 static void three_palettes(uint16_t res, uint16_t first, uint8_t by)
 {
     si = res; cx = 16;
-    bx = first; pal_load();
+    bx = first; regs_pal_load();
     dx = by;
-    pal_keep_and_dim();
-    pal_grey();
-    bx = first + 0x10; pal_load();
-    pal_keep_and_dim();
-    bx = first + 0x20; pal_load();
+    regs_pal_keep_and_dim();
+    regs_pal_grey();
+    bx = first + 0x10; regs_pal_load();
+    regs_pal_keep_and_dim();
+    bx = first + 0x20; regs_pal_load();
 }
 
 static void grey_logo(void)
@@ -55,13 +71,13 @@ static void grey_logo(void)
     screen_clear();
     logo_background();
     bx = 0x70; cx = 0x90;
-    pal_grey();
+    regs_pal_grey();
 }
 
 static void clear_presses(void)
 {
-    ctl_stop();
-    key_clear_all();
+    regs_ctl_stop();
+    regs_key_clear_all();
     ctl_paused = 0;
 }
 
@@ -84,8 +100,8 @@ void option_level_change(void)
 /* a part of the bar, darker when the cursor is on another row */
 void option_bar_part(void)
 {
-    if (M8(lift_code_seg, 0x56E6) & 0xF0) bp -= 0x0303;
-    gfx_box();
+    if (M8(lift_code_seg, CURSOR_COLOURS) & 0xF0) bp -= 0x0303;
+    regs_gfx_box();
 }
 
 // @lift 5697 near junk ax bx cx dx bp flags
@@ -93,7 +109,7 @@ void option_bar_part(void)
 void option_bar(void)
 {
     const uint16_t empty = (7 - al) * 8;
-    SET8(lift_code_seg, 0x56E6, bh);
+    SET8(lift_code_seg, CURSOR_COLOURS, bh);
     ax = i_x(si) + 8; bx = i_y(si) + 32; cx = 16;
     if (empty) { dx = empty; bp = 0x1C1C; option_bar_part(); bx += empty; }
     if (empty != 56) { dx = 56 - empty; bp = 0x1B1B; option_bar_part(); }
@@ -125,7 +141,7 @@ void option_find_controls(void)
 {
     if (cx == 2 || cx == 4) bl = 0;
     else if (cx == 6 || cx == 8) bl = 1;
-    else fatal(0x5811);
+    else fatal(0x5811);                 /* Player not using joystick/keyboard */
     if (ax & 4) bl += 2;
 }
 
@@ -133,7 +149,7 @@ void option_find_controls(void)
 /* column bl for the player bh (0 or 1). bp: the kind the other has, di: his own, si: his controls */
 void option_set_controls(void)
 {
-    const uint8_t there = V8(0x302B);
+    const uint8_t there = controls_there;
     const uint16_t others = V16(bp);
     uint16_t kind;
     if (bl & 1) kind = bh ? 8 : 6;
@@ -147,18 +163,18 @@ void option_set_controls(void)
 
 static void add_cursor(void)
 {
-    di = 0x55F7;
-    obj_add();
+    di = CURSOR_RUN;
+    regs_obj_add();
     obj16(OBJ_FLAGS) |= OBJ_SMALL;
-    V16(si + 4) = 0xF2FF;
+    V16(si + 4) = SPR_ICONCURS;
     obj16(OBJ_COLOURS) = 0x1010;
 }
 
 static void controls_row(int player)
 {
     if (!get_cf()) {
-        al = V8(player ? 0x2F1B : 0x2F12);
-        cx = V16(player ? 0x2F0A : 0x2F08);
+        al = ctl_state(player ? CONTROLS_2 : CONTROLS_1);
+        cx = V16(player ? KIND_2 : KIND_1);
         option_find_controls();
         return;
     }
@@ -167,7 +183,7 @@ static void controls_row(int player)
         joystick_screen();
         if (!get_cf()) {
             extras_clear();
-            obj_init();
+            regs_obj_init();
             add_cursor();
             options_draw();
         }
@@ -177,8 +193,8 @@ static void controls_row(int player)
         options_draw();
     } else {
         bl = column; bh = player;
-        bp = player ? 0x2F08 : 0x2F0A;
-        di = player ? 0x2F0A : 0x2F08;
+        bp = player ? KIND_1 : KIND_2;
+        di = player ? KIND_2 : KIND_1;
         si = player ? CONTROLS_2 : CONTROLS_1;
         option_set_controls();
     }
@@ -207,7 +223,7 @@ void option_sound(void)
         music_test = 0;
         options_draw();
     } else if (column == 1) {
-        if (can_do_both != 0xFF && does_music != 0xFF) {
+        if (does_both != 0xFF && does_music != 0xFF) {
             sound_effects_end();
             bx = sound_now;
             sound_begin();
@@ -215,7 +231,7 @@ void option_sound(void)
         al = music_test;
         music_play();
     } else {
-        if (can_do_both != 0xFF && does_music == 0xFF) {
+        if (does_both != 0xFF && does_music == 0xFF) {
             sound_end();
             sound_effects_begin();
         }
@@ -230,7 +246,7 @@ void option_time_limit(void)
 {
     if (get_cf()) {
         time_limit = time_limit == 0xFF ? 0 : 0xFF;
-        i_sprite(si) = time_limit ? 0xF2F2 : 0xF2F3;
+        i_sprite(si) = time_limit ? SPR_ICONTIM1 : SPR_ICONTIM0;
     } else show_cursor();
     clear_presses();
     set_cf(0);
@@ -251,10 +267,10 @@ void option_number(void)
 {
     Cpu keep = cpu;
     es = data_seg;
-    di = 0x323E; cx = 2; ah = 0; dx = 0;
-    num_to_text();
-    bp = CLEAR | FONT_SMALL; cx = i_x(bx) + 8; dx = i_y(bx) + 24; si = 0x323E;
-    font_text();
+    di = TEXT_OPTION; cx = 2; ah = 0; dx = 0;
+    regs_num_to_text();
+    bp = CLEAR | FONT_SMALL; cx = i_x(bx) + 8; dx = i_y(bx) + 24; si = TEXT_OPTION;
+    regs_font_text();
     cpu = keep;
 }
 
@@ -276,11 +292,11 @@ void options_items(void)
             if (!(left & 15)) bp += 0x2020;
             else if (here) bp += 0x1010;
             ax = 0; cx = i_x(i); dx = i_y(i); si = i_sprite(i);
-            sprite_draw();
+            regs_sprite_draw();
         }
     }
-    al = music_test; bx = 0x3180; option_number();
-    al = effect_test; bx = 0x318C; option_number();
+    al = music_test; bx = ITEM_MUSIC_NUMBER; option_number();
+    al = effect_test; bx = ITEM_EFFECT_NUMBER; option_number();
     bx = b;
 }
 
@@ -288,11 +304,11 @@ void options_items(void)
 void options_draw(void)
 {
     grey_logo();
-    three_palettes(0xF2B7, 0x20, 75);
-    three_palettes(0xF2B6, 0x50, 75);
+    three_palettes(PAL_ICONEASY, 0x20, 75);
+    three_palettes(PAL_ICONJOY1, 0x50, 75);
     bl = item;
     options_items();
-    obj_frame();
+    regs_obj_frame();
     gfx_show();
     fade_in();
 }
@@ -345,7 +361,7 @@ void options_press(void)
 void options(void)
 {
     extras_clear();
-    obj_init();
+    regs_obj_init();
     add_cursor();
     item = 0x10;
     last_directions = 0xFF;
@@ -353,16 +369,16 @@ void options(void)
     int again = 1;
     for (;;) {
         if (again) {
-            obj_wipe_all();
+            regs_obj_wipe_all();
             bl = item;
             options_items();
-            obj_frame();
+            regs_obj_frame();
             gfx_show();
         }
         again = 0;
         idle();
         ctl_none();
-        ctl_directions();
+        regs_ctl_directions();
         if (al) {
             if (al == last_directions) continue;
             last_directions = al;
@@ -371,14 +387,14 @@ void options(void)
             continue;
         }
         last_directions = 0xFF;
-        ctl_buttons_or_enter();
+        regs_ctl_buttons_or_enter();
         if (!al) continue;
         if (al & 0x80) break;
         options_press();
         if (get_cf()) break;
         again = 1;
     }
-    obj_close();
+    regs_obj_close();
 }
 
 /* ---- the sound card ---- */
@@ -391,7 +407,7 @@ void cards_draw(void)
     for (uint16_t i = CARDS; i_sprite(i); i += ITEM_SIZE, bl += 2) {
         ax = 0; cx = i_x(i); dx = i_y(i); si = i_sprite(i);
         bp = i_colours(i) + (bl == bh ? 0x2020 : bl == sound_card ? 0x1010 : 0);
-        sprite_draw();
+        regs_sprite_draw();
     }
 }
 
@@ -400,8 +416,8 @@ void cards_draw(void)
 void card_screen(void)
 {
     grey_logo();
-    three_palettes(0xF2CA, 0x20, 50);
-    three_palettes(0xF2C9, 0x50, 50);
+    three_palettes(PAL_CARDROLD, 0x20, 50);
+    three_palettes(PAL_CARDSPK0, 0x50, 50);
     uint8_t at = sound_card;
     bh = at;
     cards_draw();
@@ -413,7 +429,7 @@ void card_screen(void)
     for (;;) {
         idle();
         ctl_none();
-        ctl_directions();
+        regs_ctl_directions();
         if (al) {
             if (al == last_directions) continue;
             last_directions = al;
@@ -426,7 +442,7 @@ void card_screen(void)
             continue;
         }
         last_directions = 0xFF;
-        ctl_buttons_or_enter();
+        regs_ctl_buttons_or_enter();
         if (al) break;
     }
     if (!(al & 0x80)) {
@@ -436,12 +452,10 @@ void card_screen(void)
         sound_begin();
     }
     clear_presses();
-    ax = V16(0x3200 + sound_card);
+    ax = card_sprite(sound_card);
 }
 
 /* ---- the joysticks ---- */
-#define STICK_1 0x16A4
-#define STICK_2 0x16BA
 
 /* where the stick si is, measured again */
 static void stick_measure(void)
@@ -457,7 +471,7 @@ void stick_dot(void)
     const uint16_t dot = si, stick = obj16(0x24);
     si = stick;
     stick_measure();
-    stick_place();
+    regs_stick_place();
     si = dot;
     V16(si) = ((int16_t)V16(stick + 0xE) >> 1) + obj16(0x20) + 62;
     V16(si + 2) = ((int16_t)V16(stick + 0x10) >> 1) + obj16(0x22) + 62;
@@ -467,7 +481,7 @@ void stick_dot(void)
 /* a line from ax, bx to cx, dx, and go on from there */
 void line_on(void)
 {
-    gfx_line();
+    regs_gfx_line();
     ax = cx; bx = dx;
 }
 
@@ -482,16 +496,16 @@ void stick_square(void)
     cx = x + 148; dx = y; line_on();
     dx += 148; line_on();
     cx -= 148; line_on();
-    bp = CLEAR | FONT_SMALL; cx = x + 10; dx = y + 152; si = press; font_text();
+    bp = CLEAR | FONT_SMALL; cx = x + 10; dx = y + 152; si = press; regs_font_text();
     bp = 0x1F1F; ax = x; bx = y + 148; cx = x; dx = y; line_on();
-    ax = x + 74; bx = y + 59; cx = ax; dx = bx + 30; gfx_line();
-    ax = x + 59; bx = y + 74; cx = ax + 30; dx = bx; gfx_line();
-    bp = CLEAR | FONT_TEXT; cx = x + 2; dx = y - 16; si = name; font_text();
-    di = 0x5B5B;
-    obj_add();
+    ax = x + 74; bx = y + 59; cx = ax; dx = bx + 30; regs_gfx_line();
+    ax = x + 59; bx = y + 74; cx = ax + 30; dx = bx; regs_gfx_line();
+    bp = CLEAR | FONT_TEXT; cx = x + 2; dx = y - 16; si = name; regs_font_text();
+    di = STICK_DOT;
+    regs_obj_add();
     obj16(OBJ_FLAGS) |= OBJ_SHOWN | OBJ_SMALL;
     obj16(OBJ_COLOURS) = 0;
-    V16(si + 4) = 0xF332;
+    V16(si + 4) = SPR_COUNTDN1;
     obj16(0x20) = x; obj16(0x22) = y;
     obj16(0x24) = stick;
 }
@@ -499,8 +513,8 @@ void stick_square(void)
 // @lift 5A90 near junk ax bx cx dx si di bp es flags
 void stick_squares(void)
 {
-    al = 1; cx = 8; bx = STICK_1; di = 0x33BB; si = 0x33D5; stick_square();
-    al = 2; cx = 164; bx = STICK_2; di = 0x33C8; si = 0x33E6; stick_square();
+    al = 1; cx = 8; bx = STICK_1; di = TEXT_STICK_1; si = TEXT_F1; stick_square();
+    al = 2; cx = 164; bx = STICK_2; di = TEXT_STICK_2; si = TEXT_F2; stick_square();
 }
 
 static void centre(int which, uint16_t stick)
@@ -508,7 +522,7 @@ static void centre(int which, uint16_t stick)
     if (!(joysticks & which)) return;
     si = stick;
     stick_measure();
-    stick_centre();
+    regs_stick_centre();
 }
 
 // @lift 5B91 near junk ax bx cx dx si bp flags
@@ -522,40 +536,37 @@ void stick_centre_2(void) { centre(2, STICK_2); }
 void joystick_screen(void)
 {
     if (!joysticks) { set_cf(1); return; }
-    V8(0x16D0) = 0;                     /* the timer leaves them alone */
+    sticks_on = 0;                     /* the timer leaves them alone */
     grey_logo();
-    obj_restart();
-    bp = CLEAR | FONT_SMALL; cx = 88; dx = 192; si = 0x33F7;
-    font_text();
+    regs_obj_restart();
+    bp = CLEAR | FONT_SMALL; cx = 88; dx = 192; si = TEXT_ESC_DONE;
+    regs_font_text();
     stick_squares();
     gfx_show();
     fade_in();
     do {
-        obj_wipe_all();
-        obj_frame();
+        regs_obj_wipe_all();
+        regs_obj_frame();
         gfx_wait_retrace();
         gfx_show();
         idle();
         if (key_hit(KEY_F1)) stick_centre_1();
         if (key_hit(KEY_F2)) stick_centre_2();
     } while (!key_hit(KEY_ESC));
-    obj_close();
-    V8(0x16D0) = 0xFF;
+    regs_obj_close();
+    sticks_on = 0xFF;
     set_cf(0);
 }
 
 /* ---- the keys ---- */
 #define new_key(i) V8(0x3228 + (i))
-#define KEYS_1 0x2F1E                   /* 6 pairs: scan code, and what it does */
-#define KEYS_2 0x2F2A
-#define KEY_NAMES 0x1854                /* 12 bytes: scan code, name. FFh ends them */
 
 // @lift 2F40 near junk cf
 /* al: the scan code of a pressed key, 80h (and the sign) if there is none */
 void key_code(void)
 {
     const uint16_t b = bx;
-    key_find();
+    regs_key_find();
     al = get_cf() ? 0x80 : bl;
     bx = b;
     flags_al();
@@ -567,7 +578,7 @@ void key_name(void)
 {
     for (si = 0; V8(KEY_NAMES + si) != 0xFF; si += 12)
         if (V8(KEY_NAMES + si) == al) { si += KEY_NAMES + 1; set_cf(1); return; }
-    ah = V8(0x1754 + al);
+    ah = key_letters(al);
     if (!ah) ah = '?';
     if (ah >= 'a' && ah <= 'z') ah -= 32;
     set_cf(0);
@@ -599,15 +610,15 @@ void keys_screen(void)
     const uint16_t keys = al ? KEYS_2 : KEYS_1, others = al ? KEYS_1 : KEYS_2;
     keys_up();
     grey_logo();
-    bp = CLEAR | FONT_TEXT; cx = 70; dx = 0; si = 0x328F; font_text();
-    bp = CLEAR | FONT_SMALL; cx = 56; dx = 192; si = 0x329F; font_text();
+    bp = CLEAR | FONT_TEXT; cx = 70; dx = 0; si = TEXT_DEFINE; regs_font_text();
+    bp = CLEAR | FONT_SMALL; cx = 56; dx = 192; si = TEXT_ESC_ABORT; regs_font_text();
     gfx_show();
     fade_in();
     int count = 0;
     dx = 36;
-    for (uint16_t line = 0x307A; V16(line); line += 2, dx += 24, count++) {
+    for (uint16_t line = KEY_TEXTS; V16(line); line += 2, dx += 24, count++) {
         bp = CLEAR | FONT_LARGE; cx = 32; si = V16(line);
-        font_text();
+        regs_font_text();
         gfx_show();
         cx += 10;
         uint8_t k;
@@ -620,7 +631,7 @@ void keys_screen(void)
                 keys_up();
                 gfx_wait_retrace();
                 gfx_wait_retrace();
-                key_clear_all();
+                regs_key_clear_all();
                 continue;
             }
             if (k == KEY_ESC) return;
@@ -628,16 +639,16 @@ void keys_screen(void)
         }
         key_name();
         bp = CLEAR | FONT_LARGE;
-        if (get_cf()) font_text();
-        else { al = ah; font_char(); }
+        if (get_cf()) regs_font_text();
+        else { al = ah; regs_font_char(); }
         new_key(count) = k;
         gfx_show();
     }
     for (int i = 0; i < 6; i++) V8(keys + i * 2) = new_key(i);
     keys_up();
     ax = 2;
-    countdown_start();
-    while (V8(0x169E) != 0xFF) idle();
-    ctl_stop();
+    regs_countdown_start();
+    while (countdown_done != 0xFF) idle();
+    regs_ctl_stop();
     ctl_paused = 0;
 }

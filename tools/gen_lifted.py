@@ -1,4 +1,4 @@
-"""Write game/lifted.c, the table of the routines written in C, from the markers in game/*.c.
+"""Write game/lifted.c, the table of the routines written in C, from the markers in game/*.c and game/regs/*.c.
 
   python3 tools/gen_lifted.py
 
@@ -19,7 +19,7 @@ FUNC = re.compile(r'\s*void\s+(\w+)\s*\(\s*void\s*\)')
 
 def main():
     rows = {}
-    for path in sorted(glob.glob(os.path.join(ROOT, 'game', '*.c'))):
+    for path in sorted(glob.glob(os.path.join(ROOT, 'game', '*.c')) + glob.glob(os.path.join(ROOT, 'game', 'regs', '*.c'))):
         if os.path.basename(path) == 'lifted.c':
             continue
         lines = open(path, encoding='utf-8').read().split('\n')

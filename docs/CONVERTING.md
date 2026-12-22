@@ -1,20 +1,42 @@
 # Converting Routines to C
 
-Each routine is rewritten in C in `game/`, stands in for the original at its address, and is checked
+Each routine of the original is rewritten in C in `game/`, stands in for it at its address, and is checked
 against it in the [rig](../rig/README.md).
 
+## Two Layers
+The original passes values in registers. The C is written to be read, so it takes parameters and returns a
+result, and a thin routine in `game/regs/` ties it to the original:
 ```c
-// @lift 7F49 near
-/* the next random number in ax */
-void rand_next(void)
+/* game/util.c */
+uint16_t text_length(uint16_t text)
+
+/* game/regs/lib.c */
+// @lift 7EF2 near junk flags
+void regs_text_length(void) { cx = text_length(si); }
 ```
 - The marker gives the offset in the code segment and how the routine returns: `near`, `far` or
   `iret`. Add `nocheck` if it cannot be checked, for example because it waits for a key.
-- `game/x86.h` has the registers (`ax`, `bl`), the flags (`set_cf`, `set_zf`), variables at their
-  addresses (`V8`, `V16`), memory (`M8`, `SET8`), ports, and `call_asm` for routines not in C yet.
+- A routine that takes and returns nothing needs no second one: its marker is on the C itself.
 - `fx:` or `sb:` before the offset is for the AdLib's effects driver or `SBDRIVER.DRV`. The second is
   only stood in for (`game/sbd.c`), so it is not checked.
 - `game/lifted.c` is made from the markers by the build. Do not edit it.
+
+This is under way. Done: `util`, `clk`, `extras`, `dosfile`, `mem`, `gfx`, `fnt`, `res`, `dec`, `spr`, `bak` and
+`ctl`. The other files still take their values in registers (`game/x86.h`) and call the `regs_` routines.
+
+## Where Things Are
+| File | |
+|---|---|
+| `memory.h` | variables at their addresses (`V8`, `V16`), memory (`M8`, `SET8`), ports |
+| `vars.h` | the names of the variables more than one file uses |
+| `names.h` | fighters, stages, moves, actions, sounds and resources |
+| `lib.h` | files, memory, resources, the picture, text, time |
+| `objects.h` | objects and sprites, the stage |
+| `controls.h` | keys, joysticks, special moves |
+| `lib_own.h` | what only `lib.h`'s own routines and the checks use |
+| `x86.h` | registers (`ax`, `bl`) and flags (`set_cf`), for `regs/` and for calls of DOS or a driver |
+
+Records are structs that lie over the original's data (`Object`, `Controls`), so a run can be compared with it.
 
 ## What is Checked
 For each checked call the original runs, everything is put back, the C runs, and the two are compared:

@@ -5,6 +5,14 @@
 #include "gme.h"
 #include "boss.h"
 
+#define EXTRAS_NAME 0x4E40              /* EXTRAS.SF2, with the questions from the manual */
+
+/* set, but not used */
+#define typed_x V16(0x45A2)
+#define typed_y V16(0x45A4)
+#define block_x V16(0x4E38)
+#define ending_scenes(f) V16(0x45AC + (f))
+
 // @lift 9505 near
 /* bh: the characters of the next word at si, with the spaces before it */
 void word_length(void)
@@ -41,7 +49,7 @@ static void text_in_lines(int slowly)
         for (; bh; bh--) {
             al = V8(si++);
             if (!al) return;
-            font_char();
+            regs_font_char();
             if (!slowly) continue;
             for (int i = 0; i < 6; i++) gfx_wait_retrace();
             gfx_show();
@@ -52,15 +60,15 @@ static void text_in_lines(int slowly)
 // @lift 94B7 near junk ax bx cx dx si bp flags
 void type_text(void)
 {
-    V16(0x45A2) = cx;
-    V16(0x45A4) = dx;
+    typed_x = cx;
+    typed_y = dx;
     text_in_lines(1);
 }
 
 // @lift 96E3 near junk ax bx cx dx si bp flags
 void text_block(void)
 {
-    V16(0x4E38) = cx;
+    block_x = cx;
     text_in_lines(0);
 }
 
@@ -80,9 +88,9 @@ void story_picture(void)
     screen_clear();
     if (!same) { picture_x = 160 - (V16(d + 2) >> 1); picture_y = 0; }
     ax = V16(d + 2); bx = V16(d + 4); cx = picture_x; dx = picture_y; si = res;
-    gfx_draw_res();
+    regs_gfx_draw_res();
     si = V16(d + 6); bx = 0x20; cx = 0xE0;
-    pal_load();
+    regs_pal_load();
     gfx_show();
     if (!same) fade_in();
     picture_now = res;
@@ -95,7 +103,7 @@ void ending(void)
 {
     if (s_level(si) < 3) {
         fade_out();
-        picture(0xF351, 0xF2C6);
+        picture(LIN_EASYMESS, PAL_EASYMESS);
         ax = 20;
         pause_for();
         return;
@@ -106,7 +114,7 @@ void ending(void)
     al = 5;
     music_play();
     picture_now = 0;
-    for (uint16_t scene = V16(0x45AC + f); V16(scene); scene += 6) {   /* text, picture, height of the text */
+    for (uint16_t scene = ending_scenes(f); V16(scene); scene += 6) {   /* text, picture, height of the text */
         di = V16(scene + 2);
         si = V16(di);
         story_picture();
@@ -120,7 +128,6 @@ void ending(void)
 /* ---- the question from the manual, once each time the game is started ---- */
 #define question_file V16(0x4E3A)
 #define question_count V16(0x4E3C)
-#define question_answered V8(0x4E3E)    /* FFh */
 #define answer_length V8(0x4E3F)
 #define RECORD 0x4F0C                   /* length, page, line, word, then the word */
 #define KEY 0x4EF4                      /* the first 4 of it. The word is mixed with them */
@@ -131,9 +138,9 @@ void ending(void)
 // @lift 965A near junk ax bx dx flags
 void question_open(void)
 {
-    dx = 0x4E40;
-    file_open();
-    if (get_cf()) game_exit(0xCCD);
+    dx = EXTRAS_NAME;
+    regs_file_open();
+    if (get_cf()) game_exit(0xCCD);     /* can't read EXTRAS.SF2 */
     question_file = ax;
 }
 
@@ -157,17 +164,17 @@ void number_short(void)
 void question_draw(void)
 {
     bp = SOLID | FONT_LARGE; dx = 176; cx = 20;
-    do { al = ' '; font_char(); } while (--bx);
+    do { al = ' '; regs_font_char(); } while (--bx);
     if (question_count < 15) game_exit(0xCAA);
-    do { rand_next(); ax = (ax & 0xFFF) | 1; } while (ax >= question_count);
+    do { regs_rand_next(); ax = (ax & 0xFFF) | 1; } while (ax >= question_count);
     const uint16_t n = ax;
     cx = 0; dx = 2; bx = question_file;
-    file_seek();
+    regs_file_seek();
     for (int i = 0; i < n; i++) {
         dx = ds; ax = RECORD; cx = 4; bx = question_file;
-        file_read();
+        regs_file_read();
         cx = (uint8_t)(V8(RECORD) - 4); dx = ds; ax = RECORD + 4; bx = question_file;
-        file_read();
+        regs_file_read();
     }
     for (int i = 0; i < 4; i++) V8(KEY + i) = V8(RECORD + i);
     es = data_seg;
@@ -176,7 +183,7 @@ void question_draw(void)
         const uint8_t c = V8(s++);
         if (c != '%') { V8(di++) = c; if (c) continue; break; }
         const uint8_t what = V8(s++) | 0x20;
-        if (what != 'p' && what != 'l' && what != 'w') fatal(0x9631);
+        if (what != 'p' && what != 'l' && what != 'w') fatal(0x9631); /* Illegal '%' option */
         ax = V8(KEY + (what == 'p' ? 1 : what == 'l' ? 2 : 3));
         dx = 0; cx = 4;
         number_short();
@@ -196,25 +203,25 @@ int line_read(int most, int first, void (*keep)(int at, uint8_t c))
     WATCH(WATCH_TYPING, 1, 0, 0, 0);
     for (;;) {
         idle();
-        key_char();
+        regs_key_char();
         uint8_t c = al;
         bp = font; cx = x; dx = y;
         if (c == '\r') { WATCH(WATCH_TYPING, 0, 0, 0, 0); return n; }
         if (c == '\b' && n) {
             al = ' ';
-            font_char();
+            regs_font_char();
             x = cx - 20;
             keep(--n, 0);
         } else if (c >= first && c <= 0x7E && n < most) {
             al = c;
-            font_char();
+            regs_font_char();
             x = cx;
             keep(n++, c);
             continue;
         }
         cx = x;
         al = blink_slow == 0xFF ? '_' : ' ';
-        font_char();
+        regs_font_char();
         gfx_show();
     }
 }
@@ -229,7 +236,7 @@ static void keep_answer(int at, uint8_t c)
 void question_read(void)
 {
     const uint16_t c = cx;
-    key_clear_all();
+    regs_key_clear_all();
     int n;
     do {
         bp = SOLID | FONT_LARGE; cx = 60; dx = 176;
@@ -260,7 +267,7 @@ void manual_check(void)
         screen_clear();
         logo_background();
         bx = 0x70; cx = 0x90;
-        pal_grey();
+        regs_pal_grey();
         question_draw();
         gfx_show();
         fade_in();
@@ -270,7 +277,7 @@ void manual_check(void)
         if (!--tries) { game_exit(0xCA8); return; }
     }
     bx = question_file;
-    file_close();
+    regs_file_close();
     question_answered = 0xFF;
     cpu = keep;
 }

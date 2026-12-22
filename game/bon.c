@@ -2,12 +2,9 @@
  * begins it (ah and al for the clock), one that ends it, one for each frame, and its objects */
 #include "x86.h"
 #include "fight.h"
+#include "gme.h"
 
-#define round_over V8(0x322E)           /* FFh */
-#define bonus_points V32(0x3658)
-#define perfect V8(0x3764)              /* FFh: everything is broken */
 #define POINTS_TEXT 0x3766
-#define SOUND_BREAK 0x13
 #define PIECES 0x2913                   /* the routine of something in pieces (piece_frame) */
 #define BROKEN 0x10                     /* in an object's hit flags (28h): it breaks */
 #define bon_hit obj8(0x28)
@@ -17,16 +14,16 @@
 
 static void add_points_text(void)
 {
-    bp = 0x4002; cx = 24; dx = 12; si = POINTS_TEXT;
-    str_add();
+    bp = CLEAR | FONT_TEXT; cx = 24; dx = 12; si = POINTS_TEXT;
+    regs_str_add();
 }
 
 static void show_points(void)
 {
-    dx = V16(0x365A); ax = V16(0x3658); cx = 5;
+    dx = V16(BONUS_POINTS + 2); ax = V16(BONUS_POINTS); cx = 5;
     es = data_seg;
     di = POINTS_TEXT;
-    num_to_text();
+    regs_num_to_text();
 }
 
 /* 40 seconds of 50 ticks */
@@ -35,8 +32,8 @@ static void begin_clock(void) { ah = 40; al = 50; }
 static void load_palette(uint16_t res, uint16_t first)
 {
     si = res; bx = first; cx = 16;
-    pal_load();
-    res_remove();
+    regs_pal_load();
+    regs_res_remove();
 }
 
 /* ---- the barrels that fall ---- */
@@ -45,8 +42,11 @@ static void load_palette(uint16_t res, uint16_t first)
 #define barrels_broken V8(0x375B)
 #define barrels_thrown V8(0x375C)
 #define BARREL_FILES 0x3528             /* resources. The digits of the counters come first */
+#define BARREL_SPRITES 0x353C           /* the four ways up, and the two when it breaks */
 #define BARREL_RUN 0x5FF0
 #define BARREL_HIT 0x61D0
+#define BARREL_STATES 0x602C            /* in the code segment: a routine for each b_state */
+#define BARREL_PIECES 0x354A
 /* a barrel. Its place and speed have a fraction as well */
 #define b_part_x obj16(0x20)
 #define b_state obj8(0x26)              /* times 2 */
@@ -65,7 +65,7 @@ static void add_barrel(void)
 {
     ax = BARREL_HIT;
     di = BARREL_RUN;
-    obj_add();
+    regs_obj_add();
     obj16(OBJ_COLOURS) = 0x2020;
     add_flags(OBJ_CAN_BREAK | OBJ_SMALL | OBJ_CAN_HURT);
     obj16(OBJ_HIT) = ax;
@@ -77,9 +77,9 @@ static void add_barrel(void)
 void barrels_begin(void)
 {
     di = BARREL_FILES;
-    res_load_list();
+    regs_res_load_list();
     add_points_text();
-    load_palette(0xF35A, 0x20);
+    load_palette(PAL_BARLFRM0, 0x20);
     add_barrel();
     barrel_gone = 0;
     barrels = 1;
@@ -90,14 +90,14 @@ void barrels_begin(void)
 }
 
 // @lift 5FE9 near junk ax bx cx dx si di bp es flags
-void barrels_end(void) { di = BARREL_FILES; res_remove_list(); }
+void barrels_end(void) { di = BARREL_FILES; regs_res_remove_list(); }
 
 // @lift 61C0 near junk flags
 /* put the barrel si where it is now: cx, dx */
 void barrel_place(void)
 {
-    V16(si + 2) = b_y + back_scroll_y;
-    cx = V16(si);
+    obj_y = b_y + back_scroll_y;
+    cx = obj_x;
     dx = b_y;
 }
 
@@ -105,9 +105,9 @@ void barrel_place(void)
 /* move it by its speed */
 void barrel_move(void)
 {
-    uint32_t x = ((uint32_t)V16(si) << 16 | b_part_x) + ((uint32_t)b_speed_x << 16 | b_speed_part_x);
+    uint32_t x = ((uint32_t)obj_x << 16 | b_part_x) + ((uint32_t)b_speed_x << 16 | b_speed_part_x);
     uint32_t y = ((uint32_t)b_y << 16 | b_part_y) + ((uint32_t)b_speed_y << 16 | b_speed_part_y);
-    b_part_x = (uint16_t)x; V16(si) = x >> 16;
+    b_part_x = (uint16_t)x; obj_x = x >> 16;
     b_part_y = (uint16_t)y; b_y = y >> 16;
     barrel_place();
 }
@@ -115,7 +115,7 @@ void barrel_move(void)
 /* v, or -v half of the time */
 static uint16_t either_way(uint16_t v)
 {
-    rand_next();
+    regs_rand_next();
     return (int16_t)ax < 0 ? -v : v;
 }
 
@@ -169,7 +169,7 @@ void barrel_drops(void)
     b_part_y = 0; b_y = 27;
     barrel_place();
     b_speed_part_y = 0; b_speed_y = -4;
-    rand_next();
+    regs_rand_next();
     dx = (ax & 3) + 2;
     b_speed_x = either_way(dx);
     b_speed_part_x = 0;
@@ -202,7 +202,7 @@ void barrel_new(void)
     b_part_y = 0; b_speed_part_y = 0; b_speed_y = 0;
     b_part_x = 0; b_speed_part_x = 0;
     b_speed_x = either_way(7);
-    V16(si) = (int16_t)b_speed_x < 0 ? 326 : -80;
+    obj_x = (int16_t)b_speed_x < 0 ? 326 : -80;
     b_y = -15;
     barrel_on_top();
 }
@@ -217,9 +217,9 @@ void barrel_run(void)
     case BARREL_DROPS: barrel_drops(); break;
     case BARREL_BOUNCES: barrel_bounces(); break;
     case BARREL_ROLLS: barrel_rolls(); break;
-    default: call_asm(M16(lift_code_seg, 0x602C + b_state));
+    default: call_asm(M16(lift_code_seg, BARREL_STATES + b_state));
     }
-    V16(si + 4) = V16(0x353C + b_turn);
+    obj_sprite = V16(BARREL_SPRITES + b_turn);
     ax = b_speed_x;
     b_turn = (b_turn + ((int16_t)ax < 0 ? -2 : 2)) & 6;
     add_flags(OBJ_SHOWN);
@@ -238,13 +238,13 @@ void barrel_hit(void)
         bon_hit = 0;
         return;
     }
-    play_sound(SOUND_BREAK);
+    play_sound(SOUND_PUNCH);
     bonus_points += 1000;
     barrels_broken++;
-    ax = 0x354A;                        /* its pieces */
+    ax = BARREL_PIECES;
     obj16(OBJ_FLAGS) &= ~OBJ_CAN_BREAK;
     obj16(0x22) = b_y;
-    obj16(0x20) = V16(si);
+    obj16(0x20) = obj_x;
     obj16(0x26) = ax;
     bon_hit = 0;
     barrels--;
@@ -258,7 +258,7 @@ void counter_digit(void)
 {
     si = V16(BARREL_FILES + al * 2);
     ax = 24; bx = 24;
-    gfx_draw_res();
+    regs_gfx_draw_res();
 }
 
 // @lift 62A6 near junk ax bx si flags
@@ -291,14 +291,14 @@ void barrels_frame(void)
 }
 
 /* ---- the car ---- */
-#define car_damage V8(0x375E)           /* which of its pictures, 15 when it is wrecked */
-#define car_shakes V8(0x375F)           /* FEh: it was just hit, FFh: it shakes */
-#define car_shake_step V8(0x3760)
 #define car_smoke_left V8(0x3761)       /* puffs until the round ends */
-#define car_parts V8(0x375D)            /* bits: those that can still be hit */
 #define CAR_WRECKED 15
 #define CAR_FILES 0x34F2
+#define SMOKE_SPRITES 0x3514            /* three */
 #define WHEEL_RUN 0x63A7
+#define WHEEL_BOUNCES 0x63DC
+#define CAR_RUN 0x642A
+#define SMOKE_RUN 0x6528
 #define WHEEL_LEFT_X 83
 #define puffs obj8(0x2C)                /* smoke: rounds before it moves */
 #define puff_step obj8(0x2D)
@@ -306,10 +306,10 @@ void barrels_frame(void)
 static void add_car_part(uint16_t run, uint16_t x, uint8_t depth, uint16_t height)
 {
     di = run;
-    obj_add();
+    regs_obj_add();
     obj16(OBJ_COLOURS) = 0x2020;
     add_flags(OBJ_SHOWN | OBJ_SMALL);
-    V16(si) = x;
+    obj_x = x;
     obj8(OBJ_DEPTH) = depth;
     obj16(0x22) = height;
 }
@@ -318,41 +318,41 @@ static void add_car_part(uint16_t run, uint16_t x, uint8_t depth, uint16_t heigh
 void car_begin(void)
 {
     di = CAR_FILES;
-    res_load_list();
+    regs_res_load_list();
     add_points_text();
-    load_palette(0xF356, 0x20);
-    add_car_part(WHEEL_RUN, WHEEL_LEFT_X, 0x6E, 169); V16(si + 4) = 0xF375;
-    add_car_part(WHEEL_RUN, 203, 0x6E, 169); V16(si + 4) = 0xF375;
-    add_car_part(0x642A, 83, 0x6C, 132);
+    load_palette(PAL_CARFRM00, 0x20);
+    add_car_part(WHEEL_RUN, WHEEL_LEFT_X, 0x6E, 169); obj_sprite = SPR_CARTYRES;
+    add_car_part(WHEEL_RUN, 203, 0x6E, 169); obj_sprite = SPR_CARTYRES;
+    add_car_part(CAR_RUN, 83, 0x6C, 132);
     obj8(0x2D) = 0;
     obj16(0x20) = 83;
     car_damage = 0;
     car_shakes = 0;
     car_shake_step = 0;
     car_parts = 0x3F;
-    V16(0x364E) = 0x366C;               /* how it shakes: 7 pairs of bytes */
-    for (int i = 0; i < 8; i++) V8(0x363F + i * 2) = V8(0x363E + i * 2);        /* hits each part takes */
+    car_shake = CAR_SHAKE_NONE;               /* how it shakes: 7 pairs of bytes */
+    for (int i = 0; i < 8; i++) V8(CAR_STRENGTH + i * 2 + 1) = V8(CAR_STRENGTH + i * 2);        /* hits each part takes */
     perfect = 0;
     bonus_points = 0;
     begin_clock();
 }
 
 // @lift 63A0 near junk ax bx cx dx si di bp es flags
-void car_end(void) { di = CAR_FILES; res_remove_list(); }
+void car_end(void) { di = CAR_FILES; regs_res_remove_list(); }
 
 // @lift 63A7 near junk cx dx bx di bp flags
 /* a wheel. When the car is wrecked it bounces away */
 void wheel_run(void)
 {
-    if (perfect != 0xFF) { V16(si + 2) = obj16(0x22) + back_scroll_y; return; }
-    cx = V16(0x1694);
-    if (V16(si) == WHEEL_LEFT_X) cx = -cx;
+    if (perfect != 0xFF) { obj_y = obj16(0x22) + back_scroll_y; return; }
+    cx = frame_time;
+    if (obj_x == WHEEL_LEFT_X) cx = -cx;
     ax = 0;
     obj16(0x26) = cx;
     obj16(0x24) = -20;                  /* its speed up after the next bounce, times 2 */
     obj16(0x2A) = -20;
     obj16(0x28) = 0;
-    obj16(OBJ_RUN) = 0x63DC;
+    obj16(OBJ_RUN) = WHEEL_BOUNCES;
 }
 
 // @lift 63DC near junk cx dx bx di bp flags
@@ -361,7 +361,7 @@ void wheel_bounces(void)
     uint32_t speed = ((uint32_t)obj16(0x2A) << 16 | obj16(0x28)) + 0x38000;
     obj16(0x2A) = speed >> 16;
     obj16(0x28) = ax = (uint16_t)speed;
-    cx = obj16(0x26) + V16(si);
+    cx = obj16(0x26) + obj_x;
     dx = obj16(0x2A) + obj16(0x22);
     if ((int16_t)dx >= 169) {
         dx = 169;
@@ -371,9 +371,9 @@ void wheel_bounces(void)
         obj16(0x28) = 0;
     }
     obj16(0x22) = dx;
-    V16(si) = cx;
-    V16(si + 2) = dx + back_scroll_y;
-    if ((int16_t)cx < -64 || (int16_t)cx >= 384) obj_free();
+    obj_x = cx;
+    obj_y = dx + back_scroll_y;
+    if ((int16_t)cx < -64 || (int16_t)cx >= 384) regs_obj_free();
 }
 
 // @lift 642A near junk cx dx bx di bp flags
@@ -388,22 +388,22 @@ void car_run(void)
         if (step >= 7) { step = 0; car_shakes = 0; }
         car_shake_step = step;
     }
-    V16(si + 4) = V16(CAR_FILES + car_damage * 2);
-    di = V16(0x364E) + car_shake_step * 2;
+    obj_sprite = V16(CAR_FILES + car_damage * 2);
+    di = car_shake + car_shake_step * 2;
     cx = obj16(0x20) + (int8_t)V8(di);
     ax = (int8_t)V8(di + 1) + back_scroll_y;
     dx = obj16(0x22) + ax;
-    V16(si) = cx; V16(si + 2) = dx;
-    V16(0x3620) = cx; V16(0x3622) = dx; /* for the hits */
+    obj_x = cx; obj_y = dx;
+    car_x = cx; car_y = dx; /* for the hits */
 }
 
 // @lift 6502 near junk ax flags
 /* put the smoke si somewhere on the car */
 void smoke_place(void)
 {
-    rand_next(); obj16(0x22) = (ax & 15) + 116;
-    rand_next(); V16(si) = (ax & 63) + 139;
-    rand_next(); puffs = (al & 6) | 2;
+    regs_rand_next(); obj16(0x22) = (ax & 15) + 116;
+    regs_rand_next(); obj_x = (ax & 63) + 139;
+    regs_rand_next(); puffs = (al & 6) | 2;
     puff_step = 0;
 }
 
@@ -411,8 +411,8 @@ void smoke_place(void)
 /* smoke, in colours bx */
 void smoke_add(void)
 {
-    di = 0x6528;
-    obj_add();
+    di = SMOKE_RUN;
+    regs_obj_add();
     obj16(OBJ_COLOURS) = bx;
     add_flags(OBJ_SHOWN | OBJ_SMALL);
     obj8(OBJ_DEPTH) = 0x40;
@@ -423,7 +423,7 @@ void smoke_add(void)
 void smoke_run(void)
 {
     uint8_t step = puff_step;
-    V16(si + 4) = V16(0x3514 + step);
+    obj_sprite = V16(SMOKE_SPRITES + step);
     step += 2;
     if (step >= 6) {
         step = 0;
@@ -435,7 +435,7 @@ void smoke_run(void)
     }
     puff_step = step;
     ax = obj16(0x22) + back_scroll_y;
-    V16(si + 2) = ax;
+    obj_y = ax;
 }
 
 // @lift 64A4 near junk ax bx cx dx si di bp es flags
@@ -458,7 +458,17 @@ void car_frame(void)
 #define drums V8(0x3762)                /* left */
 #define drum_burns V8(0x3763)           /* FFh: one has a flame */
 #define DRUM_FILES 0x355A
+#define FLAME_SPRITES 0x3564            /* three */
+#define drums_most V8(0x3758)
 #define DRUM_RUN 0x6750
+/* how a drum moves: pairs of x and y */
+#define DRUM_SHAKES 0x3726
+#define DRUM_FALLS_LEFT 0x3732
+#define DRUM_FALLS_RIGHT 0x3740
+#define DRUM_PIECES 0x2636
+#define DRUM_BREAKS 0x685E
+#define FLAME_RUN 0x68D0
+#define FLAME_HIT 0x6927
 #define DRUM_FIRST 0x374E               /* a byte of flags for each place, row by row from the top */
 #define drum_row_at(row) V8(0x3754 + (row))     /* where its places start */
 enum { DRUM_THERE = 1, DRUM_LIGHT = 2, DRUM_BURNS = 4, DRUM_HIT = 8, DRUM_LANDED = 0x20, DRUM_FALLS = 0x40 };
@@ -478,27 +488,27 @@ void drums_begin(void)
     perfect = 0;
     bonus_points = 0;
     di = DRUM_FILES;
-    res_load_list();
-    load_palette(0xF1B5, 0x20);
-    load_palette(0xF354, 0x60);
+    regs_res_load_list();
+    load_palette(PAL_BOATCONE, 0x20);
+    load_palette(PAL_FLAMEL00, 0x60);
     drums = 0;
     uint16_t x = 238, y = 149;
     for (int row = 3; row; row--, x -= 26, y -= 60) {
         for (int column = row; column; column--) {
             di = DRUM_RUN;
-            obj_add();
-            if (get_cf()) fatal(0x66C5);
+            regs_obj_add();
+            if (get_cf()) fatal(0x66C5); /* Out of sprites */
             obj8(OBJ_DEPTH) = 0x65 + row;
             obj16(OBJ_COLOURS) = 0x2020;
-            V16(si + 8) = 36; V16(si + 0xA) = 8;
+            obj_wide = 36; obj_high = 8;
             add_flags(OBJ_SHOWN | OBJ_CAN_BREAK | OBJ_SMALL);
             obj16(0x20) = x - (row - column) * 52;
             obj16(0x22) = y;
             d_row = row; d_column = column;
             d_step = 0; d_hits = 0; d_dents = 0;
             bon_hit = 0;
-            obj16(OBJ_HIT) = 0x685E;
-            d_moves = 0x3726;
+            obj16(OBJ_HIT) = DRUM_BREAKS;
+            d_moves = DRUM_SHAKES;
             V8(DRUM_FIRST + (uint8_t)(drum_row_at(row) + column - 1)) = DRUM_THERE;
             drums++;
         }
@@ -508,7 +518,7 @@ void drums_begin(void)
 }
 
 // @lift 6749 near junk ax bx cx dx si di bp es flags
-void drums_end(void) { di = DRUM_FILES; res_remove_list(); }
+void drums_end(void) { di = DRUM_FILES; regs_res_remove_list(); }
 
 static void drum_place_in(uint8_t row) { bx = DRUM_FIRST + (uint8_t)(drum_row_at(row) + d_column - 1); }
 
@@ -524,14 +534,14 @@ void drum_place_below(void) { drum_place_in(d_row + 1); }
 static void light(void)
 {
     uint16_t drum = si;
-    di = 0x68D0;
-    obj_add();
+    di = FLAME_RUN;
+    regs_obj_add();
     obj16(OBJ_ON) = drum;
     obj8(OBJ_DEPTH) = 0x60;
     obj16(OBJ_COLOURS) = 0x6060;
     obj8(0x2B) = 0;
     obj8(0x2E) = 10;
-    ax = 0x6927;
+    ax = FLAME_HIT;
     obj16(OBJ_HIT) = ax;
     add_flags(OBJ_SHOWN | OBJ_RELATIVE | OBJ_CAN_HURT | OBJ_BURNS);
     bon_hit = 0;
@@ -555,7 +565,7 @@ void drum_run(void)
             bx += side;
             obj16(0x20) += side ? 26 : -26;
             obj16(0x22) += 60;
-            d_moves = side ? 0x3740 : 0x3732;
+            d_moves = side ? DRUM_FALLS_RIGHT : DRUM_FALLS_LEFT;
             d_step = 6;
             obj8(OBJ_DEPTH)++;
             d_row++;
@@ -573,20 +583,20 @@ void drum_run(void)
     if (d_step && !--d_step) {
         bon_hit &= ~4;
         V8(bx) |= DRUM_LANDED;
-        d_moves = 0x3726;
+        d_moves = DRUM_SHAKES;
         if (V8(bx) & DRUM_FALLS) { V8(bx) |= DRUM_HIT; V8(bx) &= ~DRUM_FALLS; }
     }
     di = d_moves + d_step * 2;
-    V16(si) = obj16(0x20) + (int8_t)V8(di);
-    V16(si + 2) = obj16(0x22) + (int8_t)V8(di + 1) + back_scroll_y;
+    obj_x = obj16(0x20) + (int8_t)V8(di);
+    obj_y = obj16(0x22) + (int8_t)V8(di + 1) + back_scroll_y;
     ax = V16(DRUM_FILES + d_dents * 2);
-    V16(si + 4) = ax;
+    obj_sprite = ax;
 }
 
 // @lift 685E near junk cx dx bx di bp flags
 void drum_hit(void)
 {
-    play_sound(SOUND_BREAK);
+    play_sound(SOUND_PUNCH);
     drum_place();
     V8(bx) |= DRUM_HIT;
     if (++d_hits == 3) {
@@ -594,7 +604,7 @@ void drum_hit(void)
         if (++d_dents >= 3) {
             V8(bx) &= ~DRUM_THERE;
             if (V8(bx) & DRUM_BURNS) { V8(bx) &= ~DRUM_BURNS; drum_burns = 0; }
-            d_moves = 0x2636;           /* now its pieces */
+            d_moves = DRUM_PIECES;
             drums--;
             bonus_points += 1000;
             ax = PIECES;
@@ -617,7 +627,7 @@ void drum_flame_out(void)
     drum_place();
     V8(bx) &= ~DRUM_BURNS;
     si = flame;
-    obj_free();
+    regs_obj_free();
     drum_burns = 0;
 }
 
@@ -635,14 +645,14 @@ void drum_flame(void)
         al = 0;
     }
     obj8(0x2B) = al;
-    ax = V16(0x3564 + bx);
-    V16(si + 4) = ax;
+    ax = V16(FLAME_SPRITES + bx);
+    obj_sprite = ax;
     uint16_t flame = si;
     si = ax;
-    sprite_size_cx();
+    regs_sprite_size_cx();
     si = flame;
-    V16(si) = -(cx >> 1);
-    V16(si + 2) = -dx;
+    obj_x = -(cx >> 1);
+    obj_y = -dx;
 }
 
 // @lift 693B near junk ax bx cx dx si di bp es flags
@@ -652,9 +662,9 @@ void drums_frame(void)
     if (round_over == 0xFF) return;
     show_points();
     if (drum_burns != 0xFF) {
-        rand_next();
+        regs_rand_next();
         al &= 15;
-        if (al < V8(0x3758) && V8(DRUM_FIRST + al) & DRUM_THERE) {
+        if (al < drums_most && V8(DRUM_FIRST + al) & DRUM_THERE) {
             V8(DRUM_FIRST + al) |= DRUM_LIGHT;
             drum_burns = 0xFF;
         }

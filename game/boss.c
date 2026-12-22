@@ -5,6 +5,8 @@
 #include "boss.h"
 #include <string.h>
 
+#define winner_text(f, n) V16(0x2924 + (f) * 2 + (n) * 2)       /* two for each */
+
 Boss boss;
 
 /* ---- moves ---- */
@@ -23,7 +25,7 @@ static int number(uint8_t f) { return (f - 0x10) >> 1; }
 
 uint8_t boss_move(uint8_t f, int state, int kick, int strength, int near)
 {
-    if (near && !kick && strength != BOSS_LIGHT && state == STANDS && (f == 0x12 || f == 0x16)) return BOSS_THROW;
+    if (near && !kick && strength != BOSS_LIGHT && state == STANDS && (f == VEGA || f == M_BISON)) return BOSS_THROW;
     return MOVES[number(f)][state > IN_AIR ? STANDS : state][(kick ? 3 : 0) + strength];
 }
 
@@ -77,9 +79,6 @@ uint8_t boss_damage(uint8_t f, uint8_t move)
 /* ---- the small faces ---- */
 #define FACE 32
 #define LARGE 128
-#define LARGE_FACES 0x43E8
-#define FACE_PALETTES 0x4430
-#define MAP_PALETTE 0xF2B1              /* the colours from 70h, also those of the small faces */
 #define FIRST_COLOUR 0x80               /* the flags have the 16 before */
 #define FRAME_COLOUR 0xD0
 
@@ -101,10 +100,10 @@ static void face_make(uint8_t f, int x, int y, int size)
 {
     static uint8_t pixels[LARGE * LARGE];
     uint8_t own[48], map[432];
-    si = MAP_PALETTE; res_open(); for (int i = 0; i < 432; i++) map[i] = M8(es, i); si = MAP_PALETTE; res_close();
-    si = V16(FACE_PALETTES + f); res_open(); for (int i = 0; i < 48; i++) own[i] = M8(es, i); si = V16(FACE_PALETTES + f); res_close();
+    si = PAL_SELECMAP; regs_res_open(); for (int i = 0; i < 432; i++) map[i] = M8(es, i); si = PAL_SELECMAP; regs_res_close();
+    si = V16(FACE_PALETTES + f); regs_res_open(); for (int i = 0; i < 48; i++) own[i] = M8(es, i); si = V16(FACE_PALETTES + f); regs_res_close();
     si = V16(LARGE_FACES + f);
-    res_open();
+    regs_res_open();
     const int wide = M8(es, 0), high = M8(es, 1);
     memset(pixels, 0, sizeof pixels);
     for (int at = 0, from = 2; at < wide * high;) {
@@ -114,7 +113,7 @@ static void face_make(uint8_t f, int x, int y, int size)
         at += 2;
     }
     si = V16(LARGE_FACES + f);
-    res_close();
+    regs_res_close();
     uint8_t *to = faces[number(f)][0], *grey = faces[number(f)][1];
     for (int v = 0; v < FACE; v++) for (int u = 0; u < FACE; u++, to++, grey++) {
         if (!u || !v || u == FACE - 1 || v == FACE - 1) { *to = *grey = FRAME_COLOUR; continue; }
@@ -147,16 +146,16 @@ void boss_face_draw(uint8_t f, int grey, int x, int y)
 {
     Cpu keep = cpu;
     dx = 0; ax = FACE * FACE;
-    mem_alloc_evict();
+    regs_mem_alloc_evict();
     if (!get_cf()) {
         const uint16_t block = ax;
-        es = block; mem_lock();
+        es = block; regs_mem_lock();
         const uint16_t at = es;
         for (int i = 0; i < FACE * FACE; i++) SET8(at, i, faces[number(f)][grey][i]);
         es = at; si = 0; ax = FACE; bx = FACE; cx = x; dx = y;
-        gfx_draw_solid();
-        es = block; mem_unlock();
-        es = block; mem_free();
+        regs_gfx_draw_solid();
+        es = block; regs_mem_unlock();
+        es = block; regs_mem_free();
     }
     cpu = keep;
 }
@@ -177,7 +176,7 @@ void boss_ending(uint8_t f)
         select_face();
         gfx_show();
         fade_in();
-        si = V16(0x2924 + f * 2 + i * 2);
+        si = winner_text(f, i);
         bx = 26; cx = 1; dx = 144;
         type_text();
         ax = 5;

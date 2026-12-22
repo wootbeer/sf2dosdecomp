@@ -18,8 +18,8 @@ else()
   find_package(SDL2 REQUIRED)
 endif()
 
-# the table of the game's routines, from the markers in game/*.c
-file(GLOB GAME CONFIGURE_DEPENDS game/*.c)
+# the table of the game's routines, from the markers in game/*.c and game/regs/*.c
+file(GLOB GAME CONFIGURE_DEPENDS game/*.c game/regs/*.c)
 list(REMOVE_ITEM GAME ${CMAKE_SOURCE_DIR}/game/lifted.c)
 file(GLOB PORT CONFIGURE_DEPENDS port/*.c)
 file(GLOB ENGINE CONFIGURE_DEPENDS engine/*.c)

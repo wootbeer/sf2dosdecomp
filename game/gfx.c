@@ -1,234 +1,137 @@
-/* gfx.c - the screen: the picture, the palette, what has changed, lines and boxes */
+/* gfx.c - the picture, 320 x 200 with a byte a pixel, and its palette.
+ *
+ * Everything is drawn into a picture in memory (screen_buf). What changes is marked, and gfx_show copies only
+ * that to the screen. Pictures are cut to a window (clip_x0 and so on); lines and boxes are not */
 #include "x86.h"
 #include "watch.h"
 
-void (*game_watch)(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d);
+void (*game_watch)(int what, const uint16_t *v);
 
 #define WIDTH 320
 #define HEIGHT 200
 
-/* ---- the picture ---- */
-
-// @lift 17A6 near
-/* fill the picture with colour al */
-void gfx_clear(void)
+void gfx_clear(uint8_t colour)
 {
-    for (int i = 0; i < WIDTH * HEIGHT; i++) SET8(screen_buf, i, al);
+    for (int i = 0; i < WIDTH * HEIGHT; i++) SET8(screen_buf, i, colour);
     dirty_all = 0xFF;
-    flags_logic(0);
 }
+
+/* ---- what has changed ---- */
+
+/* Each row has two spans to copy to the screen, from and to (one past). Only the first of the two is ever
+ * marked */
+#define span_from(y, n) V16(0x902 + (y) * 8 + (n) * 4)
+#define span_to(y, n) V16(0x904 + (y) * 8 + (n) * 4)
+#define NO_SPAN 0x7FFF
 
 // @lift 1B94 near
 void gfx_mark_all(void) { dirty_all = 0xFF; }
 
-/* Each row has two spans to copy to the screen, from and to (one past). None: from is 7FFFh. Only
- * the first of the two is ever marked. */
-#define SPANS 0x902
-#define NO_SPAN 0x7FFF
-
-// @lift 1C39 near
-/* nothing has changed */
+// @lift 1C39 near junk flags
 void gfx_mark_none(void)
 {
-    for (int i = 0; i < HEIGHT * 2; i++) {
-        SET16(data_seg, SPANS + i * 4, NO_SPAN);
-        SET16(data_seg, SPANS + i * 4 + 2, 0);
-    }
+    for (int y = 0; y < HEIGHT; y++) for (int n = 0; n < 2; n++) { span_from(y, n) = NO_SPAN; span_to(y, n) = 0; }
 }
 
-static void mark(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
+void gfx_mark(uint16_t x, uint16_t y, uint16_t w, uint16_t h)
 {
-    if (dirty_all) { set_cf(0); set_zf(0); return; }
-    uint16_t end = x + w, span = SPANS + y * 8;
+    if (dirty_all) return;
+    const uint16_t end = x + w;
     do {
-        if (V16(span) == NO_SPAN) { V16(span) = x; V16(span + 2) = end; }
+        if (span_from(y, 0) == NO_SPAN) { span_from(y, 0) = x; span_to(y, 0) = end; }
         else {
-            if (x < V16(span)) V16(span) = x;
-            if (end > V16(span + 2)) V16(span + 2) = end;
+            if (x < span_from(y, 0)) span_from(y, 0) = x;
+            if (end > span_to(y, 0)) span_to(y, 0) = end;
         }
-        span = flags_add(span, 8);
+        y++;
     } while (--h);
 }
-
-// @lift 20B9 near
-/* mark the box at cx, di as changed: dx wide, bx high */
-void gfx_mark(void) { mark(cx, di, dx, bx); }
-
-// @lift 20A5 near
-/* the same for a box at ax, bx: cx wide, dx high */
-void gfx_mark_box(void) { mark(ax, bx, cx, dx); }
 
 /* 1024 x 768: the picture goes in the middle, a row at a time, in 64 KB pages */
 static void show_vesa(void)
 {
+    const Cpu keep = cpu;
     uint16_t page = 0xFFFF;
     for (int y = 0; y < HEIGHT; y++) {
-        int line = 284 + y;
+        const int line = 284 + y;
         if (line >> 6 != page) {
             page = line >> 6;
-            uint16_t s = ds, e = es;
-            ax = 0x4F05; bx = 0; dx = page;
+            ax = 0x4F05; bx = 0; dx = page;     /* the VESA BIOS: this page from now */
             dos_int(0x10);
-            ds = s; es = e;
         }
-        for (int x = 0; x < WIDTH; x++) SET8(es, 0x7160 + y * 1024 + x, M8(screen_buf, y * WIDTH + x));
+        for (int x = 0; x < WIDTH; x++) SET8(screen_vga, 0x7160 + y * 1024 + x, M8(screen_buf, y * WIDTH + x));
     }
-    set_cf(0); set_zf(0);
+    cpu = keep;
 }
 
-// @lift 1BBA near
-/* copy what has changed to the screen */
+// @lift 1BBA near junk flags
 void gfx_show(void)
 {
-    WATCH(WATCH_SHOW, 0, 0, 0, 0);
-    Cpu keep = cpu;
-    es = screen_vga;
-    if (V8(0x1550) == 0xFF) show_vesa();
-    else if (dirty_all) {
-        for (int i = 0; i < WIDTH * HEIGHT; i++) SET8(es, i, M8(screen_buf, i));
-        flags_logic(0);
-    } else {
-        for (int y = 0; y < HEIGHT; y++)
-            for (int n = 0; n < 2; n++) {
-                uint16_t from = V16(SPANS + y * 8 + n * 4), to = V16(SPANS + y * 8 + n * 4 + 2);
-                if ((int16_t)(to - from) <= 0) continue;
-                for (int x = from; x < to; x++) SET8(es, y * WIDTH + x, M8(screen_buf, y * WIDTH + x));
-            }
-        set_cf(0); set_zf(0);
+    WATCH(WATCH_SHOW, 0);
+    if (has_vesa == 0xFF) show_vesa();
+    else if (dirty_all) for (int i = 0; i < WIDTH * HEIGHT; i++) SET8(screen_vga, i, M8(screen_buf, i));
+    else for (int y = 0; y < HEIGHT; y++) for (int n = 0; n < 2; n++) {
+        const int from = span_from(y, n), to = span_to(y, n);
+        for (int x = from; x < to; x++) SET8(screen_vga, y * WIDTH + x, M8(screen_buf, y * WIDTH + x));
     }
-    keep.flags = cpu.flags;
-    cpu = keep;
     dirty_all = 0;
     gfx_mark_none();
 }
 
-// @lift 2014 near
-/* Cut the picture at cx, dx (ax wide, bx high, its pixels at si) to the window. Carry: none of it is
- * inside. Else ax: where in the picture to draw, cx, di: x and y, dx, bx: the size left, si: the first
- * pixel, bp: pixels to skip after each row. */
-void gfx_clip(void)
-{
-    int16_t x = cx, y = dx, w = ax, h = bx;
-    const int16_t x0 = clip_x0, x1 = clip_x1, y0 = clip_y0, y1 = clip_y1;
-    bp = 0;
-    if (x >= x1) { set_zf(x == x1); set_cf(1); return; }
-    if (y >= y1) { set_zf(y == y1); set_cf(1); return; }
-    if ((int16_t)(x + w) <= x0) { ax = x + w; set_zf((int16_t)ax == x0); set_cf(1); return; }
-    if ((int16_t)(y + h) <= y0) { bx = y + h; set_zf((int16_t)bx == y0); set_cf(1); return; }
-    if (y < y0) {
-        si += (uint16_t)(y0 - y) * (uint16_t)w;
-        h -= y0 - y;
-        y = y0;
-    }
-    if ((int16_t)(y + h) > y1) h = y1 - y;
-    if (x < x0) {
-        bp = x0 - x;
-        si += bp;
-        w -= bp;
-        x = x0;
-    }
-    if ((int16_t)(x + w) > x1) {
-        int16_t over = x + w - x1;
-        bp += over;
-        w -= over;
-    }
-    ax = flags_add(row_at((uint16_t)y), x);
-    cx = x; di = y; dx = w; bx = h;
-    set_cf(0);
-}
-
 /* ---- lines and boxes ---- */
 
-// @lift 185C near
-/* fill the box at ax, bx (cx wide, dx high) with the two colours in bp, by turns across */
-void gfx_box(void)
+void gfx_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t colours)
 {
-    mark(ax, bx, cx, dx);
-    uint16_t at = row_at(bx) + ax;
-    uint16_t rows = dx, wide = cx;
-    uint8_t even = (uint8_t)bp, odd = bp >> 8;
-    WATCH(WATCH_BOX, at, wide, rows, bp);
+    gfx_mark(x, y, w, h);
+    uint16_t at = row_at(y) + x;
+    WATCH(WATCH_BOX, at, w, h, colours);
     do {
-        for (uint16_t x = 0; x < wide; x++) SET8(screen_buf, at + x, x & 1 ? odd : even);
-        at = flags_add(at, WIDTH);
-    } while (--rows);
-    set_zf(1);
+        for (uint16_t i = 0; i < w; i++) SET8(screen_buf, at + i, i & 1 ? colours >> 8 : colours);
+        at += WIDTH;
+    } while (--h);
 }
 
-static void plot(uint16_t x, uint16_t y, uint8_t colour)
+/* a dot, if it is on the screen */
+void gfx_plot(uint16_t x, uint16_t y, uint8_t colour)
 {
-    flags_cmp(x, WIDTH);
-    if (x >= WIDTH) return;
-    flags_cmp(y, HEIGHT);
-    if (y >= HEIGHT) return;
+    if (x >= WIDTH || y >= HEIGHT) return;
     SET8(screen_buf, row_at(y) + x, colour);
-    flags_cmp(dirty_all, 0xFF);
-    if (dirty_all != 0xFF) mark(x, y, 1, 1);
+    if (dirty_all != 0xFF) gfx_mark(x, y, 1, 1);
 }
 
-// @lift 1921 near
-/* a dot of colour al at cx, dx, if that is on the screen */
-void gfx_plot(void) { plot(cx, dx, al); }
-
-// @lift 7F68 near
-/* The steps from ax, bx to cx, dx: bx:ax across and cx:dx down, in 65536ths, bp times. One of the two
- * is a whole 1 or -1. A line that is level, upright or at 45 degrees has no fractions. */
-void gfx_line_steps(void)
+/* One of the two steps is a whole 1 or -1, and at 45 degrees both are */
+Steps gfx_line_steps(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)
 {
-    int16_t across = cx - ax, down = dx - bx;
-    uint16_t w = across < 0 ? -across : across, h = down < 0 ? -down : down;
-    int16_t sx = (across > 0) - (across < 0), sy = (down > 0) - (down < 0);
-    ax = dx = 0;
-    bx = sx; cx = sy;
-    bp = sx ? w : h;
-    if (sx && sy && w != h) {
-        if ((int16_t)w > (int16_t)h) {
-            uint32_t step = ((uint32_t)h << 16) / w;
-            dx = sy < 0 ? -step : step;
-            cx = sy < 0 ? -1 : 0;
-        } else {
-            uint32_t step = ((uint32_t)w << 16) / h;
-            ax = sx < 0 ? -step : step;
-            bx = sx < 0 ? -1 : 0;
-            bp = h;
-        }
-    }
-    flags_logic(0);
-}
-
-// @lift 7F64 near
-/* the same, from 0, 0 */
-void gfx_line_steps_from_0(void)
-{
-    ax = bx = 0;
-    gfx_line_steps();
+    const int16_t across = x1 - x0, down = y1 - y0;
+    const int16_t w = across < 0 ? -across : across, h = down < 0 ? -down : down;
+    const uint32_t whole = 0x10000;
+    Steps s = { 0, 0, across ? w : h };
+    if (across) s.x = whole;
+    if (down) s.y = whole;
+    if (across && down && w > h) s.y = ((uint32_t)(uint16_t)h << 16) / (uint16_t)w;
+    if (across && down && w < h) { s.x = ((uint32_t)(uint16_t)w << 16) / (uint16_t)h; s.count = h; }
+    if (across < 0) s.x = -s.x;
+    if (down < 0) s.y = -s.y;
+    return s;
 }
 
 #define line_colour V16(0x1546)
 #define line_x V32(0x1548)              /* in 65536ths */
 #define line_y V32(0x154C)
 
-// @lift 18D2 near
-/* a line from ax, bx up to but not including cx, dx, colour bp */
-void gfx_line(void)
+/* up to but not including the end */
+void gfx_line(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t colour)
 {
-    Cpu keep = cpu;
     dirty_all = 0xFF;
-    line_colour = bp;
-    line_x = (uint32_t)ax << 16;
-    line_y = (uint32_t)bx << 16;
-    gfx_line_steps();
-    uint32_t step_x = (uint32_t)bx << 16 | ax, step_y = (uint32_t)cx << 16 | dx;
-    uint16_t n = bp;
-    int carry;
+    line_colour = colour;
+    line_x = (uint32_t)x0 << 16;
+    line_y = (uint32_t)y0 << 16;
+    Steps step = gfx_line_steps(x0, y0, x1, y1);
     do {
-        plot(line_x >> 16, line_y >> 16, (uint8_t)line_colour);
-        line_x += step_x;
-        carry = line_y + step_y < line_y;
-        line_y += step_y;
-    } while (--n);
-    cpu = keep;
-    set_cf(carry); set_zf(1);
+        gfx_plot(line_x >> 16, line_y >> 16, colour);
+        line_x += step.x;
+        line_y += step.y;
+    } while (--step.count);
 }
 
 /* ---- the palette ---- */
@@ -237,208 +140,170 @@ void gfx_line(void)
 #define PAL_SIZE 0x300
 #define fade_first V16(0xF42)           /* which colours fade */
 #define fade_count V16(0xF44)
+enum { VGA_STATUS = 0x3DA, IN_RETRACE = 8, VGA_COLOUR = 0x3C8, VGA_VALUE = 0x3C9 };
 
-// @lift 1959 near
+// @lift 1959 near junk flags
 /* wait for the next vertical retrace to begin */
 void gfx_wait_retrace(void)
 {
-    while (inb(0x3DA) & 8) spend(4);
-    while (!(inb(0x3DA) & 8)) spend(4);
-    set_cf(0); set_zf(0);
+    while (inb(VGA_STATUS) & IN_RETRACE) spend(4);
+    while (!(inb(VGA_STATUS) & IN_RETRACE)) spend(4);
 }
 
 /* send colours to the VGA */
-static void show_colours(uint8_t first, uint16_t count)
+void pal_show(uint8_t first, uint16_t count)
 {
     uint16_t from = PAL + first * 3;
+    if (!count) return;
     cli();
     while (count--) {
-        outb(0x3C8, first++);
-        for (int i = 0; i < 3; i++) outb(0x3C9, V8(from++));
+        outb(VGA_COLOUR, first++);
+        for (int i = 0; i < 3; i++) outb(VGA_VALUE, V8(from++));
     }
     sti();
-    set_cf(0); set_zf(first == 0);
 }
 
-// @lift 1B65 near
-/* cx colours from bx on, to the VGA */
-void pal_show(void)
-{
-    if (cx) show_colours((uint8_t)bx, cx);
-}
-
-// @lift 1B55 near
+// @lift 1B55 near junk flags
 /* all the colours, at the next retrace */
 void pal_show_all(void)
 {
     gfx_wait_retrace();
-    show_colours(0, 256);
+    pal_show(0, 256);
 }
 
+void pal_load(uint16_t res, uint16_t first, uint16_t count)
+{
+    const uint16_t from = res_open(res);
+    for (int i = 0; i < count * 3; i++) V8(PAL + first * 3 + i) = M8(from, i);
+    res_close(res);
+}
+
+void pal_grey(uint16_t first, uint16_t count)
+{
+    uint16_t at = PAL + first * 3;
+    do {
+        const uint8_t grey = (V8(at) * 77 >> 8) + (V8(at + 1) * 151 >> 8) + (V8(at + 2) * 28 >> 8);
+        V8(at) = V8(at + 1) = V8(at + 2) = grey;
+        at += 3;
+    } while (--count);
+}
+
+/* ---- fading ---- */
 static void keep_palette(void) { for (int i = 0; i < PAL_SIZE; i++) V8(PAL_KEPT + i) = V8(PAL + i); }
 static void restore_palette(void) { for (int i = 0; i < PAL_SIZE; i++) V8(PAL + i) = V8(PAL_KEPT + i); }
+static void make_black(uint16_t first, uint16_t count) { for (int i = 0; i < count * 3; i++) V8(PAL + first * 3 + i) = 0; }
 
-/* colours at `percent` (under 100) of the kept ones' brightness */
-static void dim(uint16_t first, uint16_t count, uint8_t percent)
+/* percent: under 100 */
+void pal_dim(uint16_t first, uint16_t count, uint8_t percent)
 {
-    uint8_t part = percent * 256 / 100;
-    uint16_t v = 0;
-    for (uint32_t i = first * 3; i < (uint32_t)(first + count) * 3; i++) {
-        v = V8(PAL_KEPT + i) * part;
-        V8(PAL + i) = v >> 8;
-    }
-    set_cf(v > 0xFF); set_zf(1);
+    const uint8_t part = percent * 256 / 100;
+    for (int i = first * 3; i < (first + count) * 3; i++) V8(PAL + i) = V8(PAL_KEPT + i) * part >> 8;
 }
 
-// @lift 1B14 near
-/* cx colours from bx on, at dl percent of the kept ones' brightness */
-void pal_dim(void) { dim(bx, cx, dl); }
-
-// @lift 1AF9 near
-/* the same, keeping the palette first */
-void pal_keep_and_dim(void)
+void pal_keep_and_dim(uint16_t first, uint16_t count, uint8_t percent)
 {
     keep_palette();
-    dim(bx, cx, dl);
+    pal_dim(first, count, percent);
 }
 
-// @lift 1970 near junk flags
-/* load cx colours from bx on, from the resource si */
-void pal_load(void)
+/* from black */
+void pal_fade_in(uint16_t steps)
 {
-    uint16_t a = ax, c = cx, d = di, e = es, count = cx, to = PAL + bx * 3;
-    res_open();
-    for (int i = 0; i < count * 3; i++) SET8(ds, to + i, M8(es, i));
-    res_close();
-    ax = a; cx = c; di = d; es = e;
-}
-
-// @lift 199C near
-/* cx colours from bx on, to greys */
-void pal_grey(void)
-{
-    uint16_t at = PAL + bx * 3, n = cx;
-    do {
-        uint8_t red_green = (V8(at) * 77 >> 8) + (V8(at + 1) * 151 >> 8);
-        uint8_t blue = V8(at + 2) * 28 >> 8, grey = red_green + blue;
-        V8(at) = V8(at + 1) = V8(at + 2) = grey;
-        set_cf(grey < blue); set_zf(grey == 0);
-        at += 3;
-    } while (--n);
-}
-
-/* fade in from black, in ax steps */
-static void fade_in(void)
-{
-    uint16_t n = ax;
-    uint8_t step = 100 / al, percent = 1;
+    const uint8_t step = 100 / (uint8_t)steps;
+    uint8_t percent = 1;
     keep_palette();
     do {
-        dim(fade_first, fade_count, percent);
+        pal_dim(fade_first, fade_count, percent);
         pal_show_all();
         percent += step;
-    } while (--n);
+    } while (--steps);
     restore_palette();
     pal_show_all();
 }
 
-// @lift 19FD near
-void pal_fade_in(void) { fade_in(); }
-
-/* fade out to black, in ax steps. The palette in memory stays as it was */
-static void fade_out(void)
+/* to black. The palette in memory stays as it was */
+void pal_fade_out(uint16_t steps)
 {
-    uint16_t n = ax;
-    uint8_t step = 100 / al, percent = 99;
+    const uint8_t step = 100 / (uint8_t)steps;
+    uint8_t percent = 99;
     keep_palette();
     do {
-        dim(fade_first, fade_count, percent);
+        pal_dim(fade_first, fade_count, percent);
         pal_show_all();
         percent -= step;
-    } while (--n);
-    for (int i = 0; i < fade_count * 3; i++) V8(PAL + fade_first * 3 + i) = 0;
+    } while (--steps);
+    make_black(fade_first, fade_count);
     pal_show_all();
     restore_palette();
 }
 
-// @lift 1A88 near
-void pal_fade_out(void) { fade_out(); }
+static void fade_what(uint16_t first, uint16_t count) { fade_first = first; fade_count = count; }
+void pal_fade_in_all(uint16_t steps) { fade_what(0, 256); pal_fade_in(steps); }
+void pal_fade_out_all(uint16_t steps) { fade_what(0, 256); pal_fade_out(steps); }
 
-// @lift 19E1 near
-/* all the colours: fade in, in ax steps */
-void pal_fade_in_all(void)
+/* these colours, and they stay black */
+void pal_fade_out_part(uint16_t first, uint16_t count, uint16_t steps)
 {
-    fade_first = 0; fade_count = 256;
-    fade_in();
+    fade_what(first, count);
+    pal_fade_out(steps);
+    make_black(first, count);
 }
 
-// @lift 1A4D near
-/* all the colours: fade out, in ax steps */
-void pal_fade_out_all(void)
+/* ---- pictures ---- */
+
+int gfx_clip(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t from, Part *part)
 {
-    fade_first = 0; fade_count = 256;
-    fade_out();
+    const int16_t x0 = clip_x0, x1 = clip_x1, y0 = clip_y0, y1 = clip_y1;
+    uint16_t skip = 0;
+    if (x >= x1 || y >= y1 || (int16_t)(x + w) <= x0 || (int16_t)(y + h) <= y0) return 0;
+    if (y < y0) {
+        from += (uint16_t)(y0 - y) * (uint16_t)w;
+        h -= y0 - y;
+        y = y0;
+    }
+    if ((int16_t)(y + h) > y1) h = y1 - y;
+    if (x < x0) {
+        skip = x0 - x;
+        from += skip;
+        w -= skip;
+        x = x0;
+    }
+    if ((int16_t)(x + w) > x1) {
+        const int16_t over = x + w - x1;
+        skip += over;
+        w -= over;
+    }
+    *part = (Part){ .x = x, .y = y, .w = w, .h = h, .at = row_at((uint16_t)y) + x, .from = from, .skip = skip };
+    return 1;
 }
 
-// @lift 1A5D near
-/* cx colours from bx on: fade out in ax steps, and stay black */
-void pal_fade_out_part(void)
+static void draw(uint16_t seg, uint16_t from, int16_t x, int16_t y, uint16_t w, uint16_t h, int clear)
 {
-    fade_first = bx; fade_count = cx;
-    fade_out();
-    for (int i = 0; i < cx * 3; i++) V8(PAL + bx * 3 + i) = 0;
-    set_cf(0); set_zf(0);
-}
-
-/* ---- pictures: ax wide, bx high, a byte for each pixel from es:si, at cx, dx ---- */
-
-static void draw(int clear)
-{
-    gfx_clip();
-    if (get_cf()) return;
-    gfx_mark();
-    WATCH(WATCH_PIXELS, dx, bx, bp, clear);
-    for (uint16_t row = ax, rows = bx; rows; rows--, row += WIDTH, si += bp)
-        for (uint16_t x = 0; x < dx; x++) {
-            uint8_t c = M8(es, si++);
-            if (c || !clear) SET8(screen_buf, row + x, c);
+    Part p;
+    if (!gfx_clip(x, y, w, h, from, &p)) return;
+    gfx_mark(p.x, p.y, p.w, p.h);
+    WATCH(WATCH_PIXELS, p.at, seg, p.from, p.w, p.h, p.skip, clear);
+    for (; p.h; p.h--, p.at += WIDTH, p.from += p.skip)
+        for (uint16_t i = 0; i < p.w; i++) {
+            const uint8_t c = M8(seg, p.from++);
+            if (c || !clear) SET8(screen_buf, p.at + i, c);
         }
 }
 
-// @lift 1EFE near junk ax bx cx dx si di bp es flags
-void gfx_draw_solid(void) { draw(0); }
+void gfx_draw_solid(uint16_t seg, uint16_t from, int16_t x, int16_t y, uint16_t w, uint16_t h) { draw(seg, from, x, y, w, h, 0); }
+void gfx_draw(uint16_t seg, uint16_t from, int16_t x, int16_t y, uint16_t w, uint16_t h) { draw(seg, from, x, y, w, h, 1); }
 
-// @lift 1E28 near junk ax bx cx dx si di bp es flags
-/* colour 0 is clear */
-void gfx_draw(void) { draw(1); }
-
-// @lift 1CB2 near junk ax bx cx dx si di bp es flags
-/* the same, up to 16 wide */
-void gfx_draw_small(void) { draw(1); }
-
-// @lift 1FB3 near junk si di bp zf
-/* The other way: copy the picture there to es:si. ax, bx, cx, dx: the part inside the window. Carry:
- * none of it is */
-void gfx_grab(void)
+/* what is outside the window leaves no room in seg. part is what is inside. 0: nothing is */
+int gfx_grab(uint16_t seg, uint16_t to, int16_t x, int16_t y, uint16_t w, uint16_t h, Part *part)
 {
-    uint16_t to = si;
-    gfx_clip();
-    if (get_cf()) return;
-    for (uint16_t y = 0; y < bx; y++)
-        for (uint16_t x = 0; x < dx; x++) SET8(es, to++, M8(screen_buf, ax + y * WIDTH + x));
-    ax = dx; dx = di;
-    set_cf(0);
+    if (!gfx_clip(x, y, w, h, to, part)) return 0;
+    for (uint16_t row = 0; row < part->h; row++)
+        for (uint16_t i = 0; i < part->w; i++) SET8(seg, to++, M8(screen_buf, part->at + row * WIDTH + i));
+    return 1;
 }
 
-// @lift 1E9B near junk flags
-/* draw the resource si, solid */
-void gfx_draw_res(void)
+void gfx_draw_res(uint16_t res, int16_t x, int16_t y, uint16_t w, uint16_t h)
 {
-    Cpu keep = cpu;
-    res_open();
-    si = 0;
-    gfx_draw_solid();
-    si = keep.r[SI];
-    res_close();
-    cpu = keep;
+    gfx_draw_solid(res_open(res), 0, x, y, w, h);
+    res_close(res);
 }

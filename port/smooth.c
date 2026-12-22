@@ -32,7 +32,7 @@ typedef struct {
 
 static Frame frames[2], *now = &frames[0], *last = &frames[1];
 static uint8_t over[W * H], over_set[W * H], out[W * H];
-static enum { NOTHING, STAGE, OBJECTS, OVER } part;
+static enum { NOTHING, STAGE, ITS_OBJECTS, OVER } part;
 static uint64_t shown_at;
 static int active;
 int game_typing;
@@ -57,8 +57,9 @@ static void show(void)
 }
 
 void (*on_hit)(int player, int points, int left);
-static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
+static void watch(int what, const uint16_t *v)
 {
+    const uint16_t a = v[0], b = v[1], c = v[2], d = v[3];
     Thing *t = now->n ? &now->thing[now->n - 1] : NULL;
     switch (what) {
     case WATCH_STAGE: {
@@ -69,11 +70,11 @@ static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
         break; }
     case WATCH_OBJECTS:
         if (part != STAGE) { part = NOTHING; break; }
-        part = OBJECTS;
+        part = ITS_OBJECTS;
         for (int i = 0; i < W * H; i++) now->back[i] = M8(screen_buf, i);
         break;
     case WATCH_OBJECT: {
-        if (part != OBJECTS || now->n == 32) break;
+        if (part != ITS_OBJECTS || now->n == 32) break;
         t = &now->thing[now->n++];
         const uint16_t on = V16(a + OBJ_FLAGS) & OBJ_RELATIVE ? V16(a + OBJ_ON) : a;
         t->obj = a; t->run = V16(a + OBJ_RUN);
@@ -81,23 +82,23 @@ static void watch(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d)
         t->w = 0;
         break; }
     case WATCH_SPRITE:
-        if (part != OBJECTS || !t || (uint32_t)a * b > SPRITE_MOST) break;
-        t->w = a; t->h = b; t->x = (int16_t)cx; t->y = (int16_t)dx;
-        for (int i = 0; i < a * b; i++) t->p[i] = M8(es, i);
+        if (part != ITS_OBJECTS || !t || (uint32_t)a * b > SPRITE_MOST) break;
+        t->w = a; t->h = b; t->x = (int16_t)c; t->y = (int16_t)d;
+        for (int i = 0; i < a * b; i++) t->p[i] = M8(v[4], i);
         if (t->run == SHADOW) t->ay_ = t->y;    /* it stays on the floor when he jumps */
         break;
     case WATCH_OBJECTS_END:
-        if (part != OBJECTS) break;
+        if (part != ITS_OBJECTS) break;
         part = OVER;
         memset(over_set, 0, sizeof over_set);
         break;
     case WATCH_PIXELS:
         if (part != OVER) break;
-        for (uint16_t y = 0, from = si; y < b; y++, from += c)
-            for (uint16_t x = 0; x < a; x++) {
-                const uint8_t v = M8(es, from++);
-                const uint32_t at = ax + y * W + x;
-                if ((v || !d) && at < W * H) { over[at] = v; over_set[at] = 1; }
+        for (uint16_t y = 0, from = c; y < v[4]; y++, from += v[5])
+            for (uint16_t x = 0; x < d; x++) {
+                const uint8_t p = M8(b, from++);
+                const uint32_t at = a + y * W + x;
+                if ((p || !v[6]) && at < W * H) { over[at] = p; over_set[at] = 1; }
             }
         break;
     case WATCH_BOX:

@@ -1,233 +1,144 @@
-/* res.c - resources: loaded when they are asked for, and let go when memory runs out. A resource's
- * number is negative: -1 is the first in INDEX.SF2 */
-#include "x86.h"
+/* res.c - resources: everything in the game's data files. They are loaded when they are asked for, and let go of
+ * when memory runs out, the ones not used for longest first. A resource's number is negative: -1 is the first in
+ * INDEX.SF2. Those above 0 are none, and nothing is done */
+#include "memory.h"
+#include "lib_own.h"
 
-#define res_table V16(0x19C2)           /* segment of the entries, 11 bytes each */
-#define res_count V16(0x19C4)
-#define res_clock V32(0x19C6)           /* goes up with each timer interrupt */
+#define file_now V16(0x19C0)            /* a handle */
+
+/* the table has an entry of 11 bytes for each */
 #define ENTRY 11
-#define e_seg(e) M16(es, e)             /* the memory it is in */
+#define e_seg(e) M16(res_table, e)      /* the memory it is in */
+#define set_e_seg(e, v) SET16(res_table, e, v)
 #define E_USED 2                        /* when it was last used, 3 bytes */
-#define E_PLACE 5                       /* where in its file, 3 bytes */
-#define E_SIZE 8                        /* in the file */
-#define E_FLAGS 10
+#define e_used(e) (M16(res_table, (e) + E_USED) | (uint32_t)M8(res_table, (e) + E_USED + 2) << 16)
+#define e_place(e) (M16(res_table, (e) + 5) | (uint32_t)M8(res_table, (e) + 7) << 16)   /* in its file */
+#define e_size(e) M16(res_table, (e) + 8)       /* in the file */
+#define e_flags(e) M8(res_table, (e) + 10)
+#define set_e_flags(e, v) SET8(res_table, (e) + 10, v)
 enum { RES_PACKED = 3, RES_LOADED = 4, RES_KEEP = 8, RES_FILE = 0x70, RES_IS_OPEN = 0x80 };
 
-static uint8_t flags_of(uint16_t e) { return M8(es, e + E_FLAGS); }
-static void set_flags(uint16_t e, uint8_t f) { SET8(es, e + E_FLAGS, f); }
+#define is_none(res) ((int16_t)(res) > 0)
+
+uint16_t res_entry(uint16_t res) { return (uint16_t)~res * ENTRY; }
 
 static void now_used(uint16_t e)
 {
-    uint32_t t = res_clock;
-    SET16(es, e + E_USED, t);
-    SET8(es, e + E_USED + 2, t >> 16);
+    const uint32_t t = res_clock;
+    SET16(res_table, e + E_USED, t);
+    SET8(res_table, e + E_USED + 2, t >> 16);
 }
 
-// @lift 36E5 near
+// @lift 36E5 near junk flags
 /* each timer interrupt */
-void res_tick(void)
-{
-    uint32_t t = res_clock;
-    res_clock = t + 1;
-    set_cf(t == 0xFFFFFFFF);
-    set_zf((t + 1) >> 16 == 0);
-}
+void res_tick(void) { res_clock++; }
 
-// @lift 398F near junk flags
-/* es:di: the entry of the resource si */
-void res_entry(void)
-{
-    di = (uint16_t)~si * ENTRY;
-    es = res_table;
-}
+/* ---- loading and letting go ---- */
 
-// @lift 36F0 near junk flags
-/* load the resource si, if it is not (_resLoad) */
-void res_load(void)
+void res_load(uint16_t res)
 {
-    if (!si) fatal(0x36F6);
-    if ((int16_t)si > 0) return;
-    Cpu keep = cpu;
-    res_entry();
-    uint8_t f = flags_of(di);
-    if (!(f & RES_LOADED)) {
-        V8(0x1A5B) = 0xFF;
-        uint16_t file = V16(0x19DB + (f & RES_FILE) + 0xE);
-        V16(0x19C0) = file;
-        bx = file;
-        cx = M8(es, di + E_PLACE + 2); dx = M16(es, di + E_PLACE);
-        file_seek();
-        if (get_cf()) fatal(0x3742);
-        al = f & RES_PACKED;
-        if (al) {
-            bx = file;
-            dec_load();
-        } else {
-            dx = 0; ax = M16(es, di + E_SIZE);
-            mem_alloc_evict();
-            if (get_cf()) fatal(0x3764);
-            SET16(es, di, ax);
-            mem_lock_ax();
-            dx = ax; ax = 0;
-            bx = file; cx = M16(es, di + E_SIZE);
-            file_read();
-            if (get_cf()) fatal(0x3781);
-            ax = e_seg(di);
-            mem_unlock_ax();
-        }
-        set_flags(di, flags_of(di) | RES_LOADED);
-        now_used(di);
-        V8(0x1A5B) = 0;
+    if (!res) fatal(0x36F6);            /* Nil ID */
+    if (is_none(res)) return;
+    const uint16_t e = res_entry(res);
+    if (e_flags(e) & RES_LOADED) return;
+    res_loading = 0xFF;
+    const uint16_t file = V16(FILES + (e_flags(e) & RES_FILE) + 0xE);
+    file_now = file;
+    if (!file_seek(file, e_place(e))) fatal(0x3742);    /* File position not found */
+    const int how = e_flags(e) & RES_PACKED;
+    if (how) dec_load(how, e, file);
+    else {
+        const uint16_t block = mem_alloc_evict(e_size(e));
+        if (!block) fatal(0x3764);      /* Out of memory */
+        set_e_seg(e, block);
+        if (!file_read(file, mem_lock(block), 0, e_size(e))) fatal(0x3781);     /* Can't read resource from data-file */
+        mem_unlock(block, CHANGED);
     }
-    cpu = keep;
+    set_e_flags(e, e_flags(e) | RES_LOADED);
+    now_used(e);
+    res_loading = 0;
 }
 
-// @lift 3846 near junk flags
-/* free the memory of the entry es:di */
-void res_free_entry(void)
+void res_free_entry(uint16_t e)
 {
-    if (!(flags_of(di) & RES_LOADED)) return;
-    uint16_t a = ax, e = es;
-    es = e_seg(di);
-    mem_free();
-    es = e; ax = a;
-    SET16(es, di, 0);
-    set_flags(di, flags_of(di) & ~(RES_KEEP | RES_LOADED));
+    if (!(e_flags(e) & RES_LOADED)) return;
+    mem_free(e_seg(e));
+    set_e_seg(e, 0);
+    set_e_flags(e, e_flags(e) & ~(RES_KEEP | RES_LOADED));
 }
 
-// @lift 37AF near junk flags
-/* let go of the resource si (_resRemove) */
-void res_remove(void)
+void res_remove(uint16_t res)
 {
-    if (!si) fatal(0x37B5);
-    if ((int16_t)si > 0) return;
-    uint16_t d = di, e = es;
-    res_entry();
-    res_free_entry();
-    di = d; es = e;
+    if (!res) fatal(0x37B5);            /* Nil ID */
+    if (!is_none(res)) res_free_entry(res_entry(res));
 }
 
-// @lift 37C8 near junk zf
-/* free the resource not used for longest, to make room for ax bytes. Carry: there is none */
-void res_evict(void)
+int res_evict(uint16_t bytes)
 {
-    Cpu keep = cpu;
     uint32_t oldest = 0xFFFFFF;
-    uint16_t found = 0xFFFF;
-    es = res_table;
+    int found = -1;
     for (uint16_t e = 0, n = res_count; n; n--, e += ENTRY) {
-        if ((flags_of(e) & (RES_LOADED | RES_KEEP | RES_IS_OPEN)) != RES_LOADED) continue;
-        uint32_t used = M16(es, e + E_USED) | (uint32_t)M8(es, e + E_USED + 2) << 16;
-        if (used >= oldest) continue;
+        if ((e_flags(e) & (RES_LOADED | RES_KEEP | RES_IS_OPEN)) != RES_LOADED) continue;
+        if (e_used(e) >= oldest) continue;
         /* freeing a paged block is no help if the new one can't go there */
-        if (e_seg(e) >= 0xA000 && (V8(0x19B2) != 0xFF || keep.r[AX] > 0x3000)) continue;
-        oldest = used;
+        if (e_seg(e) >= 0xA000 && (use_paged != 0xFF || bytes > BUFFER_SIZE)) continue;
+        oldest = e_used(e);
         found = e;
     }
-    if (found != 0xFFFF) { di = found; res_free_entry(); }
-    cpu = keep;
-    set_cf(found == 0xFFFF);
+    if (found < 0) return 0;
+    res_free_entry(found);
+    return 1;
 }
 
 static void free_all(int kept_too)
 {
-    uint16_t d = di, e = es;
-    es = res_table;
-    di = 0;
-    for (uint16_t n = res_count; n; n--, di += ENTRY)
-        if (kept_too || !(flags_of(di) & RES_KEEP)) res_free_entry();
-    di = d; es = e;
+    for (uint16_t e = 0, n = res_count; n; n--, e += ENTRY)
+        if (kept_too || !(e_flags(e) & RES_KEEP)) res_free_entry(e);
 }
 
-// @lift 3867 near junk flags
 void res_free_all(void) { free_all(1); }
+void res_free_most(void) { free_all(0); }       /* all but those marked to keep */
 
-// @lift 3880 near junk flags
-/* all but those marked to keep */
-void res_free_most(void) { free_all(0); }
-
-// @lift 38E4 near junk flags
-/* es: the memory of the resource si, to use until it is closed (_resOpen) */
-void res_open(void)
+/* keep it in memory, if it is there */
+void res_keep(uint16_t res)
 {
-    if (!si) fatal(0x38EA);
-    if ((int16_t)si > 0) return;
-    uint16_t d = di;
-    res_entry();
-    if (flags_of(di) & RES_IS_OPEN) fatal(0x38FF);
-    if (!(flags_of(di) & RES_LOADED)) res_load();
-    set_flags(di, flags_of(di) | RES_IS_OPEN);
-    es = e_seg(di);
-    mem_lock();
-    di = d;
+    const uint16_t e = res_entry(res);
+    if (e_flags(e) & RES_LOADED) set_e_flags(e, e_flags(e) | RES_KEEP);
 }
 
-// @lift 391C near junk flags
-/* (_resClose) */
-void res_close(void)
+/* ---- using them ---- */
+
+uint16_t res_open(uint16_t res)
 {
-    if (!si) fatal(0x3922);
-    if ((int16_t)si > 0) return;
-    uint16_t a = ax, d = di, e = es;
-    res_entry();
-    if (!(flags_of(di) & RES_IS_OPEN)) fatal(0x393A);
-    ax = e_seg(di);
-    mem_unlock_same_ax();
-    now_used(di);
-    set_flags(di, flags_of(di) & ~RES_IS_OPEN);
-    ax = a; di = d; es = e;
+    if (!res) fatal(0x38EA);            /* Nil ID */
+    if (is_none(res)) return 0;
+    const uint16_t e = res_entry(res);
+    if (e_flags(e) & RES_IS_OPEN) fatal(0x38FF);        /* Resource already open */
+    res_load(res);
+    set_e_flags(e, e_flags(e) | RES_IS_OPEN);
+    return mem_lock(e_seg(e));
 }
 
-// @lift 3960 near junk flags
-/* keep the resource si in memory, if it is there */
-void res_keep(void)
+void res_close(uint16_t res)
 {
-    uint16_t d = di, e = es;
-    res_entry();
-    if (flags_of(di) & RES_LOADED) set_flags(di, flags_of(di) | RES_KEEP);
-    di = d; es = e;
+    if (!res) fatal(0x3922);            /* Nil ID */
+    if (is_none(res)) return;
+    const uint16_t e = res_entry(res);
+    if (!(e_flags(e) & RES_IS_OPEN)) fatal(0x393A);     /* Resource not open */
+    mem_unlock(e_seg(e), NOT_CHANGED);
+    now_used(e);
+    set_e_flags(e, e_flags(e) & ~RES_IS_OPEN);
 }
 
-/* do something with each resource of the list at di, which ends with 0 */
-static void each_listed(void (*what)(void))
+void res_copy(uint16_t res, uint16_t to_seg, uint16_t bytes)
 {
-    uint16_t d = di, s = si;
-    for (; (si = V16(di)) != 0; di += 2) what();
-    flags_logic(0);
-    di = d; si = s;
+    const uint16_t from = res_open(res);
+    for (int i = 0; i < bytes; i++) SET8(to_seg, i, M8(from, i));
+    res_close(res);
 }
 
-// @lift 38A0 near
-void res_load_list(void) { each_listed(res_load); }
-
-// @lift 38B3 near
-void res_remove_list(void) { each_listed(res_remove); }
-
-/* the same with the cx resources at di */
-static void each_of(void (*what)(void))
-{
-    uint16_t d = di, s = si;
-    do {
-        si = V16(di);
-        what();
-        di += 2;
-    } while (--cx);
-    di = d; si = s;
-}
-
-// @lift 38C6 near junk flags
-void res_load_some(void) { each_of(res_load); }
-
-// @lift 38D5 near junk flags
-void res_remove_some(void) { each_of(res_remove); }
-
-// @lift 3974 near junk flags
-/* copy the resource si (cx bytes) to segment ax */
-void res_copy(void)
-{
-    uint16_t to = ax, e = es;
-    res_open();
-    for (int i = 0; i < cx; i++) SET8(to, i, M8(es, i));
-    es = e;
-    res_close();
-}
+/* ---- lists of them ---- */
+void res_load_list(uint16_t list) { for (; V16(list); list += 2) res_load(V16(list)); }
+void res_remove_list(uint16_t list) { for (; V16(list); list += 2) res_remove(V16(list)); }
+void res_load_some(uint16_t list, int count) { for (; count; count--, list += 2) res_load(V16(list)); }
+void res_remove_some(uint16_t list, int count) { for (; count; count--, list += 2) res_remove(V16(list)); }

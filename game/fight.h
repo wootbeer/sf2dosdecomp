@@ -2,10 +2,9 @@
  * and bx the other player */
 #ifndef GAME_FIGHT_H
 #define GAME_FIGHT_H
+#include "objects.h"
 
-/* ---- a player: 23h bytes ---- */
-#define PLAYER_1 0x3BA9
-#define PLAYER_2 0x3BCC
+/* ---- a player, PLAYER_1 or PLAYER_2: 23h bytes ---- */
 #define p_x(p) V16(p)                   /* across the stage */
 #define p_y(p) V16((p) + 2)             /* 200: on the floor */
 #define p_obj(p) V16((p) + 4)
@@ -59,37 +58,18 @@ enum { P2_END_LEFT = 1, P2_END_RIGHT = 2, P2_THROWN = 4, P2_NO_INPUT = 8, P2_DIZ
 #define OBJ_OLD_SUB 0x3C
 /* OBJ_ANI_FLAGS: bits 0-1 are the state */
 enum { ANI_NEW = 4, ANI_FREE = 8, ANI_ENDED = 0x10, ANI_HAS_SHOT = 0x40, ANI_FLIES = 0x80 };
-/* OBJ_FLAGS */
-enum { OBJ_SHOWN = 1, OBJ_USED = 2, OBJ_FLIP_X = 4, OBJ_FLIP_Y = 8, OBJ_RELATIVE = 0x10, OBJ_SMALL = 0x100, OBJ_CAN_BREAK = 0x200,
-       OBJ_CAN_HURT = 0x400, OBJ_ASLEEP = 0x800, OBJ_IS_SHOT = 0x1000, OBJ_BURNS = 0x2000 };
 
-/* moves with a meaning of their own */
-enum { MOVE_THROW = 0x28, MOVE_HOLD_FIRST = 0x2C, MOVE_HOLD_LAST = 0x33, MOVE_SPECIAL_FIRST = 0x34, MOVE_SPECIAL_LAST = 0x37,
-       MOVE_HURT = 0x3A, MOVE_BLOCK = 0x3E, MOVE_BLOCK_LOW = 0x3F, MOVE_FORWARDS = 0x40, MOVE_BACK = 0x41,
-       MOVE_JUMP = 0x42, MOVE_JUMP_LEFT = 0x43, MOVE_JUMP_RIGHT = 0x44, MOVE_RISE = 0x45, MOVE_GO_DOWN = 0x46, MOVE_STAND = 0x47, MOVE_CROUCH = 0x48 };
-#define IS_SPECIAL(m) ((m) >= MOVE_SPECIAL_FIRST && (m) <= MOVE_SPECIAL_LAST)
-#define IS_JUMP(m) ((m) >= MOVE_JUMP && (m) <= MOVE_JUMP_RIGHT)
-
-#define camera_x V16(0x3BA3)
-#define camera_y V16(0x3BA5)
-#define camera_next V16(0x3BA7)         /* where it will be, if camera_moved */
-#define camera_moved V8(0x3C62)
-#define camera_max V16(0x25CA)
-#define back_scroll_y V16(0x25C8)
-#define is_paused V8(0x322F)
-#define range V16(0x4E)                 /* how far apart the fighters are, 0 (near) to 8 */
 #define fighter_ai(f) V16(0x60 + (f))   /* resources */
 #define fighter_poses(f) V16(0x266 + (f))
 #define fighter_animations(f) V16(0x27E + (f))
-#define CARS 0x18                       /* stage: the bonus stage with a car. 1Ch is the drums */
+#define fighter_files(f) V16(0x2DE + (f))       /* a list of all else he needs */
 
 void play_sound(uint8_t n);
 void fighter_special(uint16_t when);
-void obj_add(void), obj_add_big(void), obj_copy(void), sprite_size_cx(void), res_load_list(void);
 void obj_position(void), hit_boxes(void), hit_star(void), hit_circle(void), hit_car(void);
 void dizzy_stars(void), damage(void), score_hit(void);
-void ai_idle(void), ai_block(void), ai_answer(void), ai_choose(void), ai_set_wait(void), ai_load(void), ctl_move(void), ctl_find_special(void);
+void ai_idle(void), ai_block(void), ai_answer(void), ai_choose(void), ai_set_wait(void), ai_load(void), ctl_move(void);
 void ani_move(void), ani_get_flags(void), ani_step(void), ani_frame(void), ani_byte_3(void), face_other_unless_2(void);
 void fighter_step(void), fighter_throw(void), fighter_car_side(void);
-void car_reset(void), str_add(void), res_remove_list(void), clock_go(void), clock_stop(void), clock_set(void), piece_frame(void);
+void car_reset(void), piece_frame(void);
 #endif

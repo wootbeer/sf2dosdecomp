@@ -1,22 +1,28 @@
-/* dec.c - unpacking resources: LZW */
-#include "x86.h"
+/* dec.c - unpacking resources: LZW. A code is a byte, a string that came before, or the control code. Codes begin
+ * with 9 bits; docs/FORMATS.md has the rest */
+#include "memory.h"
+#include "lib_own.h"
 
-#define unpacked_size V16(0x43BE)
+#define UNPACKED_SIZE 0x43BE
+#define unpacked_size V16(UNPACKED_SIZE)
 #define dec_ready V8(0x43C0)
-#define in_buffer V16(0x43BC)           /* segment */
+#define in_buffer V16(0x43BC)           /* a block for what is read */
 
-/* variables in the code segment */
-#define cs_table 0x8937                 /* segment of the strings, 4 bytes each: where and how long */
-#define cs_in 0x8939                    /* the next byte to read, offset and segment */
-#define cs_in_seg 0x893B
-#define cs_table_base 0x893D
+/* the original's variables in the code segment */
 #define cs_var(o) M16(lift_code_seg, o)
 #define set_cs_var(o, v) SET16(lift_code_seg, o, v)
+#define STRINGS 0x8937                  /* segment of the strings, 4 bytes each: where and how long */
+#define IN_AT 0x8939                    /* the next byte to read, offset and segment */
+#define IN_SEG 0x893B
+#define STRINGS_BLOCK 0x893D            /* the block they are in */
 
+enum { TABLE_SIZE = 0x4000, BUFFER = 0x8000 };
 enum { FIRST_WIDTH = 9, CONTROL = 0x100, FIRST_FREE = 0x101 };
+enum { WIDER = 0, START_OVER = 1 };     /* what comes after CONTROL. 2: the end */
 
 static struct { uint16_t seg, at; int bit; } in;
 
+/* the next n bits */
 static uint16_t bits(int n)
 {
     uint32_t v = M8(in.seg, in.at) | M8(in.seg, in.at + 1) << 8 | (uint32_t)M8(in.seg, in.at + 2) << 16;
@@ -24,116 +30,83 @@ static uint16_t bits(int n)
     in.bit += n;
     in.at += in.bit >> 3;
     in.bit &= 7;
-    set_cs_var(cs_in, in.at);
+    set_cs_var(IN_AT, in.at);
     return v;
 }
 
-// @lift 874A near junk flags
-/* memory for the strings and for what is read (_decInit) */
 void dec_init(void)
 {
     if (dec_ready == 0xFF) return;
-    const uint16_t a = ax, d = dx;
-    dx = 0; ax = 0x4000;
-    mem_alloc();
-    if (get_cf()) fatal(0x875D);
-    mem_lock_ax();
-    set_cs_var(cs_table_base, ax);
-    mem_unlock_ax();
-    dx = 0; ax = 0x8000;
-    mem_alloc();
-    if (get_cf()) fatal(0x8777);
-    in_buffer = ax;
-    dx = d; ax = a;
+    const uint16_t strings = mem_alloc(TABLE_SIZE);
+    if (!strings) fatal(0x875D);        /* No space for dictionary */
+    set_cs_var(STRINGS_BLOCK, mem_lock(strings));
+    mem_unlock(strings, CHANGED);
+    in_buffer = mem_alloc(BUFFER);
+    if (!in_buffer) fatal(0x8777);      /* No space for compressed data buffer */
     dec_ready = 0xFF;
 }
 
-// @lift 8788 near junk flags
-/* (_decClose) */
 void dec_close(void)
 {
     if (dec_ready != 0xFF) return;
-    const uint16_t e = es;
-    es = cs_var(cs_table_base); mem_free(); if (get_cf()) fatal(0x879A);
-    es = in_buffer; mem_free(); if (get_cf()) fatal(0x87A9);
-    es = e;
+    if (!mem_free(cs_var(STRINGS_BLOCK))) fatal(0x879A);        /* Can't free dictionary */
+    if (!mem_free(in_buffer)) fatal(0x87A9);    /* Can't free compressed buffer */
     dec_ready = 0;
 }
 
-// @lift 8850 near junk ax bx cx dx si bp flags
-/* unpack ds:0 to es:0. di: the end of it */
-void dec_lzw(void)
+/* unpack from_seg:0 to to_seg:to, and say where it ends */
+uint16_t dec_lzw(uint16_t from_seg, uint16_t to_seg, uint16_t to)
 {
-    const uint16_t table = cs_var(cs_table_base) - 0x40;        /* as if codes began at 0 */
-    set_cs_var(cs_table, table);
-    set_cs_var(cs_in_seg, ds);
-    in.seg = ds; in.at = 0; in.bit = 0;
-    uint16_t out = di;
+    const uint16_t strings = cs_var(STRINGS_BLOCK) - 0x40;      /* as if codes began at 0 */
+    set_cs_var(STRINGS, strings);
+    set_cs_var(IN_SEG, from_seg);
+    in.seg = from_seg; in.at = 0; in.bit = 0;
     for (;;) {                          /* with an empty table */
         int width = FIRST_WIDTH;
         uint16_t next = FIRST_FREE * 4, before = 1;     /* how long the last string was */
-        SET8(es, out++, bits(width));
+        SET8(to_seg, to++, bits(width));
         for (;;) {
-            uint16_t code = bits(width);
+            const uint16_t code = bits(width);
             if (code == CONTROL) {
-                uint8_t what = bits(2);
-                if (what == 0) { width++; continue; }
-                if (what == 1) break;
-                di = out;
-                return;
+                const uint8_t what = bits(2);
+                if (what == WIDER) { width++; continue; }
+                if (what == START_OVER) break;
+                return to;
             }
             /* a new string: the last one and the first byte of this one */
-            SET16(table, next, out - before);
-            SET16(table, next + 2, before + 1);
-            if (code < CONTROL) { SET8(es, out++, code); before = 1; }
+            SET16(strings, next, to - before);
+            SET16(strings, next + 2, before + 1);
+            if (code < CONTROL) { SET8(to_seg, to++, code); before = 1; }
             else {
-                uint16_t from = code * 4 < next ? M16(table, code * 4) : out - before;
-                before = code * 4 < next ? M16(table, code * 4 + 2) : before + 1;
-                for (uint16_t i = 0; i < before; i++) SET8(es, out++, M8(es, from + i));
+                const int known = code * 4 < next;
+                const uint16_t from = known ? M16(strings, code * 4) : to - before;
+                before = known ? M16(strings, code * 4 + 2) : before + 1;
+                for (uint16_t i = 0; i < before; i++) SET8(to_seg, to++, M8(to_seg, from + i));
             }
             next += 4;
         }
     }
 }
 
-// @lift 87C7 near junk ax bx cx dx si flags
-/* load the packed resource of the entry es:di from file bx (_decMth3) */
-void dec_load_lzw(void)
+/* load the resource with this entry in the table from its file, which is at the right place */
+void dec_load_lzw(uint16_t entry, int file)
 {
-    uint16_t entry = di, table = es, d = ds, b = bp, file = bx, size = M16(es, di + 8);
-    if (size > 0x8000) fatal(0x87D6);
-    dx = ds; ax = 0x43BE; cx = 2;
-    file_read();
-    if (get_cf()) fatal(0x87E8);
-    dx = 0; ax = unpacked_size;
-    mem_alloc_evict();
-    if (get_cf()) fatal(0x87FA);
-    uint16_t block = ax;
-    SET16(es, di, block);
-    ax = in_buffer;
-    mem_lock_ax();
-    uint16_t packed = ax;
-    bx = file; cx = size - 2; dx = packed; ax = 0;
-    file_read();
-    if (get_cf()) fatal(0x881B);
-    di = 0;
-    es = block;
-    mem_lock();
-    ds = packed;
-    dec_lzw();
-    ds = d;
-    if (di != unpacked_size) fatal(0x883D);
-    es = block;
-    mem_unlock();
-    ax = in_buffer;
-    mem_unlock_same_ax();
-    es = table; di = entry; bp = b;
+    const uint16_t size = M16(res_table, entry + 8);
+    if (size > BUFFER) fatal(0x87D6);   /* Compressed data > 32k */
+    if (!file_read(file, game_dseg, UNPACKED_SIZE, 2)) fatal(0x87E8);   /* can't read the size */
+    const uint16_t block = mem_alloc_evict(unpacked_size);
+    if (!block) fatal(0x87FA);          /* Can't alloc for un-compressed data */
+    SET16(res_table, entry, block);
+    const uint16_t packed = mem_lock(in_buffer);
+    if (!file_read(file, packed, 0, size - 2)) fatal(0x881B);   /* can't read it */
+    const uint16_t end = dec_lzw(packed, mem_lock(block), 0);
+    if (end != unpacked_size) fatal(0x883D);    /* Decompressed to wrong size */
+    mem_unlock(block, CHANGED);
+    mem_unlock(in_buffer, NOT_CHANGED);
 }
 
-// @lift 87B6 near junk ax bx cx dx si flags
-/* the same, packed in way al. Only way 3 is known */
-void dec_load(void)
+void dec_load(int how, uint16_t entry, int file)
 {
-    if (al != 3) fatal(0x87BC);
-    dec_load_lzw();
+    if (how != 3) fatal(0x87BC);        /* the only way there is */
+    dec_load_lzw(entry, file);
 }

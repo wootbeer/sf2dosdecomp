@@ -1,168 +1,114 @@
-/* util.c - small routines everything uses: random numbers, bit maps, clearing memory */
+/* util.c - small routines everything uses: random numbers, maps of bits, clearing memory, text and angles */
 #include "x86.h"
+#include "lib_own.h"
 
-#define rand_a V16(0x3CD0)              /* the random numbers' state, set from the clock at 7F3C */
+/* ---- random numbers ---- */
+#define rand_a V16(0x3CD0)              /* their state */
 #define rand_b V16(0x3CD2)
-#define bit_mask(n) V8(0x3CD4 + (n))    /* 80h >> n, from a table */
 
-// @lift 7F49 near
-/* the next random number in ax */
-void rand_next(void)
+uint16_t rand_next(void)
 {
-    uint16_t a = rand_a, b = rand_b;
+    const uint16_t a = rand_a, b = rand_b;
     rand_b = a;
-    ax = (uint16_t)(b << 1 | a >> 15) ^ (uint16_t)(b << 8 | a >> 8);
-    rand_a = ax;
-    set_cf(0); set_zf(ax == 0);
-}
-
-/* the map at es:di, bit bx */
-static uint8_t map_byte(void) { return M8(es, di + (bx >> 3)); }
-static uint8_t map_mask(void) { return bit_mask(bx & 7); }
-
-// @lift 814F near
-/* set bit bx of the map at es:di */
-void map_set(void)
-{
-    uint8_t v = map_byte() | map_mask();
-    SET8(es, di + (bx >> 3), v);
-    set_cf(0); set_zf(v == 0);
-}
-
-// @lift 8166 near
-/* clear bit bx of the map at es:di */
-void map_clear(void)
-{
-    uint8_t v = map_byte() & ~map_mask();
-    SET8(es, di + (bx >> 3), v);
-    set_cf(0); set_zf(v == 0);
-}
-
-// @lift 817F near
-/* NZ: bit bx of the map at es:di is set */
-void map_test(void)
-{
-    set_cf(0); set_zf(!(map_byte() & map_mask()));
-}
-
-// @lift 8196 near
-/* clear cx bytes at es:di */
-void mem_clear(void)
-{
-    for (uint16_t i = 0; i < cx; i++) SET8(es, di + i, 0);
-    set_cf(0); set_zf(1);
-}
-
-// @lift 813F near
-/* dx:ax / bx: the quotient in dx:ax, the remainder in cx */
-void divide32(void)
-{
-    uint32_t n = (uint32_t)dx << 16 | ax;
-    flags_cmp(bx, dx);
-    ax = (uint16_t)(n / bx);
-    dx = (uint16_t)(n / bx >> 16);
-    cx = n % bx;
-}
-
-// @lift 7FDA near
-/* dx:ax as cx digits of text at es:di, with spaces for the zeros in front */
-void num_to_text(void)
-{
-    uint32_t n = (uint32_t)dx << 16 | ax;
-    uint8_t digit[256];
-    for (int i = cx; i-- > 0; n /= 10) digit[i & 255] = '0' + n % 10;
-    int started = 0;
-    for (int i = 0; i < cx; i++) {
-        if (digit[i] != '0' || i == cx - 1) started = 1;
-        SET8(es, di + i, started ? digit[i] : ' ');
-    }
-    SET8(es, di + cx, 0);
-    flags_logic(0);
-}
-
-// @lift 7EF2 near
-/* cx: the length of the text at ds:si */
-void text_length(void)
-{
-    cx = 0;
-    while (M8(ds, si + cx)) cx++;
-    flags_logic(0);
-}
-
-// @lift 7F01 near
-/* copy the text at ds:si to es:di, and leave both after it */
-void text_copy(void)
-{
-    uint8_t c;
-    do {
-        c = M8(ds, si++);
-        SET8(es, di++, c);
-    } while (c);
-    flags_logic(0);
+    rand_a = (uint16_t)(b << 1 | a >> 15) ^ (uint16_t)(b << 8 | a >> 8);
+    return rand_a;
 }
 
 // @lift 7F3C near junk ax cx dx flags
-/* start the random numbers from the clock */
+/* start them from the BIOS's clock: cx:dx ticks */
 void rand_seed(void)
 {
-    ax = 0; dos_int(0x1A);
+    ah = 0; dos_int(0x1A);
     rand_a = dx;
     rand_b = cx;
 }
 
-/* ---- angles, 10000h to the circle: 0 up, 4000h right ---- */
-#define arc_tangent(n) V16(0x3CEE + (n) * 2)    /* by 128ths */
+/* ---- maps of bits: the first is the top bit of the first byte ---- */
+#define bit_mask(n) V8(0x3CD4 + ((n) & 7))      /* 80h >> n, from a table */
 
-// @lift 8044 near junk bx cx dx flags
-/* 0 <= cx < dx: up to an eighth */
-void angle_eighth(void)
+uint8_t map_set(uint16_t seg, uint16_t map, uint16_t bit)
 {
-    if (!dx) return;
-    const int odd = cx & 1;
-    const uint16_t part = ((uint32_t)cx << 15) / dx;
-    ax = part; dx = 0;
-    if (odd) { ax = 0x2000; return; }
-    ax = (uint16_t)(((uint32_t)part << 8) / arc_tangent(part >> 8)) << 4;
+    const uint16_t at = map + (bit >> 3);
+    SET8(seg, at, M8(seg, at) | bit_mask(bit));
+    return M8(seg, at);
 }
 
-/* less than a quarter */
-static void angle_quarter(void)
+uint8_t map_clear(uint16_t seg, uint16_t map, uint16_t bit)
 {
-    if (cx == dx) ax = 0x2000;
-    else if ((int16_t)cx < (int16_t)dx) angle_eighth();
-    else {
-        const uint16_t x = cx;
-        cx = dx; dx = x;
-        angle_eighth();
-        ax = 0x4000 - ax;
+    const uint16_t at = map + (bit >> 3);
+    SET8(seg, at, M8(seg, at) & ~bit_mask(bit));
+    return M8(seg, at);
+}
+
+int map_test(uint16_t seg, uint16_t map, uint16_t bit) { return (M8(seg, map + (bit >> 3)) & bit_mask(bit)) != 0; }
+
+/* ---- memory, numbers and text ---- */
+
+void mem_clear(uint16_t seg, uint16_t at, uint16_t count)
+{
+    for (uint16_t i = 0; i < count; i++) SET8(seg, at + i, 0);
+}
+
+void num_to_text(uint32_t n, uint16_t digits, uint16_t to)
+{
+    uint8_t digit[256];
+    for (int i = digits; i-- > 0; n /= 10) digit[i & 255] = '0' + n % 10;
+    int started = 0;
+    for (int i = 0; i < digits; i++) {
+        if (digit[i] != '0' || i == digits - 1) started = 1;
+        V8(to + i) = started ? digit[i] : ' ';
     }
+    V8(to + digits) = 0;
 }
 
-// @lift 8018 near junk bx cx dx flags
-/* ax: the direction cx to the right and dx up */
-void angle(void)
+uint16_t text_length(uint16_t text)
 {
-    const int left = (int16_t)cx < 0, down = (int16_t)dx < 0;
-    if (left) cx = -cx;
-    if (down) dx = -dx;
-    angle_quarter();
-    if (down) ax = 0x8000 - ax;
-    if (left) ax = -ax;
+    uint16_t n = 0;
+    while (V8(text + n)) n++;
+    return n;
 }
 
-static int16_t sine_of(uint16_t a)
+uint16_t text_copy(uint16_t from, uint16_t to)
 {
-    const int below = a & 0x8000;
+    while ((V8(to) = V8(from))) { from++; to++; }
+    return to;
+}
+
+/* ---- angles ---- */
+#define arc_tangent(n) V16(0x3CEE + (n) * 2)    /* by 128ths */
+#define SINES 0x3DEE                    /* a quarter of a circle, 512 steps */
+enum { EIGHTH = 0x2000, QUARTER = 0x4000, HALF = 0x8000 };
+
+/* right < up: up to an eighth */
+uint16_t angle_eighth(uint16_t right, uint16_t up)
+{
+    const uint16_t part = ((uint32_t)right << 15) / up;
+    if (right & 1) return EIGHTH;
+    return (uint16_t)(((uint32_t)part << 8) / arc_tangent(part >> 8)) << 4;
+}
+
+/* neither is negative */
+static uint16_t angle_quarter(int16_t right, int16_t up)
+{
+    if (right == up) return EIGHTH;
+    return right < up ? angle_eighth(right, up) : QUARTER - angle_eighth(up, right);
+}
+
+uint16_t angle(int16_t right, int16_t up)
+{
+    uint16_t a = angle_quarter(right < 0 ? -right : right, up < 0 ? -up : up);
+    if (up < 0) a = HALF - a;
+    return right < 0 ? -a : a;
+}
+
+int16_t sine(uint16_t a)
+{
+    const int below = a & HALF;
     if (below) a = -a;
-    if (a >= 0x4000) a = 0x8000 - a;
-    const uint16_t at = 0x3DEE + ((a >> 4) & ~1), v = V16(at);
+    if (a >= QUARTER) a = HALF - a;
+    const uint16_t at = SINES + ((a >> 4) & ~1), v = V16(at);
     const int16_t r = v + ((int16_t)((V16(at + 2) - v) * (a & 31)) >> 5);
     return below ? -r : r;
 }
 
-// @lift 8075 near junk flags
-/* ax: the sine of the angle bx */
-void sine(void) { ax = sine_of(bx); }
-
-// @lift 80D8 near junk flags
-void cosine(void) { ax = sine_of(bx + 0x4000); }
+int16_t cosine(uint16_t a) { return sine(a + QUARTER); }

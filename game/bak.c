@@ -1,89 +1,69 @@
-/* bak.c - the stage behind the fighters: strips 64 wide, a top one 176 high and a bottom one 56 high */
-#include "x86.h"
+/* bak.c - the stage behind the fighters. It is made of strips 64 wide, side by side: a top one 176 high and a bottom
+ * one 56 high. Each stage has a routine of its own that draws what moves in it */
+#include "objects.h"
 #include "watch.h"
 
 #define back_x V16(0x25C6)              /* how far it is scrolled */
-#define back_y V16(0x25C8)
-#define back_info V16(0x25C4)           /* the stage's record: palettes, 10 tops, 10 bottoms */
-#define TOPS 4
-#define BOTTOMS 0x18
+#define back_y back_scroll_y
+#define back_colours V16(0x25C0)        /* resource */
+#define back_unused V8(0x2917)
 
-// @lift 401B near junk flags
-/* draw all of it, scrolled by ax, at row bx */
-void back_draw(void)
+/* the stage's record, in words: its palette, how far it scrolls, 10 tops, 10 bottoms */
+#define back_info V16(0x25C4)
+#define info_of(stage) V16(0x2646 + (stage))
+enum { STRIPS = 10, STRIP_WIDE = 64, TOP_HIGH = 176, BOTTOM_HIGH = 56 };
+#define TOPS (back_info + 4)
+#define BOTTOMS (TOPS + STRIPS * 2)
+
+/* all of it, at row y */
+void back_draw(uint16_t scroll_x, uint16_t y)
 {
-    Cpu keep = cpu;
-    int16_t x = -(ax & 63);
-    uint16_t strip = back_info + (ax >> 6) * 2, y = bx;
-    for (int n = x ? 6 : 5; n; n--, x += 64, strip += 2) {
-        ax = 64; bx = 176; cx = x; dx = y;
-        si = V16(strip + TOPS);
-        gfx_draw_res();
-        bx = 56; dx = y + 176;
-        si = V16(strip + BOTTOMS);
-        gfx_draw_res();
+    int strip = scroll_x / STRIP_WIDE;
+    for (int16_t x = -(scroll_x % STRIP_WIDE); x < 320; x += STRIP_WIDE, strip++) {
+        gfx_draw_res(V16(TOPS + strip * 2), x, y, STRIP_WIDE, TOP_HIGH);
+        gfx_draw_res(V16(BOTTOMS + strip * 2), x, y + TOP_HIGH, STRIP_WIDE, BOTTOM_HIGH);
     }
-    cpu = keep;
 }
 
-// @lift 3FAB near junk bx flags
-/* a frame of the stage, scrolled by ax and bx */
-void back_frame(void)
+void back_frame(uint16_t scroll_x, uint16_t scroll_y)
 {
-    WATCH(WATCH_STAGE, ax, bx, 0, 0);
-    if (ax == back_x && bx == back_y) call_asm(0x40D2);
+    WATCH(WATCH_STAGE, scroll_x, scroll_y);
+    if (scroll_x == back_x && scroll_y == back_y) extras_restore();     /* it only needs what was drawn over it */
     else {
-        back_y = bx;
-        back_x = ax;
+        back_x = scroll_x;
+        back_y = scroll_y;
         gfx_mark_all();
-        back_draw();
+        back_draw(scroll_x, scroll_y);
         obj_forget_behind();
     }
-    bx = stage;
-    call_asm(V16(0x25EA + bx));         /* what moves in this stage */
-    call_asm(0x40B0);
+    stage_moves();
+    extras_draw();
 }
 
-// @lift 3F77 near junk flags
-/* the stage's palette */
 void back_palette(void)
 {
-    bx = 0x70; cx = 0x90;
-    si = V16(0x25C0);
-    pal_load();
-    res_remove();
+    pal_load(back_colours, 0x70, 0x90);
+    res_remove(back_colours);
 }
 
-// @lift 3F88 near junk flags
-/* let go of the stage */
 void back_close(void)
 {
-    cx = 10; di = back_info + TOPS;
-    res_remove_some();
-    cx = 10; di = back_info + BOTTOMS;
-    res_load_some();                    /* the original's mistake: it means to remove these */
-    bx = stage;
-    call_asm(V16(0x2608 + bx));
+    res_remove_some(TOPS, STRIPS);
+    res_load_some(BOTTOMS, STRIPS);     /* the original's mistake: it means to remove these */
+    stage_ends();
 }
 
-// @lift 3F28 near junk bx cx dx si di bp es flags
-/* load stage ax */
-void back_load(void)
+void back_load(uint16_t which)
 {
+    uint8_t seconds = 99, ticks = 30;   /* the bonus stages change them */
     back_x = back_y = 0xFFFF;
-    stage = ax;
-    back_info = V16(0x2646 + ax);
-    di = back_info + TOPS; cx = 10;
-    res_load_some();
-    di = back_info + BOTTOMS; cx = 10;
-    res_load_some();
-    di = back_info;
-    V16(0x25C0) = V16(di);
-    ax = V16(di + 2);
-    V16(0x25CA) = ax;
-    V8(0x2917) = 0;
-    ah = 0x63; al = 0x1E;
-    bx = stage;
-    call_asm(V16(0x25CC + bx));
-    call_asm(0x70F8);
+    stage = which;
+    back_info = info_of(which);
+    res_load_some(TOPS, STRIPS);
+    res_load_some(BOTTOMS, STRIPS);
+    back_colours = V16(back_info);
+    camera_max = V16(back_info + 2);
+    back_unused = 0;
+    stage_begins(&seconds, &ticks);
+    clock_set(seconds, ticks);
 }

@@ -2,6 +2,8 @@
 #include "x86.h"
 #include "fight.h"
 
+#define HIT_FILES 0x1568                /* resources: the stars */
+
 /* a box to test against: 10 bytes */
 #define BOX_USED(b) V8(b)               /* FFh */
 #define BOX_X1(b) V16S((b) + 2)
@@ -10,6 +12,27 @@
 #define BOX_Y0(b) V16S((b) + 8)
 typedef int16_t __attribute__((may_alias, aligned(1))) s16a;
 #define V16S(o) (*(s16a *)&V16(o))
+
+/* the sizes of the four boxes hit_player_boxes makes */
+#define box_size(i) V8(0x1600 + (i) * 6)
+#define box_wide(i) V16(0x1602 + (i) * 6)
+#define box_high(i) V16(0x1604 + (i) * 6)
+/* the 16 sizes there are */
+#define size_wide(n) V8(0x1618 + (n) * 2)
+#define size_high(n) V8(0x1619 + (n) * 2)
+
+#define hit_sound(move) V8(0x1638 + (move))     /* FFh: none */
+#define star_sprite(i) V16(0x1554 + (i) * 2)
+#define dizzy_star_sprite(i) V16(0x1560 + (i))  /* i: 0, 2, 4 or 6 */
+#define head_height(f) V16(0x158E + (f))
+#define BOXES_1 0x15B0                  /* the players' boxes now */
+#define BOXES_2 0x15D8
+#define player_1_first V8(0x1685)       /* FFh: for him the hits are looked for first */
+/* routines of objects */
+#define HIT_RULES 0x22B3                /* in the code segment, by fighter */
+#define HIT_STAR_RUN 0x26F9
+#define PIECE_FALLS 0x2970
+#define DIZZY_STARS_RUN 0x29AB
 
 // @lift 281E near
 /* Does the box at ax, bx (cx wide, dx high) touch one of the four at di? Bits in si say which to try.
@@ -50,13 +73,13 @@ void hit_player_boxes(void)
     }
     const uint16_t o = p_obj(bp), pose = V8(o + OBJ_POSE) * 42, left = V8(o + OBJ_FACING) & 4;
     si = fighter_poses(V8(o + OBJ_FIGHTER));
-    res_open();
+    regs_res_open();
     uint16_t sizes = M8(es, pose + 0x28) << 8 | M8(es, pose + 0x29);
     for (int i = 0; i < 4; i++) {
         uint16_t size = sizes >> (12 - i * 4) & 0xF;    /* one of 16 sizes for each */
-        V16(0x1602 + i * 6) = V8(0x1618 + size * 2);
-        V16(0x1604 + i * 6) = V8(0x1619 + size * 2);
-        V8(0x1600 + i * 6) = size;
+        box_wide(i) = size_wide(size);
+        box_high(i) = size_high(size);
+        box_size(i) = size;
     }
     for (int i = 0; i < 4; i++, di += 10) {
         uint16_t at = pose + 0x10 + i * 6;
@@ -64,12 +87,12 @@ void hit_player_boxes(void)
         if (M16(es, at) == 0xFFF8 || M16(es, at + 4) == 0xFFF8 || M16(es, at + 2) == 0xFFF8) continue;
         BOX_USED(di) = 0xFF;
         BOX_X1(di) = M16(es, at + left) + V16(o) - 4;
-        BOX_X0(di) = BOX_X1(di) + V16(0x1602 + i * 6) + 4;
+        BOX_X0(di) = BOX_X1(di) + box_wide(i) + 4;
         BOX_Y1(di) = M16(es, at + 2) + V16(o + 2) - 4;
-        BOX_Y0(di) = BOX_Y1(di) + V16(0x1604 + i * 6) + 4;
-        V8(di + 1) = V8(0x1600 + i * 6);
+        BOX_Y0(di) = BOX_Y1(di) + box_high(i) + 4;
+        V8(di + 1) = box_size(i);
     }
-    res_close();
+    regs_res_close();
     cpu = keep;
 }
 
@@ -122,10 +145,10 @@ void hit_star(void)
     uint16_t c = cx, d = dx, s = si, box = di;
     cx = ((uint16_t)(BOX_X1(box) + BOX_X0(box)) >> 1) - 8;
     dx = ((uint16_t)(BOX_Y1(box) + BOX_Y0(box)) >> 1) - 8;
-    di = 0x26F9;
-    obj_add();
-    if (get_cf()) fatal(0x26D3);
-    V16(si) = cx; V16(si + 2) = dx;
+    di = HIT_STAR_RUN;
+    regs_obj_add();
+    if (get_cf()) fatal(0x26D3);        /* Out of sprites */
+    obj_x = cx; obj_y = dx;
     obj8(OBJ_DEPTH) = 0;
     obj8(0x20) = 6;
     obj16(OBJ_COLOURS) = 0;
@@ -136,23 +159,28 @@ void hit_star(void)
 // @lift 26F9 near junk flags
 void hit_star_run(void)
 {
-    if (!--obj8(0x20)) { obj_free(); return; }
-    bx = V16(0x1554 + obj8(0x20) * 2);
-    V16(si + 4) = bx;
+    if (!--obj8(0x20)) { regs_obj_free(); return; }
+    bx = star_sprite(obj8(0x20));
+    obj_sprite = bx;
 }
 
 /* ---- the car ---- */
-#define car_parts V8(0x375D)            /* a bit for each part that can be hit, the top bit first */
-#define car_state V8(0x375E)
-#define car_x V16(0x3620)
-#define car_y V16(0x3622)
 #define CAR_SHAPE 0x3624
+/* the box that is tested against it */
+#define test_x V16(0x3650)
+#define test_y V16(0x3652)
+#define test_wide V16(0x3654)
+#define test_high V16(0x3656)
+#define part_shape(part) V16(0x356C + (part) * 2)       /* a count and that many corners */
+#define part_shake(part) V16(0x365C + (part) * 2)       /* how the car shakes when it is hit there */
+#define next_damage(part) V8(0x3696 + (uint8_t)((part) + car_damage * 8))       /* the picture when it breaks */
+#define parts_left(damage) V8(0x3716 + (damage))
 
 // @lift 6566 near junk flags
 void car_reset(void)
 {
-    V8(0x3760) = al;
-    V16(0x364E) = 0x366C;
+    car_shake_step = al;
+    car_shake = CAR_SHAKE_NONE;
 }
 
 // @lift 6570 near junk zf
@@ -160,13 +188,13 @@ void car_reset(void)
 void hit_car(void)
 {
     set_cf(0);
-    if (stage != CARS || car_state == 0xF) return;
+    if (stage != CARS || car_damage == 0xF) return;
     Cpu keep = cpu;
-    V16(0x3650) = ax; V16(0x3652) = bx; V16(0x3654) = cx; V16(0x3656) = dx;
+    test_x = ax; test_y = bx; test_wide = cx; test_high = dx;
     int hit = 0;
     for (int part = 0; part < 8 && !hit; part++) {
         if (!(car_parts & 0x80 >> part)) continue;
-        uint16_t shape = V16(0x356C + part * 2);
+        uint16_t shape = part_shape(part);
         V16(CAR_SHAPE) = V16(shape);
         for (int i = 0; i < V16(shape); i++) {
             V16(CAR_SHAPE + 2 + i * 4) = V16(shape + 2 + i * 4) + car_x;
@@ -174,21 +202,21 @@ void hit_car(void)
         }
         si = CAR_SHAPE;
         for (int corner = 0; corner < 4 && !hit; corner++) {
-            cx = V16(0x3650) + (corner == 1 || corner == 2 ? V16(0x3654) : 0);
-            dx = V16(0x3652) + (corner >= 2 ? V16(0x3656) : 0);
+            cx = test_x + (corner == 1 || corner == 2 ? test_wide : 0);
+            dx = test_y + (corner >= 2 ? test_high : 0);
             hit_shape();
             hit = !get_cf();
         }
         if (!hit) continue;
-        V32(0x3658) += 100;
-        play_sound(0x13);
-        V16(0x364E) = V16(0x365C + part * 2);
-        V8(0x375F) = 0xFE;
-        uint16_t strength = 0x363E + part * 2;  /* at first, and left */
+        bonus_points += 100;
+        play_sound(SOUND_PUNCH);
+        car_shake = part_shake(part);
+        car_shakes = 0xFE;
+        uint16_t strength = CAR_STRENGTH + part * 2;  /* at first, and left */
         if (!--V8(strength + 1)) {              /* it breaks */
             V8(strength + 1) = V8(strength);
-            car_state = V8(0x3696 + (uint8_t)(part + car_state * 8));
-            car_parts = V8(0x3716 + car_state);
+            car_damage = next_damage(part);
+            car_parts = parts_left(car_damage);
         }
     }
     cpu = keep;
@@ -209,8 +237,6 @@ void hit_car(void)
 #define BOX_3 20
 #define BOX_4 30
 
-#define LIST 0x245A                     /* of the objects that are drawn */
-#define list_count V16(0x1B58)
 
 /* the object at o is used up: its own routine for that runs from now */
 static void obj_hit(uint16_t o, uint8_t flags)
@@ -225,7 +251,7 @@ static void obj_touches(uint16_t o, uint16_t which)
 {
     di = my_boxes;
     si = V16(o + 4);
-    sprite_size_cx();
+    regs_sprite_size_cx();
     si = which;
     bx = o;
     obj_position();
@@ -265,8 +291,8 @@ void hit_player_car(void)
 void hit_player_things(void)
 {
     set_cf(0);
-    for (int i = 0; i < list_count; i++) {
-        const uint16_t o = V16(LIST + i * 2);
+    for (int i = 0; i < draw_count; i++) {
+        const uint16_t o = V16(DRAW_LIST + i * 2);
         if (!(V16(o + OBJ_FLAGS) & OBJ_CAN_BREAK) || (V8(o + 0x28) & 4)) continue;
         obj_touches(o, 2);
         if (!get_cf()) continue;
@@ -280,55 +306,55 @@ void hit_player_things(void)
 
 /* Some fighters' special moves decide otherwise. bx: the attacker's object, si and di the players.
  * Carry set: it does not hit */
-static void special_hit_rule(uint16_t fighter) { call_asm(M16(lift_code_seg, 0x22B3 + fighter)); }
+static void special_hit_rule(uint16_t fighter) { call_asm(M16(lift_code_seg, HIT_RULES + fighter)); }
 
 // @lift 22CB near junk zf
 void rule_none(void) { set_cf(0); }
 
 // @lift 22CF near junk ax zf
 /* for a shot (carry), it always does */
-void rule_a(void)
+void rule_chun_li(void)
 {
     int shot = get_cf();
     set_cf(0);
     if (shot) return;
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x35) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
+    if (al == MOVE_SPECIAL_2) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
 }
 
 // @lift 22E4 near junk ax zf
-void rule_8(void)
+void rule_zangief(void)
 {
     set_cf(0);
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x34) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
+    if (al == MOVE_SPECIAL_1) { ax = p_flags(si) & P_STATE; set_cf(al != CROUCHES); }
 }
 
 // @lift 22F7 near junk ax zf
 /* the one who attacks is hurt */
-void rule_e(void)
+void rule_blanka(void)
 {
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x34) { uint16_t t = si; si = di; di = t; }
+    if (al == MOVE_SPECIAL_1) { uint16_t t = si; si = di; di = t; }
     set_cf(0);
 }
 
 // @lift 2302 near junk ax zf
 /* not in its first frames */
-void rule_12(void)
+void rule_vega(void)
 {
     set_cf(0);
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x34) { al = V8(bx + OBJ_FRAME); set_cf(al < 0x3C); }
+    if (al == MOVE_SPECIAL_1) { al = V8(bx + OBJ_FRAME); set_cf(al < 0x3C); }
 }
 
 // @lift 2312 near junk ax zf
 /* only against another special move */
-void rule_16(void)
+void rule_m_bison(void)
 {
     set_cf(0);
     al = V8(bx + OBJ_MOVE);
-    if (al == 0x34) { al = V8(p_obj(si) + OBJ_MOVE); set_cf(!IS_SPECIAL(al)); }
+    if (al == MOVE_SPECIAL_1) { al = V8(p_obj(si) + OBJ_MOVE); set_cf(!IS_SPECIAL(al)); }
 }
 
 // @lift 23EA near junk ax bx cx dx si di es zf
@@ -336,8 +362,8 @@ void rule_16(void)
 void hit_player_shots(void)
 {
     set_cf(0);
-    for (int i = 0; i < list_count; i++) {
-        const uint16_t o = V16(LIST + i * 2);
+    for (int i = 0; i < draw_count; i++) {
+        const uint16_t o = V16(DRAW_LIST + i * 2);
         if (!(V16(o + OBJ_FLAGS) & OBJ_CAN_HURT) || (V8(o + 0x28) & 4)) continue;
         obj_touches(o, 5);
         if (!get_cf()) continue;
@@ -346,7 +372,7 @@ void hit_player_shots(void)
             const uint8_t f = V8(mine + OBJ_FIGHTER);
             if ((V8(o + 0x28) & 1) == V8(mine + OBJ_PLAYER)) continue;  /* his own */
             /* Ryu and Ken's spinning kick goes through Guile's */
-            if (V8(V16(o + OBJ_OWNER) + OBJ_FIGHTER) == 2 && (f == 0 || f == 6) && V8(mine + OBJ_MOVE) == 0x34) continue;
+            if (V8(V16(o + OBJ_OWNER) + OBJ_FIGHTER) == GUILE && (f == KEN || f == RYU) && V8(mine + OBJ_MOVE) == MOVE_SPECIAL_1) continue;
             si = di = me;
             bx = p_obj(di);
             set_cf(1);
@@ -374,7 +400,7 @@ void hit_players_touch(void)
     si = 5;
     use_box(my_boxes); di = other_boxes; hit_boxes();
     if (!get_cf()) { use_box(my_boxes + BOX_3); di = other_boxes; hit_boxes(); }
-    if (get_cf()) V8(0x1684) = 0xFF;
+    if (get_cf()) bodies_touch = 0xFF;
     if (BOX_USED(my_boxes + BOX_4) != 0xFF) return;
     use_box(my_boxes + BOX_4); di = other_boxes; si = 8;
     hit_boxes();
@@ -427,7 +453,7 @@ void hit_player(void)
                     } else { p_flags(si) |= P_REVERSED | P_HAS_HIT; ah = 8; }   /* ah: the AdLib's driver keeps it too */
                     p_flags(di) |= P_WAS_HIT;
                     p_hit_by(di) = V8(bx + OBJ_MOVE);
-                    al = V8(0x1638 + p_hit_by(di));
+                    al = hit_sound(p_hit_by(di));
                     if (al != 0xFF) play_sound(al);
                     return;
                 }
@@ -446,7 +472,7 @@ void hit_player(void)
 static void obj_box(uint16_t o)
 {
     si = V16(o + 4);
-    sprite_size_cx();
+    regs_sprite_size_cx();
     bx = o;
     obj_position();
     di = SCRATCH_BOX;
@@ -459,19 +485,19 @@ static void obj_box(uint16_t o)
 /* shots, against the car, each other and what can break */
 void hit_shots(void)
 {
-    for (int i = 0; i < list_count; i++) {
-        const uint16_t o = V16(LIST + i * 2);
+    for (int i = 0; i < draw_count; i++) {
+        const uint16_t o = V16(DRAW_LIST + i * 2);
         if (!(V16(o + OBJ_FLAGS) & OBJ_IS_SHOT) || (V8(o + 0x28) & 4)) continue;
         obj_box(o);
         hit_car();
         if (get_cf()) { hit_star(); obj_hit(o, 0x14); continue; }
-        for (int j = 0; j < list_count; j++) {
-            const uint16_t p = V16(LIST + j * 2), flags = V16(p + OBJ_FLAGS);
+        for (int j = 0; j < draw_count; j++) {
+            const uint16_t p = V16(DRAW_LIST + j * 2), flags = V16(p + OBJ_FLAGS);
             if (p == o || (V8(p + 0x28) & 4)) continue;
             if (!(flags & OBJ_IS_SHOT) && (!(flags & OBJ_SHOWN) || (flags & OBJ_RELATIVE) || !(flags & OBJ_CAN_BREAK))) continue;
             obj_box(o);
             si = V16(p + 4);
-            sprite_size_cx();
+            regs_sprite_size_cx();
             bx = p;
             obj_position();
             si = 1;
@@ -492,18 +518,18 @@ void hit_shots(void)
 /* all of it, each frame. The players take turns to be first */
 void hit_all(void)
 {
-    enum { SIDE_1 = 0x1576, SIDE_2 = 0x157E, SIDE_1_AGAIN = 0x1586 };
+    enum { FIRST = 0x1576, SECOND = 0x157E, FIRST_AGAIN = 0x1586 };
     Cpu keep = cpu;
-    V8(0x1684) = 0;
-    bp = PLAYER_1; di = 0x15B0; hit_player_boxes();
-    bp = PLAYER_2; di = 0x15D8; hit_player_boxes();
-    V16(SIDE_1 + 4) = p_obj(PLAYER_1);
-    V16(SIDE_2 + 4) = p_obj(PLAYER_2);
-    V16(SIDE_1_AGAIN + 4) = p_obj(PLAYER_1);
-    int first = V8(0x1685) == 0xFF;
-    bp = first ? SIDE_1 : SIDE_2; hit_player();
-    bp = first ? SIDE_2 : SIDE_1; hit_player();
-    V8(0x1685) = first ? 0 : 0xFF;
+    bodies_touch = 0;
+    bp = PLAYER_1; di = BOXES_1; hit_player_boxes();
+    bp = PLAYER_2; di = BOXES_2; hit_player_boxes();
+    V16(FIRST + 4) = p_obj(PLAYER_1);
+    V16(SECOND + 4) = p_obj(PLAYER_2);
+    V16(FIRST_AGAIN + 4) = p_obj(PLAYER_1);
+    int first = player_1_first == 0xFF;
+    bp = first ? FIRST : SECOND; hit_player();
+    bp = first ? SECOND : FIRST; hit_player();
+    player_1_first = first ? 0 : 0xFF;
     hit_shots();
     cpu = keep;
 }
@@ -511,8 +537,8 @@ void hit_all(void)
 // @lift 212A near junk flags
 void hit_load(void)
 {
-    di = 0x1568;
-    res_load_list();
+    di = HIT_FILES;
+    regs_res_load_list();
 }
 
 /* ---- things that break, and stars ---- */
@@ -521,11 +547,11 @@ void hit_load(void)
 /* the object si moves by cx, dx and looks like bp. With 80h in ax it falls from now */
 void piece_place(void)
 {
-    V16(si) += cx;
-    V16(si + 2) += dx;
-    V16(si + 4) = bp;
+    obj_x += cx;
+    obj_y += dx;
+    obj_sprite = bp;
     if (!(ax & 0x80)) return;
-    bp = 0x2970;
+    bp = PIECE_FALLS;
     obj16(OBJ_RUN) = bp;
     obj8(0x29) = cl;
 }
@@ -534,11 +560,11 @@ void piece_place(void)
 void piece_falls(void)
 {
     ax = (int8_t)obj8(0x29);
-    V16(si) += ax;
-    bx = V16(0x1694) * 4;
-    ax = V16(si + 2) + bx;
-    if ((int16_t)ax > 200) obj_free();
-    else V16(si + 2) = ax;
+    obj_x += ax;
+    bx = frame_time * 4;
+    ax = obj_y + bx;
+    if ((int16_t)ax > 200) regs_obj_free();
+    else obj_y = ax;
 }
 
 // @lift 2913 near junk bx cx dx di bp flags
@@ -547,11 +573,11 @@ void piece_frame(void)
 {
     bx = obj8(0x2B);
     di = obj16(OBJ_OWNER) + bx;
-    if (!V16(di)) fatal(0x2922);
+    if (!V16(di)) fatal(0x2922);        /* End of frame data */
     ax = V16(di);
     if ((ax & 0x7F) != 1) {
         uint16_t s = si;
-        obj_copy();
+        regs_obj_copy();
         bp = V16(di + 0xC); cx = V16(di + 8); dx = V16(di + 0xA);
         piece_place();
         bx += 6;
@@ -568,8 +594,8 @@ void piece_frame(void)
 void dizzy_stars(void)
 {
     uint16_t d = di, s = si;
-    di = 0x29AB;
-    obj_add();
+    di = DIZZY_STARS_RUN;
+    regs_obj_add();
     obj16(OBJ_FLAGS) |= OBJ_SHOWN;
     obj16(OBJ_COLOURS) = 0x1010;
     obj16(0x24) = d;
@@ -583,11 +609,11 @@ void dizzy_stars_run(void)
 {
     di = obj16(0x24);
     const uint16_t o = p_obj(di);
-    if (V8(o + OBJ_ACTION) == 0xC0) {
-        V16(si) = V16(o) - 23;
-        V16(si + 2) = back_scroll_y + p_y(di) - V16(0x158E + V8(o + OBJ_FIGHTER));
-        V16(si + 4) = V16(0x1560 + (V8(o + OBJ_FRAME) >> 1 & 6));
+    if (V8(o + OBJ_ACTION) == ACTION(ACT_DIZZY)) {
+        obj_x = V16(o) - 23;
+        obj_y = back_scroll_y + p_y(di) - head_height(V8(o + OBJ_FIGHTER));
+        obj_sprite = dizzy_star_sprite(V8(o + OBJ_FRAME) >> 1 & 6);
         if (al != 0x1F) return;
     }
-    obj_free();
+    regs_obj_free();
 }

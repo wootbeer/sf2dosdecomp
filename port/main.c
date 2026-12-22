@@ -96,8 +96,6 @@ static void find_soundfont(void)
 }
 
 /* The game saves its options only when it is left by its menu. When the window is closed, save them here */
-#define IN_ATTRACT V8(0x3232)                   /* FFh from when the game is set up until a key is pressed */
-#define CONFIG 0x2F08
 #define CONFIG_SIZE 0x2F
 static int set_up;
 static void save_options(void)
@@ -231,8 +229,6 @@ static uint8_t pc_key(SDL_Scancode k)
 
 /* six buttons on the keyboard, if the key is not one that is chosen in the game: U I O and J K L for player 1,
    R T Y and F G H for player 2 */
-#define KEYS_1 0x2F1E                           /* six pairs: a key, and what it does */
-#define KEYS_2 0x2F2A
 static uint8_t six_keys[2];
 static void six_key(SDL_Scancode k, int down)
 {
@@ -274,7 +270,6 @@ static void all_up(int who) { if (who & 1) six_keys[0] = six_keys[1] = 0; for (i
 /* ---- gamepads ---- */
 /* The first plays as player 1's keys, whatever they are set to in the game, and the second as player 2's */
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, BUTTON_1 = 0x20, BUTTON_2 = 0x40 };
-#define QUESTION_ANSWERED V8(0x4E3E)
 
 static struct { SDL_GameController *c; } pad[2];
 /* what plays with a player's keys: the gamepads and the touch screen. let_go: what closed the menu is not for the
@@ -298,7 +293,7 @@ static void play(int n, int player, int what, int six_now, int start, int back)
     if (back) now[0x01] = 1;                    /* Esc */
     for (int i = 1; i < 128; i++) if (now[i] != source[n].now[i]) key(i, 2 << n, now[i]);
     memcpy(source[n].now, now, sizeof now);
-    QUESTION_ANSWERED = 0xFF;                   /* it wants a word typed, which these cannot */
+    question_answered = 0xFF;                   /* it wants a word typed, which these cannot */
 }
 
 static void pads_find(void)
@@ -487,7 +482,7 @@ static void sound(void)
 
 static void on_frame(void)
 {
-    if (IN_ATTRACT == 0xFF) set_up = 1;
+    if (in_attract == 0xFF) set_up = 1;
     static int left_out;
     if (shakes) shakes--;
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }

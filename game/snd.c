@@ -1,5 +1,59 @@
 /* snd.c - music and sound effects, on an MT-32, an AdLib, a Sound Blaster or the PC's speaker */
 #include "x86.h"
+
+#define MT32_PARTS 0x5131               /* messages of 13 bytes, one for each part */
+#define MT32_EFFECT_PART 0x5199
+#define MIDI_IN 0x51AD                  /* what the MPU-401 said */
+#define TRACK_BUFFER 0x51C9
+#define DRIVER_NAME 0x50E2              /* SBDRIVER.DRV */
+#define TEXT_PRESS_S 0x50A7
+#define TEXT_PRESS_M 0x50C4
+#define OPERATORS 0x5A98                /* the two of each voice */
+#define OPERATORS_DRUMS 0x5AAA
+#define DRUM_SOUNDS 0x5518
+#define PLAIN_SOUND 0x54FC
+
+/* tables, by number of the song or the effect */
+#define song_file(n) V16(0x5AC2 + (n) * 2)      /* resources */
+#define speaker_song(n) V16(0x4F32 + (n) * 2)   /* where in PCMUS */
+#define speaker_effect(n) V16(0x4FEC + (n) * 2)
+#define speaker_test_effect(n) V16(0x5028 + (n) * 2)    /* as the options number them */
+#define mt32_effect(n) V8(0x4FCE + (n))
+#define sample_size(n) V16(0x4F92 + (n) * 2)
+#define FX_PLACES 0x5AFE                /* where the MT-32's effects are in their song: 4 bytes: place, if it repeats */
+/* for the AdLib: tables of each song, and where they go */
+#define SONG_COUNTS 0x5BCF
+#define SONG_VOICES 0x5BDB
+#define SONG_INSTRUMENTS 0x5BE7
+#define SONG_TRANSPOSE 0x5BF3
+#define song_has_drums(n) V8(0x5BFF + (n))
+#define VOICE_COUNTS 0x521F             /* voices_of */
+#define VOICES 0x5227                   /* voice_of */
+#define TRANSPOSE 0x5247
+#define drum_voice(note) V8(0x525F + (uint8_t)((note) - 0x23))
+/* and its notes: 16 steps for each semitone */
+#define bend_range V16(0x5275)
+#define note_pitch(semitone, at) V16(0x528B + (semitone) * 32 + ((at) * 2 & 0x1F))
+#define octave_of(note) V8(0x540B + (note))
+#define semitone_of(note) V8(0x546B + (note))
+#define operator_slot(n) V8(0x54CB + (n))
+#define deep_tremolo V8(0x5277)
+#define deep_vibrato V8(0x5278)
+#define keyboard_split V8(0x5279)
+#define voice_now V8(0x527B)
+#define pitch_note V8(0x527C)           /* what opl_pitch was asked for */
+#define pitch_bend V16(0x527D)
+#define pitch_on V8(0x527F)
+
+#define driver_file V16(0x4F50)
+#define swap_string V16(0x4F3E)
+#define track_unused V8(0x51AB)
+#define track_stopped V8(0x51AC)        /* FFh: the MPU-401 said so */
+#define track_beat V16(0x51F1)
+#define effects_from_midi V8(0x51DE)    /* 1: the ticks are for the MT-32's effects */
+#define notes_played(channel) V16(0x50FF + (channel) * 2)
+#define opl_unused V8(0x50F0)
+#define mpu_wait V16(0x51BF)            /* ticks still to come */
 #include "fight.h"
 #include "gme.h"
 
@@ -7,17 +61,13 @@ void sound_begin(void), sound_effects_end(void), midi_received(void);
 
 /* the cards, times 2: Sound Blaster has its effects with AdLib music. The last has them with an MT-32 */
 enum { NO_SOUND = 0, MT32 = 2, ADLIB = 4, SOUND_BLASTER = 6, SPEAKER = 8, MT32_AND_SB = 10 };
-#define sound_now V16(0x4F4E)
-#define does_both V8(0x5042)            /* FFh: music and effects at once */
-#define does_music V8(0x5043)           /* FFh: it is set for music, 0: for effects */
 #define with_opl V8(0x50EF)             /* the music goes to an AdLib and not to MIDI */
 
 #define song_loaded V8(0x5045)          /* FFh */
 #define song_res V16(0x4F40)
 #define song_seg V16(0x4F42)
 #define song_playing V8(0x51AA)         /* FFh */
-#define song_wait V16(0x4F4C)           /* ticks until the next event */
-#define EFFECTS_SONG 0xF412             /* all effects for the MT-32 are in one MIDI file */
+#define EFFECTS_SONG MIT_RFX             /* all effects for the MT-32 are in one MIDI file */
 
 /* the Sound Blaster's driver, SBDRIVER.DRV: a far call with bx: 3 begin, 6 play es:di, 8 stop, 9 end */
 #define DRIVER 0x9CD2                   /* its address, in the code segment */
@@ -27,7 +77,6 @@ enum { NO_SOUND = 0, MT32 = 2, ADLIB = 4, SOUND_BLASTER = 6, SPEAKER = 8, MT32_A
 #define SAMPLES 0x4F54                  /* resources */
 static void driver(uint16_t what) { bx = what; call_far(M16(lift_code_seg, DRIVER + 2), M16(lift_code_seg, DRIVER), 0); }
 
-#define fx_driver_on V8(0x5040)         /* FFh: the AdLib's effects (adl.c) get the ticks */
 void adlib_fx_begin(void), adlib_fx_end(void), adlib_fx_tick(void), adlib_fx_play(void);
 
 /* ---- the PC's speaker: words, a pitch (0 for none, FFFFh at the end) and how long ---- */
@@ -42,7 +91,7 @@ void song_free(void)
 {
     const uint16_t s = si;
     si = song_res;
-    res_remove();
+    regs_res_remove();
     song_loaded = 0;
     si = s;
 }
@@ -56,11 +105,11 @@ void song_load(void)
     mem_keep_choice();
     mem_dos_only();
     song_res = si;
-    res_load();
-    res_keep();
-    res_open();
+    regs_res_load();
+    regs_res_keep();
+    regs_res_open();
     song_seg = es;
-    res_close();
+    regs_res_close();
     mem_choice_back();
     song_loaded = 0xFF;
     es = e;
@@ -181,7 +230,7 @@ void mt32_message(void)
 
 // @lift A34B near junk ax bx dx si flags
 /* the eight parts */
-void mt32_parts(void) { for (int i = 0; i < 8; i++) { si = 0x5131 + i * 13; mt32_message(); } }
+void mt32_parts(void) { for (int i = 0; i < 8; i++) { si = MT32_PARTS + i * 13; mt32_message(); } }
 
 /* the effects have channels 1 and 9 */
 // @lift 9E0E near junk ax dx flags
@@ -325,9 +374,9 @@ void midi_song_begin(void)
     track_tempo = ax;
     track_begin();
     midi_uart();
-    V8(0x51AB) = 0;
-    V8(0x51AC) = 0;
-    V16(0x51BF) = 0;
+    track_unused = 0;
+    track_stopped = 0;
+    mpu_wait = 0;
     si = track_at;
     midi_number();
     track_at = si;
@@ -352,7 +401,7 @@ void midi_song(void)
 void midi_end(void)
 {
     song_playing = 0;
-    V8(0x51DE) = 0;
+    effects_from_midi = 0;
     midi_quiet_8();
     midi_reset();
 }
@@ -362,7 +411,6 @@ void midi_end_2(void) { midi_end(); }
 
 /* ---- what the MPU-401 sends when it plays by itself. The game never lets it ---- */
 #define received V16(0x51BD)            /* bytes after the first two */
-#define mpu_wait V16(0x51BF)            /* ticks still to come */
 
 static void mpu_nothing_more(void) { send(0); send(0xFC); }
 
@@ -419,15 +467,15 @@ static void mpu_wants_event(void)
 /* al came */
 void midi_received(void)
 {
-    di = 0x51AD;
+    di = MIDI_IN;
     SET8(es, di++, al);
     received = 0;
-    if (al == 0xFC) { V8(0x51AC) = 0xFF; return; }
+    if (al == 0xFC) { track_stopped = 0xFF; return; }
     if (al > 0xF7) return;
     if (al >= 0xF0) {
         if (song_playing) { mpu_wants_event(); return; }
         si = track_at;
-        if ((uint16_t)(si - 0x51C9) >= track_size || !(cx = M8(ds, si++))) { mpu_nothing_more(); return; }
+        if ((uint16_t)(si - TRACK_BUFFER) >= track_size || !(cx = M8(ds, si++))) { mpu_nothing_more(); return; }
         do send(M8(ds, si++)); while (--cx);
         track_at = si;
         return;
@@ -458,9 +506,9 @@ void midi_effect(void)
 {
     fx_now = ax;
     const uint8_t n = al * 4;
-    const uint16_t at = V16(0x5AFE + n) + 0x3B;
+    const uint16_t at = V16(FX_PLACES + n) + 0x3B;
     track_start = at;
-    fx_repeats = V16(0x5AFE + n + 2);
+    fx_repeats = V16(FX_PLACES + n + 2);
     midi_reset_1();
     midi_quiet_all();
     fx_at(0) = at;
@@ -537,20 +585,20 @@ void midi_effects_begin(void)
 {
     si = EFFECTS_SONG;
     song_load();
-    V8(0x51DE) = 1;                     /* the ticks are for effects */
-    V8(0x51AC) = 0;
-    V8(0x51AB) = 0;
-    V16(0x51BF) = 0;
+    effects_from_midi = 1;                     /* the ticks are for effects */
+    track_stopped = 0;
+    track_unused = 0;
+    mpu_wait = 0;
     fx_at(1) = 0; fx_at(0) = 0;
     fx_on(1) = 0; fx_on(0) = 0;
     fx_wait(1) = 0; fx_wait(0) = 0;
-    V16(0x51F1) = 0x60;
+    track_beat = 0x60;
     track_tempo = 0x78;
     midi_uart();
     midi_reset_1();
     midi_quiet_1();
     midi_reset_9();
-    si = 0x5199;
+    si = MT32_EFFECT_PART;
     mt32_message();
     song_wait = 1;
     song_playing = 0xFF;
@@ -599,7 +647,7 @@ void opl_clear(void)
 void opl_drums(void)
 {
     cl = 5;
-    opl(0xBD, V8(0x5277) << 7 | V8(0x5278) << 6 | with_drums << 5 | drums_on);
+    opl(0xBD, deep_tremolo << 7 | deep_vibrato << 6 | with_drums << 5 | drums_on);
 }
 
 // @lift A87A near junk ax dx flags
@@ -607,7 +655,7 @@ void opl_mode(void)
 {
     opl_drums();
     cl = 6;
-    opl(8, V8(0x5279) << 6);
+    opl(8, keyboard_split << 6);
 }
 
 // @lift A8AF near junk ax dx flags
@@ -615,19 +663,19 @@ void opl_mode(void)
 void opl_pitch(void)
 {
     const uint8_t voice = al, on = dl << 5;
-    V8(0x527B) = voice;
-    V8(0x527C) = bl;
-    V16(0x527D) = cx;
-    V8(0x527F) = on;
+    voice_now = voice;
+    pitch_note = bl;
+    pitch_bend = cx;
+    pitch_on = on;
     const int16_t bend = cx - 0x2000;
-    uint16_t p = bend ? (bend >> 5) * (int16_t)V16(0x5275) : 0;
+    uint16_t p = bend ? (bend >> 5) * (int16_t)bend_range : 0;
     p += (bl << 8) + 8;
     int16_t at = (int16_t)p >> 4;       /* in 16ths of a semitone */
     if (at < 0) at = 0;
     else if (at >= 0x5FF) at = 0x5FF;
     const uint16_t note = at >> 4;
-    int16_t f = V16(0x528B + V8(0x546B + note) * 32 + (at * 2 & 0x1F));
-    int8_t octave = V8(0x540B + note) - 1;
+    int16_t f = note_pitch(semitone_of(note), at);
+    int8_t octave = octave_of(note) - 1;
     if (f < 0) octave++;
     if (octave < 0) { octave++; f >>= 1; }
     cl = 5;
@@ -697,8 +745,8 @@ static const uint8_t operator_mask[14] = { 3, 15, 7, 15, 15, 1, 15, 15, 63, 1, 1
 /* the operator al of voice bl gets the values at si */
 void opl_operator(void)
 {
-    V8(0x527B) = bl;
-    const uint8_t slot = V8(0x54CB + al);
+    voice_now = bl;
+    const uint8_t slot = operator_slot(al);
     for (int i = 0; i < 14; i++) o(i) &= operator_mask[i];
     opl(0x40 + slot, o(0) << 6 | o(8));
     opl(0x60 + slot, o(3) << 4 | o(6));
@@ -708,13 +756,13 @@ void opl_operator(void)
 }
 
 // @lift A864 near junk ax dx flags
-void opl_feedback(void) { opl(0xC0 + V8(0x527B), o(2) << 1 | (o(12) ^ 1)); }
+void opl_feedback(void) { opl(0xC0 + voice_now, o(2) << 1 | (o(12) ^ 1)); }
 
 // @lift A77A near junk ax bx cx dx flags
 /* voice ax gets the sound at si, and di for its second operator */
 void voice_sound(void)
 {
-    const uint16_t s = si, v = ax, operators = (with_drums ? 0x5AAA : 0x5A98) + v * 2;
+    const uint16_t s = si, v = ax, operators = (with_drums ? OPERATORS_DRUMS : OPERATORS) + v * 2;
     al = V8(operators); bx = v;
     opl_operator();
     if ((int8_t)V8(operators + 1) >= 0) {
@@ -729,8 +777,8 @@ void voice_sound(void)
 // @lift A710 near junk ax bx cx dx si di flags
 void drum_sounds(void)
 {
-    static const uint16_t sound[5] = { 0x5518, 0x5534, 0x5542, 0x5550, 0x5550 };
-    di = 0x5518;
+    static const uint16_t sound[5] = { DRUM_SOUNDS, DRUM_SOUNDS + 28, DRUM_SOUNDS + 42, DRUM_SOUNDS + 56, DRUM_SOUNDS + 56 };
+    di = DRUM_SOUNDS;
     for (int i = 0; i < 5; i++) { si = sound[i]; ax = 6 + i; voice_sound(); }
 }
 
@@ -738,7 +786,7 @@ void drum_sounds(void)
 /* the same for all */
 void voice_sounds_reset(void)
 {
-    si = 0x54FC; di = 0x550A;
+    si = PLAIN_SOUND; di = PLAIN_SOUND + 14;
     for (int v = 0; v <= (with_drums ? 5 : 8); v++) { ax = v; voice_sound(); }
     if (with_drums) drum_sounds();
 }
@@ -783,11 +831,11 @@ void opl_song_play(void)
 {
     al -= 15;
     opl_song = ax;
-    song_table(0x5BCF, 0x521F, 8);
-    song_table(0x5BDB, 0x5227, 32);
-    song_table(0x5BE7, SONG_SOUNDS, 8);
-    song_table(0x5BF3, 0x5247, 9);
-    with_drums = V8(0x5BFF + opl_song);
+    song_table(SONG_COUNTS, VOICE_COUNTS, 8);
+    song_table(SONG_VOICES, VOICES, 32);
+    song_table(SONG_INSTRUMENTS, SONG_SOUNDS, 8);
+    song_table(SONG_TRANSPOSE, TRANSPOSE, 9);
+    with_drums = song_has_drums(opl_song);
     opl_clear();
     opl_mode();
     voice_sounds_reset();
@@ -828,8 +876,8 @@ static void opl_note_off(uint8_t channel)
 static void opl_note_on(uint8_t channel)
 {
     uint8_t v = 0;
-    V16(0x50FF + channel * 2)++;
-    if (with_drums && channel == 9) v = V8(0x525F + (uint8_t)(M8(es, si) - 0x23));
+    notes_played(channel)++;
+    if (with_drums && channel == 9) v = drum_voice(M8(es, si));
     else {
         const int n = voices_of(channel);
         if (!n) return;
@@ -853,7 +901,7 @@ void song_play(void)
 {
     if (!song_playing) { ax = 1; return; }
     if (!with_opl) {
-        if (V8(0x51DE)) midi_effects_play();
+        if (effects_from_midi) midi_effects_play();
         else midi_play();
         return;
     }
@@ -876,34 +924,34 @@ void sb_begin(void)
     mem_keep_choice();
     mem_dos_only();
     dx = 0; ax = SAMPLE_MOST;
-    mem_alloc_evict();
-    if (get_cf()) fatal(0x98C9);
+    regs_mem_alloc_evict();
+    if (get_cf()) fatal(0x98C9);        /* No space for SB sample buffer */
     sample_buffer = ax;
-    dx = 0x50E2;
-    file_open();
-    if (get_cf()) game_exit(0xD49);
-    V16(0x4F50) = ax;
+    dx = DRIVER_NAME;
+    regs_file_open();
+    if (get_cf()) game_exit(0xD49);     /* SBDRIVER.DRV missing */
+    driver_file = ax;
     bx = ax;
-    file_size();
+    regs_file_size();
     const uint16_t size = ax;
-    mem_alloc_evict();
+    regs_mem_alloc_evict();
     const uint16_t block = ax;
-    mem_lock_ax();
+    regs_mem_lock_ax();
     SET16(lift_code_seg, DRIVER, 0);
     SET16(lift_code_seg, DRIVER + 2, ax);
-    dx = ax; ax = 0; cx = size; bx = V16(0x4F50);
-    file_read();
-    bx = V16(0x4F50);
-    file_close();
+    dx = ax; ax = 0; cx = size; bx = driver_file;
+    regs_file_read();
+    bx = driver_file;
+    regs_file_close();
     ax = block;
-    mem_unlock_same_ax();
+    regs_mem_unlock_same_ax();
     mem_choice_back();
     driver(3);
-    di = SAMPLES;
-    res_load_list();
+    di = SOUND_FILES;
+    regs_res_load_list();
     sample_playing = 0;
     with_opl = 1;
-    V8(0x50F0) = 0;
+    opl_unused = 0;
     does_both = 0xFF;
 }
 
@@ -918,11 +966,11 @@ static void sample_play(uint16_t too_big)
 {
     const uint8_t n = al;
     sample_stop();
-    si = V16(SAMPLES + n * 2);
-    cx = V16(0x4F92 + n * 2);
+    si = V16(SOUND_FILES + n * 2);
+    cx = sample_size(n);
     if (cx >= SAMPLE_MOST) fatal(too_big);
     ax = sample_buffer;
-    res_copy();
+    regs_res_copy();
     es = sample_buffer;
     di = 0x1A;                          /* past the header of the VOC file */
     driver(6);
@@ -934,11 +982,11 @@ static void sample_play(uint16_t too_big)
 // @lift 9892 near junk ax bx cx dx si flags
 void mt32_begin(void)
 {
-    V8(0x51DE) = 0;
+    effects_from_midi = 0;
     if (song_loaded == 0xFF) song_free();
     midi_quiet_all();
     with_opl = 0;
-    V8(0x50F0) = 0;
+    opl_unused = 0;
     does_both = 0;
     does_music = 0xFF;
 }
@@ -949,14 +997,14 @@ void mt32_and_sb_begin(void)
     mt32_begin();
     sb_begin();
     with_opl = 0;
-    V8(0x50F0) = 0;
+    opl_unused = 0;
 }
 
 // @lift 993B near junk flags
 void adlib_begin(void)
 {
     with_opl = 1;
-    V8(0x50F0) = 0;
+    opl_unused = 0;
     does_both = 0;
     does_music = 0xFF;
 }
@@ -974,7 +1022,7 @@ void speaker_begin(void)
 void sound_begin(void)
 {
     const uint8_t card = bl;
-    V8(0x5044) = 0;                     /* set while a tick is played */
+    song_busy = 0;                     /* set while a tick is played */
     song_loaded = 0;
     bx = card;
     switch (card) {
@@ -1015,11 +1063,11 @@ void sb_end(void)
     sample_stop();
     driver(9);
     es = M16(lift_code_seg, DRIVER + 2);
-    mem_free();
+    regs_mem_free();
     es = sample_buffer;
-    mem_free();
-    di = SAMPLES;
-    res_remove_list();
+    regs_mem_free();
+    di = SOUND_FILES;
+    regs_res_remove_list();
     song_end();
 }
 
@@ -1105,14 +1153,14 @@ void music_back(void)
 /* ---- to be played ---- */
 
 // @lift 9A9A near junk ax bx dx flags
-void mt32_sound(void) { al = V8(0x4FCE + al); midi_effect(); }
+void mt32_sound(void) { al = mt32_effect(al); midi_effect(); }
 
 // @lift 9AA2 near junk ax bx cx dx si di bp es flags
 /* (_sfxPlay) */
-void sb_sound(void) { sample_play(0x9ACC); }
+void sb_sound(void) { sample_play(0x9ACC); } /* SFX too big */
 
 // @lift 9AED near junk ax bx si flags
-void speaker_sound(void) { speaker_play(V16(0x4FEC + al * 2), 1); }
+void speaker_sound(void) { speaker_play(speaker_effect(al), 1); }
 
 // @lift 9B0E near junk ax bx cx dx si di bp es flags
 void adlib_sound(void) { if (!al) al = 5; adlib_fx_play(); }
@@ -1140,10 +1188,10 @@ void mt32_sound_test(void) { midi_effect(); }
 
 // @lift 9B52 near junk ax bx cx dx si di bp es flags
 /* (_sfxPlayFixed) */
-void sb_sound_test(void) { sample_play(0x9B7C); }
+void sb_sound_test(void) { sample_play(0x9B7C); } /* SFX too big */
 
 // @lift 9B9D near junk ax bx si flags
-void speaker_sound_test(void) { speaker_play(V16(0x5028 + al * 2), 1); }
+void speaker_sound_test(void) { speaker_play(speaker_test_effect(al), 1); }
 
 // @lift 9BBE near junk ax bx cx dx si di bp es flags
 void adlib_sound_test(void) { al++; adlib_fx_play(); }
@@ -1183,7 +1231,7 @@ void music_stop(void)
 void song_read(void)
 {
     song_playing = 0;
-    si = V16(0x5AC2 + (with_opl ? song_opl : song_midi) * 2);
+    si = song_file(with_opl ? song_opl : song_midi);
     song_load();
 }
 
@@ -1195,11 +1243,11 @@ void song_read_2(void) { song_read(); }
 void music_play(void)
 {
     if (!sound_now || (does_both != 0xFF && does_music != 0xFF)) return;
-    if (sound_now == SPEAKER) { speaker_play(V16(0x4F32 + al * 2), 0); return; }
+    if (sound_now == SPEAKER) { speaker_play(speaker_song(al), 0); return; }
     song_midi = al;
     song_opl = al + 15;
     song_read();
-    V16(0x51F1) = 0x60;
+    track_beat = 0x60;
     if (with_opl) { ax = song_opl; opl_song_play(); }
     else { midi_quiet_all(); ax = song_midi; midi_song(); }
 }
@@ -1211,7 +1259,7 @@ void music_play(void)
 /* the key to press */
 void music_text_set(void)
 {
-    si = does_music == 0xFF ? 0x50A7 : 0x50C4;
+    si = does_music == 0xFF ? TEXT_PRESS_S : TEXT_PRESS_M;
     for (int i = 0; i < 29; i++) V8(SWAP_TEXT + i) = V8(si + i);
 }
 
@@ -1222,17 +1270,17 @@ void music_text(void)
     if (!sound_now) return;
     music_text_set();
     bp = CLEAR | FONT_LARGE; cx = 20; dx = 168; si = SWAP_TEXT;
-    str_add();
-    if (get_cf()) fatal(0x97CC);
-    V16(0x4F3E) = ax;
+    regs_str_add();
+    if (get_cf()) fatal(0x97CC);        /* Out of string space */
+    swap_string = ax;
 }
 
 // @lift 97D6 near junk ax flags
 void music_text_off(void)
 {
     if (!sound_now) return;
-    ax = V16(0x4F3E);
-    str_remove();
+    ax = swap_string;
+    regs_str_remove();
 }
 
 // @lift 97E4 near junk ax bx cx dx si di bp es flags

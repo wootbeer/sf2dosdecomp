@@ -2,6 +2,11 @@
 #include "x86.h"
 #include "fight.h"
 
+/* by fighter */
+#define hold_push(f) V16(0x296 + (f))   /* how far his second hold throws the other back */
+#define jump_rise(f) V16(0x2AE + (f))
+#define jump_speed(f) V16(0x2C6 + (f))
+
 #define player_flags p_flags(di)
 
 // @lift 1317 near
@@ -35,7 +40,7 @@ void floor_reached(void)
 {
     int16_t x = cx + V16(di), y = dx + V16(di + 2), floor = 200;
     uint8_t move = obj8(OBJ_MOVE);
-    if (stage == 0x18 && !(move >= 0x34 && move <= 0x37)) {
+    if (stage == CARS && !IS_SPECIAL(move)) {
         if ((int16_t)obj16(0x28) < 0) { set_cf(0); set_zf(0); return; }
         if (x >= 123 && x < 251) floor = 152;
     }
@@ -64,7 +69,7 @@ void push_back(void)
     uint16_t other = V16(bx + 4);
     obj8(0x38) |= 0x80;
     al = V8(other + OBJ_MOVE);
-    cx = al == 0x2D ? V16(0x296 + V8(other + OBJ_FIGHTER)) : 18;
+    cx = al == MOVE_HOLD_2 ? hold_push(V8(other + OBJ_FIGHTER)) : 18;
     if (!(obj8(OBJ_FACING) & 4)) cx = -cx;
     obj16(0x24) = cx;
     obj8(0x34) = 0;
@@ -103,9 +108,9 @@ void ani_byte_3(void)
     uint16_t s = si, e = es;
     ax = si;
     si = fighter_animations(obj8(OBJ_FIGHTER));
-    res_open();
+    regs_res_open();
     al = M8(es, V16(s + 0x20) + 3);
-    res_close();
+    regs_res_close();
     si = s; es = e;
 }
 
@@ -117,7 +122,7 @@ void ani_frame(void)
     uint16_t s = si, e = es, ani = obj16(0x20);
     si = fighter_animations(obj8(OBJ_FIGHTER));
     ax = s;
-    res_open();
+    regs_res_open();
     uint16_t frame = M16(es, ani) + V8(s + 0x32);
     uint8_t kind = M8(es, ani + 2), flags = M8(es, frame + 3);
     player_flags = (player_flags & ~0x20) | (kind & 0x20);
@@ -128,7 +133,7 @@ void ani_frame(void)
     al = M8(es, frame);
     V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~8) | (flags & 8);
     V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~4) | (V8(s + OBJ_FACING) ^ ah);
-    res_close();
+    regs_res_close();
     si = s; es = e;
 }
 
@@ -138,10 +143,10 @@ void ani_get_flags(void)
 {
     uint16_t s = si;
     si = fighter_animations(obj8(OBJ_FIGHTER));
-    res_open();
+    regs_res_open();
     ax = M8(es, V16(s + OBJ_ANI) + 2);
-    if (!ax) fatal(0x0C50);
-    res_close();
+    if (!ax) fatal(0x0C50);             /* Zero flags - have a look at DI */
+    regs_res_close();
     si = s;
 }
 
@@ -159,7 +164,7 @@ void ani_move(void)
 {
     const uint16_t s = si, a = ax, ani = obj16(OBJ_ANI);
     si = fighter_animations(obj8(OBJ_FIGHTER));
-    res_open();
+    regs_res_open();
     uint16_t first = M16(es, ani), frame = first + V8(s + OBJ_FRAME);
     uint8_t kind = M8(es, ani + 2), pose = M8(es, frame), flags = M8(es, frame + 3);
     cx = (int8_t)M8(es, frame + 1);
@@ -175,12 +180,11 @@ void ani_move(void)
     V8(s + OBJ_FLAGS) = (V8(s + OBJ_FLAGS) & ~4) | (V8(s + OBJ_FACING) ^ (flags & 4));
     V8(s + OBJ_FRAME) = frame - first;
     V8(s + OBJ_POSE) = pose;
-    res_close();
+    regs_res_close();
     si = s; ax = a;
 }
 
 /* ---- the parts of a fighter: two sprites and a shadow ---- */
-#define NO_SPRITE 0xF33A
 
 // @lift 09CF near junk cx dx bx si di bp es flags
 /* show the part si of the fighter it goes with: the sprite at bp (0 or 8) in his pose */
@@ -191,19 +195,19 @@ void part_show(void)
     ah = V8(fighter + OBJ_FIGHTER);
     al = V8(fighter + OBJ_POSE);
     ch = V8(fighter + OBJ_ACTION);
-    if (al >= 0xC8) fatal(0x09E7);
+    if (al >= 0xC8) fatal(0x09E7);      /* Illegal frame ID */
     const uint16_t pose = al * 42, p = pose + bp, poses = fighter_poses(ah);
     obj16(OBJ_FLAGS) = (obj16(OBJ_FLAGS) & ~0xC) | (V16(fighter + OBJ_FLAGS) & 0xC);
     si = poses;
-    res_open();
+    regs_res_open();
     uint16_t y = M16(es, p + 4);
-    if (M16(es, p) != NO_SPRITE && M16(es, p + 8) != NO_SPRITE && (V16(s + OBJ_FLAGS) & OBJ_FLIP_Y)) {
+    if (M16(es, p) != SPR_BLANKSPR && M16(es, p + 8) != SPR_BLANKSPR && (V16(s + OBJ_FLAGS) & OBJ_FLIP_Y)) {
         si = M16(es, pose);
-        sprite_size_cx();
+        regs_sprite_size_cx();
         y = -dx;
         if (bp) {
             si = M16(es, pose + 8);
-            sprite_size_cx();
+            regs_sprite_size_cx();
             y = M16(es, pose + 4) - M16(es, pose + 12) - dx;
         }
         y += 16;
@@ -212,12 +216,12 @@ void part_show(void)
     V16(s) = M16(es, p + (V16(s + OBJ_FLAGS) & OBJ_FLIP_X ? 6 : 2));
     V16(s + OBJ_FLAGS) &= ~OBJ_SHOWN;
     ax = M16(es, p);
-    if (ax != NO_SPRITE && !(V16(fighter + OBJ_FLAGS) & OBJ_ASLEEP)) {
+    if (ax != SPR_BLANKSPR && !(V16(fighter + OBJ_FLAGS) & OBJ_ASLEEP)) {
         V16(s + 4) = ax;
         V16(s + OBJ_FLAGS) |= OBJ_SHOWN;
     }
     si = poses;
-    res_close();
+    regs_res_close();
 }
 
 // @lift 09C1 near junk cx dx bx si di bp es flags
@@ -342,16 +346,16 @@ static void new_action(void)
         obj8(OBJ_ANI_FLAGS) |= ANI_FLIES;
         cx = 0;
         if (al != MOVE_JUMP) {
-            cx = V16(0x2C6 + obj8(OBJ_FIGHTER));
+            cx = jump_speed(obj8(OBJ_FIGHTER));
             if (al == MOVE_JUMP_LEFT) { cx = -cx; back = left; }
             else back = !left;
         }
         obj16(0x24) = cx;
         obj8(OBJ_FRAME) = back ? 0x1C : 0;      /* a jump back is shown last frame first */
         obj8(OBJ_FLIP) = back ? -4 : 4;
-        dx = V16(0x2AE + obj8(OBJ_FIGHTER)); ax = 0;
+        dx = jump_rise(obj8(OBJ_FIGHTER)); ax = 0;
         set_rise();
-    } else if (al >= 0x18 && al <= 0x27) {
+    } else if (al >= MOVE_AIR_FIRST && al <= MOVE_AIR_LAST) {
         ah = 4;
         obj8(OBJ_FRAME) = 0;
         obj8(OBJ_FLIP) = 4;
@@ -389,7 +393,7 @@ static void step_flight(void)
         flags |= ANI_ENDED;
     } else {
         p_flags2(di) |= P2_LANDED;
-        play_sound(4);
+        play_sound(SOUND_BLOCK);
         uint16_t c = cx, d = dx, s = si;
         si = p_obj(bx);
         damage();
@@ -410,7 +414,7 @@ static int step_leap(void)
         ani_move();
         turn_move(1);
         uint16_t b = bx, d = dx, p = bp;
-        gfx_line_steps_from_0();
+        regs_gfx_line_steps_from_0();
         obj16(0x24) = bx; obj16(0x22) = ax;
         obj16(0x28) = cx; obj16(0x26) = dx;
         obj16(OBJ_STEPS) = bp;
@@ -445,7 +449,7 @@ static void step_end(void)
     if (p_flags2(di) & P2_LANDED) p_wait(di) = p_block_wait(di) = 0;
     if (p_flags2(bx) & P2_HURT_AFTER) {
         if (p_flags2(bx) & P2_CARRIED) {
-            play_sound(6);
+            play_sound(SOUND_CHUCK);
             hurt_other();
             p_flags2(bx) &= ~P2_CARRIED;
         }
@@ -497,7 +501,7 @@ void ani_step(void)
             if (p_freeze(di)) { p_freeze(di)--; return; }
         } else if (!(p_flags2(di) & P2_HURT_AFTER) && !(obj8(OBJ_ANI_FLAGS) & ANI_FLIES)) {
             uint16_t other = p_obj(bx);
-            cl = V8(other + OBJ_FIGHTER) == 0 && V8(other + OBJ_MOVE) == 0x2D ? 0x24 : 0x20;
+            cl = V8(other + OBJ_FIGHTER) == KEN && V8(other + OBJ_MOVE) == MOVE_HOLD_2 ? 0x24 : 0x20;
             if (obj8(OBJ_FRAME) == cl) {        /* let go */
                 push_back();
                 p_flags(bx) &= ~P_ATTACKS;
@@ -506,7 +510,7 @@ void ani_step(void)
         }
         /* slower while he holds the other */
         int16_t wait = !(p_flags2(bx) & P2_THROWN) ? 5 : p_flags2(bx) & P2_FALLS ? 7 : 6;
-        if (obj8(OBJ_ACTION) != 0x18) wait -= obj8(OBJ_ACTION) == 0x10 ? 2 : 1;
+        if (obj8(OBJ_ACTION) != ACTION(ACT_STAND)) wait -= obj8(OBJ_ACTION) == ACTION(ACT_WALK) ? 2 : 1;
         wait -= 5;
         ax = wait < 0 ? 0 : wait;
         p_freeze(di) = al;

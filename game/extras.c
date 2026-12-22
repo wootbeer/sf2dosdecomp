@@ -1,95 +1,40 @@
-/* extras.c - what else is drawn over the stage, and the sizes of sprites */
-#include "x86.h"
+/* extras.c - what else is drawn over the stage: texts, shadows, the health bars. Each has a record that points at two
+ * routines, one that draws it and one that puts back what was there. And the sizes of sprites */
+#include "memory.h"
+#include "lib_own.h"
 
-/* What else to draw over the stage: each one points at two routines, one to draw it and one to put
- * back what was there. */
-#define EXTRAS 0x259E
 #define EXTRA_COUNT 16
+#define extra_at(i) V16(0x259E + (i) * 2)       /* the record, 0: none */
+enum { TO_DRAW = 0, TO_RESTORE = 2 };
 
-// @lift 4084 near
-void extras_clear(void)
-{
-    for (int i = 0; i < EXTRA_COUNT; i++) SET16(data_seg, EXTRAS + i * 2, 0);
-    ax = cx = 0;
-    di = EXTRAS + EXTRA_COUNT * 2;
-    es = data_seg;
-    flags_logic(0);
-}
+// @lift 4084 near junk ax cx di es flags
+void extras_clear(void) { for (int i = 0; i < EXTRA_COUNT; i++) extra_at(i) = 0; }
 
-// @lift 4093 near
-/* add the one at ax: ax is its place in the list. Carry: no room */
-void extras_add(void)
+uint16_t extras_add(uint16_t routines)
 {
-    for (uint16_t e = EXTRAS; e < EXTRAS + EXTRA_COUNT * 2; e += 2)
-        if (!V16(e)) {
-            V16(e) = ax;
-            ax = e;
-            flags_logic(0);
-            return;
+    for (int i = 0; i < EXTRA_COUNT; i++)
+        if (!extra_at(i)) {
+            extra_at(i) = routines;
+            return 0x259E + i * 2;
         }
-    set_cf(1); set_zf(0);
+    return 0;
 }
 
-/* call routine `which` of the one at e, if it has it */
-static void extra_call(uint16_t e, int which)
+static void run(int i, int which)
 {
-    ax = V16(e);
-    flags_logic(ax);
-    if (!ax) return;
-    di = ax;
-    ax = V16(di + which * 2);
-    flags_logic(ax);
-    if (ax) call_asm(ax);
+    if (extra_at(i) && V16(extra_at(i) + which)) run_extra(V16(extra_at(i) + which));
 }
 
-// @lift 40B0 near junk bx dx di bp es flags
-/* the first routine of each, in order */
-void extras_draw(void)
-{
-    uint16_t a = ax, c = cx, s = si;
-    for (int i = 0; i < EXTRA_COUNT; i++) {
-        cx = EXTRA_COUNT - i;
-        si = EXTRAS + (i + 1) * 2;
-        extra_call(EXTRAS + i * 2, 0);
-    }
-    ax = a; cx = c; si = s;
-}
+void extras_draw(void) { for (int i = 0; i < EXTRA_COUNT; i++) run(i, TO_DRAW); }
+void extras_restore(void) { for (int i = EXTRA_COUNT - 1; i >= 0; i--) run(i, TO_RESTORE); }
 
-// @lift 40D2 near junk bx dx di bp es flags
-/* the second routine of each, last to first */
-void extras_restore(void)
-{
-    uint16_t a = ax, c = cx, s = si;
-    for (int i = EXTRA_COUNT - 1; i >= 0; i--) {
-        cx = i + 1;
-        si = EXTRAS + i * 2;
-        extra_call(si, 1);
-    }
-    ax = a; cx = c; si = s;
-}
+#define SPRITE_MOST 0x5600              /* pixels */
 
-// @lift 3F05 near
-/* al, bl: the width and height of the sprite si. Carry: it is too big */
-void sprite_size(void)
+int sprite_size(uint16_t res, uint16_t *w, uint16_t *h)
 {
-    uint16_t e = es;
-    ah = 0; bh = 0;
-    flags_logic(0);
-    res_open();
-    al = M8(es, 0);
-    bl = M8(es, 1);
-    res_close();
-    uint16_t size = al * bl;
-    set_cf(size >= 0x5600); set_zf(size == 0x5600);
-    es = e;
-}
-
-// @lift 3EF9 near
-/* the same, in cx and dx */
-void sprite_size_cx(void)
-{
-    uint16_t a = ax, b = bx;
-    sprite_size();
-    cx = ax; dx = bx;
-    ax = a; bx = b;
+    const uint16_t seg = res_open(res);
+    *w = M8(seg, 0);
+    *h = M8(seg, 1);
+    res_close(res);
+    return *w * *h >= SPRITE_MOST;
 }

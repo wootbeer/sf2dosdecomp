@@ -5,16 +5,35 @@
 #include "gme.h"
 #include "resume.h"
 
+#define CONFIG_NAME 0x33B0              /* CONFIG.SF2 */
+#define MENU_TEXTS 0x43DE               /* the addresses of the texts, 0 ends them */
+#define TEXT_CODED_BY 0x32F4
+#define TEXT_CREATIVE 0x331C
+#define TEXT_COPYRIGHT 0x3340
+#define TEXT_RIGHTS 0x3369
+#define TEXT_TRADEMARK 0x338F
+
 #define quit_code 0x003E                /* far: put the machine back, show the message dx and end */
 #define config_file V16(0x3088)
-#define CONFIG 0x2F08                   /* saved: the controls and the sound card */
+#define card_sprite(card) V16(0x3200 + (card))
+#define options_card_sprite V16(0x3174)         /* what the options show */
+#define INTRO_FILES 0x3840
+/* how the two of the intro move */
+#define INTRO_RUN 0x73B4
+#define INTRO_LEFT_PATH 0x37BA
+#define INTRO_RIGHT_PATH 0x37DE
+#define INTRO_LEFT_PATH_2 0x3802
+/* texts */
+#define TEXT_CHEAT_FIGHTERS 0x32D3      /* 3months */
+#define TEXT_CHEAT_HEALTH 0x32DB        /* jenniemarie */
+#define TEXT_PLEASE_WAIT 0x340A
+#define TEXT_LOADING 0x3416
+#define TEXT_CALIBRATE 0x457A           /* press F1 to */
 #define CONFIG_SIZE 0x2F
-#define sound_card V8(0x2F36)           /* times 2 */
 #define demo_length V16(0x308A)         /* frames left */
 #define typed_at V16(0x308C)
 #define TYPED 0x32E7                    /* what was typed while paused */
 #define TYPED_KEY 0x40                  /* al: a key, and not a button */
-#define opl_plays V8(0x5042)            /* FFh: music and effects at once (Sound Blaster) */
 
 /* end with the message at `message` in the errors segment */
 void game_exit(uint16_t message)
@@ -29,26 +48,26 @@ void game_exit(uint16_t message)
 /* wait ax halves of a second */
 void wait_for(void)
 {
-    countdown_start();
-    while (V8(0x169E) != 0xFF) idle();
+    regs_countdown_start();
+    while (countdown_done != 0xFF) idle();
     countdown_stop();
 }
 
 /* wait ax halves of a second, or for a button, or if keys for any key. al: which */
 static void wait_or_press(int keys, int reset)
 {
-    ctl_stop();
-    countdown_start();
+    regs_ctl_stop();
+    regs_countdown_start();
     ctl_paused = 0;
     for (;;) {
         al = 0;
-        if (V8(0x169E) == 0xFF) break;
+        if (countdown_done == 0xFF) break;
         ctl_none();
-        ctl_buttons_or_enter();
+        regs_ctl_buttons_or_enter();
         if (!al) {
-            if (reset) ctl_reset_keys();
+            if (reset) regs_ctl_reset_keys();
             if (keys) {
-                key_any();
+                regs_key_any();
                 if (!get_zf()) al = TYPED_KEY;
             }
         }
@@ -67,11 +86,11 @@ void pause_for(void) { wait_or_press(in_attract == 0xFF, 0); }
 void picture(uint16_t res, uint16_t palette)
 {
     ax = 320; bx = 200; cx = 0; dx = 0; si = res;
-    gfx_draw_res();
-    res_remove();
+    regs_gfx_draw_res();
+    regs_res_remove();
     si = palette; bx = 0x70; cx = 0x90;
-    pal_load();
-    res_remove();
+    regs_pal_load();
+    regs_res_remove();
     gfx_show();
     fade_in();
 }
@@ -80,12 +99,12 @@ void picture(uint16_t res, uint16_t palette)
 /* the large logo */
 void logo_background(void)
 {
-    cx = 16; dx = 0; ax = 288; bx = 128; si = 0xF33B;
-    gfx_draw_res();
-    res_remove();
-    si = 0xF2B0; bx = 0x70; cx = 0x90;
-    pal_load();
-    res_remove();
+    cx = 16; dx = 0; ax = 288; bx = 128; si = LIN_SF2BLOGO;
+    regs_gfx_draw_res();
+    regs_res_remove();
+    si = PAL_SF2BLOGO; bx = 0x70; cx = 0x90;
+    regs_pal_load();
+    regs_res_remove();
 }
 
 // @lift 59E9 near junk flags
@@ -93,9 +112,9 @@ void logo_background(void)
 void pal_general(void)
 {
     uint16_t b = bx, c = cx, s = si;
-    si = 0xF2B8; bx = 0; cx = 0x20;
-    pal_load();
-    res_remove();
+    si = PAL_GENERAL; bx = 0; cx = 0x20;
+    regs_pal_load();
+    regs_res_remove();
     si = s; cx = c; bx = b;
 }
 
@@ -104,14 +123,14 @@ void pal_general(void)
 void credits_screen(void)
 {
     static const uint16_t line[5][3] = {
-        { 4, 146, 0x32F4 }, { 20, 155, 0x331C }, { 0, 173, 0x3340 }, { 12, 182, 0x3369 }, { 32, 191, 0x338F } };
-    key_clear_all();
-    ctl_stop();
+        { 4, 146, TEXT_CODED_BY }, { 20, 155, TEXT_CREATIVE }, { 0, 173, TEXT_COPYRIGHT }, { 12, 182, TEXT_RIGHTS }, { 32, 191, TEXT_TRADEMARK } };
+    regs_key_clear_all();
+    regs_ctl_stop();
     screen_clear();
     logo_background();
     for (int i = 0; i < 5; i++) {
         bp = CLEAR | FONT_SMALL; cx = line[i][0]; dx = line[i][1]; si = line[i][2];
-        font_text();
+        regs_font_text();
     }
     gfx_show();
     fade_in();
@@ -124,7 +143,7 @@ void credits_screen(void)
 void drugs_screen(void)
 {
     fade_out();
-    picture(0xF352, 0xF2C7);
+    picture(LIN_DRUGSPIC, PAL_DRUGSPIC);
     ax = 10;
     wait_or_press(1, 1);
 }
@@ -134,16 +153,16 @@ void drugs_screen(void)
 void high_scores_screen(void)
 {
     fade_out();
-    ax = 6; back_load();
+    ax = 6; regs_back_load();
     extras_clear();
-    ax = 320; bx = -32; back_frame();
-    back_palette();
-    back_close();
+    ax = 320; bx = -32; regs_back_frame();
+    regs_back_palette();
+    regs_back_close();
     high_scores_show();
-    bx = 0x70; cx = 0x90; dx = 50; pal_keep_and_dim();
+    bx = 0x70; cx = 0x90; dx = 50; regs_pal_keep_and_dim();
     gfx_show();
     music_stop();
-    res_free_all();
+    regs_res_free_all();
     fade_in();
     ax = 10;
     pause_for();
@@ -168,12 +187,12 @@ void intro_run(void)
 {
     bx = i_at;
     di = i_moves;
-    V16(si) = i_x + (int8_t)V8(bx + di);
-    V16(si + 2) = 200 + title_y + i_y + (int8_t)V8(bx + di + 1);
+    obj_x = i_x + (int8_t)V8(bx + di);
+    obj_y = 200 + title_y + i_y + (int8_t)V8(bx + di + 1);
     if (i_wait && !--i_wait) {
         uint8_t wait = i_every;
         if (wait != 1) {
-            int16_t left = 7 - V16(0x1694);     /* fewer on a slow computer */
+            int16_t left = 7 - frame_time;     /* fewer on a slow computer */
             wait = left <= 0 ? 1 : left;
         }
         i_wait = wait;
@@ -191,16 +210,16 @@ void intro_move(void)
     const uint16_t c = cx;
     do {
         frame_begin();
-        obj_wipe_all();
-        obj_frame();
+        regs_obj_wipe_all();
+        regs_obj_frame();
         gfx_wait_retrace();
         gfx_show();
         frame_end();
         ctl_none();
-        ctl_buttons_or_enter();
+        regs_ctl_buttons_or_enter();
         if (al) break;
-        ctl_reset_keys();
-        key_any();
+        regs_ctl_reset_keys();
+        regs_key_any();
         if (!get_zf()) { al = TYPED_KEY; break; }
         al = 0;
         idle();
@@ -212,7 +231,7 @@ void intro_move(void)
 static void intro_object(uint16_t at, uint16_t sprite, int x, int y, uint8_t wait, uint8_t every, uint16_t moves)
 {
     si = at;
-    V16(si + 4) = sprite;
+    obj_sprite = sprite;
     i_x = x; i_y = y;
     i_wait = wait; i_every = every;
     i_at = 0;
@@ -225,27 +244,27 @@ static void intro_title(void)
     title_speed = 1;
     for (;;) {
         frame_begin();
-        ax = 320; bx = 200; cx = 0; dx = title_y; si = 0xF33F; gfx_draw_res();
-        dx = title_y + 200; si = 0xF340; gfx_draw_res();
-        ax = 0; bp = 0x5050; cx = 92; dx = title_y + 46; si = 0xF2D8; sprite_draw();
-        obj_frame_no_keep();
+        ax = 320; bx = 200; cx = 0; dx = title_y; si = LIN_INTROTOP; regs_gfx_draw_res();
+        dx = title_y + 200; si = LIN_INTROBOT; regs_gfx_draw_res();
+        ax = 0; bp = 0x5050; cx = 92; dx = title_y + 46; si = SPR_SF2SLOGO; regs_sprite_draw();
+        regs_obj_frame_no_keep();
         gfx_wait_retrace();
         gfx_mark_all();
         gfx_show();
         frame_end();
-        ctl_reset_keys();
-        key_any();
+        regs_ctl_reset_keys();
+        regs_key_any();
         if (!get_zf()) { al = TYPED_KEY; return; }
         ctl_none();
-        ctl_buttons_or_enter();
+        regs_ctl_buttons_or_enter();
         if (al) return;
         if (!title_y) break;
-        if (V16(0x1694) > title_speed) title_speed = V16(0x1694);
+        if (frame_time > title_speed) title_speed = frame_time;
         title_y += title_speed;
         if ((int16_t)title_y > 0) title_y = 0;
         idle();
     }
-    ax = 25; bx = 0x70; cx = 0x90; pal_fade_out_part();
+    ax = 25; bx = 0x70; cx = 0x90; regs_pal_fade_out_part();
     ax = 10;
     pause_for();
 }
@@ -254,41 +273,41 @@ static void intro_title(void)
 /* al: what was pressed */
 void intro(void)
 {
-    static const uint16_t palette[4][3] = { { 0xF2B5, 0x70, 0x90 }, { 0xF2AF, 0x50, 0x10 }, { 0xF2B4, 0x30, 0x10 }, { 0xF2B3, 0x40, 0x10 } };
-    key_clear_all();
-    ctl_stop();
+    static const uint16_t palette[4][3] = { { PAL_INTROBOT, 0x70, 0x90 }, { PAL_SF2SLOGO, 0x50, 0x10 }, { PAL_INTROPL1, 0x30, 0x10 }, { PAL_INTROPR1, 0x40, 0x10 } };
+    regs_key_clear_all();
+    regs_ctl_stop();
     ctl_paused = 0;
     fade_out();
-    di = 0x3840; res_load_list();
-    obj_restart();
-    for (int i = 0; i < 4; i++) { si = palette[i][0]; bx = palette[i][1]; cx = palette[i][2]; pal_load(); }
-    ax = 320; bx = 200; cx = 0; dx = 0; si = 0xF340; gfx_draw_res();
+    di = INTRO_FILES; regs_res_load_list();
+    regs_obj_restart();
+    for (int i = 0; i < 4; i++) { si = palette[i][0]; bx = palette[i][1]; cx = palette[i][2]; regs_pal_load(); }
+    ax = 320; bx = 200; cx = 0; dx = 0; si = LIN_INTROBOT; regs_gfx_draw_res();
     title_y = -200;
-    di = 0x73B4; obj_add();
+    di = INTRO_RUN; regs_obj_add();
     intro_1 = si;
     obj16(OBJ_COLOURS) = 0x3030;
-    intro_object(si, 0xF2F1, -5, 120, 4, 4, 0x37BA);
-    di = 0x73B4; obj_add();
+    intro_object(si, SPR_INTROPL1, -5, 120, 4, 4, INTRO_LEFT_PATH);
+    di = INTRO_RUN; regs_obj_add();
     intro_2 = si;
     obj16(OBJ_COLOURS) = 0x4040;
-    intro_object(si, 0xF2EF, 207, 112, 4, 4, 0x37DE);
-    obj_frame();
+    intro_object(si, SPR_INTROPR1, 207, 112, 4, 4, INTRO_RIGHT_PATH);
+    regs_obj_frame();
     gfx_show();
     fade_in();
     intro_landed = 0;
     intro_move();
     if (!al) {
-        intro_object(intro_1, 0xF2F0, 0, 55, 1, 1, 0x3802);
+        intro_object(intro_1, SPR_INTROPL2, 0, 55, 1, 1, INTRO_LEFT_PATH_2);
         si = intro_2;
-        V16(si + 4) = 0xF2EE;
+        obj_sprite = SPR_INTROPR2;
         i_x = 98; i_y = 104; i_wait = 0;
         intro_landed = 0;
         intro_move();
     }
-    if (!al) { obj_forget_behind(); intro_title(); }
+    if (!al) { regs_obj_forget_behind(); intro_title(); }
     const uint16_t pressed = ax;
-    di = 0x3840; res_remove_list();
-    obj_close();
+    di = INTRO_FILES; regs_res_remove_list();
+    regs_obj_close();
     fade_out();
     ax = pressed;
     flags_al();
@@ -301,10 +320,10 @@ static void flash(uint16_t part)
 {
     const uint8_t was = V8(part);
     V8(part) = 0x3F;
-    bx = 0; cx = 1; pal_show();
+    bx = 0; cx = 1; regs_pal_show();
     for (int i = 0; i < 10; i++) gfx_wait_retrace();
     V8(part) = was;
-    bx = 0; cx = 1; pal_show();
+    bx = 0; cx = 1; regs_pal_show();
 }
 
 // @lift 5ED1 near junk ax cx si di zf
@@ -328,13 +347,13 @@ void cheat_is(void)
 void cheat_typed(void)
 {
     if (!key_down(KEY_CTRL)) return;
-    key_char();
+    regs_key_char();
     if (!al) return;
     bx = typed_at;
     V8(TYPED + bx) = al;
     V8(TYPED + 1 + bx) = 0;
-    si = 0x32D3; cheat_is(); if (get_cf()) same_fighters = 0xFF;
-    si = 0x32DB; cheat_is(); if (get_cf()) cheats_on = 0xFF;
+    si = TEXT_CHEAT_FIGHTERS; cheat_is(); if (get_cf()) same_fighters = 0xFF;
+    si = TEXT_CHEAT_HEALTH; cheat_is(); if (get_cf()) cheats_on = 0xFF;
     bx++;
     if (V8(TYPED + 1 + bx) == 0xFF) bx = 0;     /* the end of the room for it */
     typed_at = bx;
@@ -343,34 +362,34 @@ void cheat_typed(void)
 // @lift 5F50 near junk ax bx cx dx flags
 void config_save(void)
 {
-    dx = 0x33B0;
-    file_create();
+    dx = CONFIG_NAME;
+    regs_file_create();
     if (get_cf()) return;
     config_file = ax;
     bx = ax; cx = CONFIG_SIZE; dx = ds; ax = CONFIG;
-    file_write();
+    regs_file_write();
     bx = config_file;
-    file_close();
+    regs_file_close();
 }
 
 // @lift 5F09 near junk ax bx cx dx zf
 /* carry: there was one, of the right size */
 void config_load(void)
 {
-    dx = 0x33B0;
-    file_open();
+    dx = CONFIG_NAME;
+    regs_file_open();
     if (get_cf()) { set_cf(0); return; }
     config_file = ax;
     bx = ax;
-    file_size();
+    regs_file_size();
     const int good = !dx && ax == CONFIG_SIZE;
     if (good) {
         bx = config_file; cx = CONFIG_SIZE; dx = ds; ax = CONFIG;
-        file_read();
+        regs_file_read();
     }
     bx = config_file;
-    file_close();
-    if (good) V16(0x3174) = V16(0x3200 + sound_card);   /* its picture in the options */
+    regs_file_close();
+    if (good) options_card_sprite = card_sprite(sound_card);   /* its picture in the options */
     set_cf(good);
 }
 
@@ -380,7 +399,7 @@ void game_quit(void)
 {
     scores_save();
     config_save();
-    game_exit(0x938);
+    game_exit(0x938);                   /* Thank you for playing */
 }
 
 // @lift 52D2 near junk ax bx cx dx si di bp es flags
@@ -391,7 +410,7 @@ void frame_draw(void)
     ai_range();
     fighters_camera();                  /* ax, bx */
     score_lines();
-    back_frame();
+    regs_back_frame();
     hit_all();
     ctl_none();
     clock_check();
@@ -404,7 +423,7 @@ void frame_run(void)
     frame_draw();
     gfx_wait_retrace();
     gfx_show();
-    frame_wait();
+    regs_frame_wait();
     frame_end();
 }
 
@@ -413,8 +432,8 @@ void frame_run(void)
 void run_for(void)
 {
     Cpu keep = cpu;
-    countdown_start();
-    do frame_run(); while (V8(0x169E) != 0xFF);
+    regs_countdown_start();
+    do frame_run(); while (countdown_done != 0xFF);
     countdown_stop();
     keep.r[AX] = ax;
     cpu = keep;
@@ -428,12 +447,12 @@ void loading_screen(void)
     Cpu keep = cpu;
     fade_out();
     screen_clear();
-    si = 0xF2C8; bx = 0x70; cx = 0x10; pal_load();
-    res_remove();
-    ax = 0; cx = 99; dx = 29; bp = 0x7070; si = 0xF331; sprite_draw();
-    res_remove();
-    bp = CLEAR | FONT_TEXT; cx = 94; dx = 168; si = 0x340A; font_text();
-    cx = 58; dx += 16; si = 0x3416; font_text();
+    si = PAL_DISKLOGO; bx = 0x70; cx = 0x10; regs_pal_load();
+    regs_res_remove();
+    ax = 0; cx = 99; dx = 29; bp = 0x7070; si = SPR_DISKLOGO; regs_sprite_draw();
+    regs_res_remove();
+    bp = CLEAR | FONT_TEXT; cx = 94; dx = 168; si = TEXT_PLEASE_WAIT; regs_font_text();
+    cx = 58; dx += 16; si = TEXT_LOADING; regs_font_text();
     gfx_show();
     fade_in();
     cpu = keep;
@@ -443,31 +462,31 @@ static void pause_switch(void)
 {
     is_paused = is_paused ? 0 : 0xFF;
     if (is_paused) {
-        ctl_stop();
-        key_clear_all();
+        regs_ctl_stop();
+        regs_key_clear_all();
         ctl_paused = 0;
         typed_at = 0;
-        play_sound(0x12);
-        if (opl_plays != 0xFF) music_text();
+        play_sound(SOUND_PAUSE);
+        if (does_both != 0xFF) music_text();
     } else {
-        key_clear_all();
-        ctl_stop();
-        if (opl_plays != 0xFF) music_text_off();
+        regs_key_clear_all();
+        regs_ctl_stop();
+        if (does_both != 0xFF) music_text_off();
     }
 }
 
 static void round_load(void)
 {
     const uint16_t both = cx, on = dl;
-    ctl_assign();
+    regs_ctl_assign();
     loading_screen();
-    di = 0x4F54; res_load_list();       /* the sound effects */
+    di = SOUND_FILES; regs_res_load_list();       /* the sound effects */
     extras_clear();
-    obj_restart();
+    regs_obj_restart();
     hit_load();
-    str_init();
+    regs_str_init();
     ax = on;
-    back_load();
+    regs_back_load();
     al = both >> 8; ah = (uint8_t)both;
     fighters_begin();
     ai_range();
@@ -475,15 +494,15 @@ static void round_load(void)
     scores_init();
     clock_show();
     fade_out();
-    rand_next();
+    regs_rand_next();
     al = (ax & 1) + 3;
-    if (al != music) { music = al; music_play(); }
-    back_palette();
-    key_clear_all();
-    log_clear_both();
-    ctl_stop();
+    if (al != music_now) { music_now = al; music_play(); }
+    regs_back_palette();
+    regs_key_clear_all();
+    regs_log_clear_both();
+    regs_ctl_stop();
     ax = stage < CARS ? 160 : 0; bx = -32;
-    back_frame();
+    regs_back_frame();
     gfx_show();
     fade_in();
     round_announce();
@@ -496,9 +515,9 @@ Resume resume;
 static void fight_go_on(void)
 {
     resume.now = 0;
-    key_clear_all();
-    ctl_stop();
-    al = music;
+    regs_key_clear_all();
+    regs_ctl_stop();
+    al = music_now;
     music_play();
 }
 
@@ -527,7 +546,7 @@ void round_play(void)
             if (!key_down(KEY_CTRL) && key_down(KEY_ALT) && key_hit(KEY_X)) { game_quit(); return; }
         }
         if (in_demo == 0xFF) {
-            ctl_buttons_or_enter();
+            regs_ctl_buttons_or_enter();
             if (!al) {
                 al = p_health(PLAYER_1);
                 if (al) al = p_health(PLAYER_2);
@@ -535,7 +554,7 @@ void round_play(void)
                     if (demo_length == 1) al = 0;
                     else {
                         demo_length--;
-                        if (round_over != 0xFF && V8(0x37AC) != 0xFF) continue;
+                        if (round_over != 0xFF && clock_out != 0xFF) continue;
                     }
                 }
             }
@@ -544,8 +563,8 @@ void round_play(void)
         }
         if (key_hit(KEY_ESC)) { bx = ROUND_QUIT; set_cf(0); return; }
         if (!key_down(KEY_CTRL)) {
-            al = V8(0x3237);
-            key_pressed();
+            al = pause_key;
+            regs_key_pressed();
             if (!get_zf() && stage < CARS) pause_switch();
         }
         if (cheats_on == 0xFF) {
@@ -555,7 +574,7 @@ void round_play(void)
             if (key_hit(KEY_F6)) p_health(PLAYER_2) = 1;
         }
         if (round_over == 0xFF) break;
-        if (time_limit == 0xFF && V8(0x37AC) == 0xFF) { out_of_time = 1; break; }
+        if (time_limit == 0xFF && clock_out == 0xFF) { out_of_time = 1; break; }
     }
     clock_stop();
     round_over = 0xFF;
@@ -580,16 +599,16 @@ void demo_fight(void)
     s_wins(SIDE_1) = 0;
     s_wins(SIDE_2) = 0;
     time_limit = 0xFF;
-    do { rand_next(); ax &= 0x0E0E; } while (al == ah);
+    do { regs_rand_next(); ax &= 0x0E0E; } while (al == ah);
     cx = ax;
     dl = cl;
     al = 0;
     round_play();
     time_limit = limit;
-    obj_close();
-    str_close();
+    regs_obj_close();
+    regs_str_close();
     music_stop();
-    res_free_all();
+    regs_res_free_all();
     al = in_demo;
     in_demo = 0;
     flags_al();
@@ -604,9 +623,9 @@ void demo_fight(void)
 void menu_mark(void)
 {
     cx = 96; dx = dx * 6 + 132;
-    ax = 0; bp = 0; si = 0xF2D9;
-    sprite_draw();
-    res_remove();
+    ax = 0; bp = 0; si = SPR_SELETCUR;
+    regs_sprite_draw();
+    regs_res_remove();
 }
 
 // @lift 92E4 near junk ax bx cx dx si di bp es flags
@@ -616,16 +635,16 @@ void menu_draw(void)
     screen_clear();
     logo_background();
     dx = 136;
-    for (uint16_t line = 0x43DE; V16(line); line += 2, dx += 12) {
+    for (uint16_t line = MENU_TEXTS; V16(line); line += 2, dx += 12) {
         bp = SOLID | FONT_SMALL; cx = 116; si = V16(line);
-        font_text();
+        regs_font_text();
     }
     dx = 0;
     menu_mark();
-    if (joysticks) { bp = CLEAR | FONT_SMALL; cx = 40; dx = 192; si = 0x457A; font_text(); }
+    if (joysticks) { bp = CLEAR | FONT_SMALL; cx = 40; dx = 192; si = TEXT_CALIBRATE; regs_font_text(); }
     gfx_show();
     fade_in();
-    ctl_directions();
+    regs_ctl_directions();
     menu_last = 0;
 }
 
@@ -635,14 +654,14 @@ void menu_move(void)
 {
     uint16_t at = bx;
     ctl_none();
-    ctl_directions();
+    regs_ctl_directions();
     if (al && al != menu_last) {
         const uint8_t now = al;
         const uint16_t from = at;
         if (now & 5) at = at ? at - 2 : MENU_ITEMS * 2 - 2;
         else at = at + 2 < MENU_ITEMS * 2 ? at + 2 : 0;
         ax = 96; bx = from * 6 + 132; bp = 0; cx = 16; dx = 16;
-        gfx_box();
+        regs_gfx_box();
         dx = at;
         menu_mark();
         gfx_show();
@@ -656,28 +675,28 @@ void menu_move(void)
         flags_al();
         return;
     }
-    ctl_buttons_or_enter();
+    regs_ctl_buttons_or_enter();
     bx = at;
 }
 
 static void play_against_computer(uint8_t who)
 {
     if (!resume.now) {
-        V8(0x4514) = 0;
+        for_two = 0;
         V32(PLAYER_1 + 6) = 0;
         V32(PLAYER_2 + 6) = 0;
         manual_check();
         al = who;
         select_screen();
         if (al & 0x80) return;
-        music = 0xFF;
+        music_now = 0xFF;
         versus_screen();
     }
     tournament();
-    str_close();
+    regs_str_close();
     music_stop();
-    res_free_most();
-    ctl_stop();
+    regs_res_free_most();
+    regs_ctl_stop();
     ctl_paused = 0;
 }
 
@@ -686,17 +705,17 @@ static void play_against_computer(uint8_t who)
 void menu(void)
 {
     for (;;) {
-        ctl_stop();
-        obj_restart();
+        regs_ctl_stop();
+        regs_obj_restart();
         menu_draw();
-        key_clear_all();
+        regs_key_clear_all();
         ctl_paused = 0;
         ax = 120;
-        countdown_start();
+        regs_countdown_start();
         bx = 0;
         for (;;) {
             al = 0;
-            if (V8(0x169E) == 0xFF) { flags_al(); return; }
+            if (countdown_done == 0xFF) { flags_al(); return; }
             menu_move();
             if (al) break;
             idle();
@@ -704,7 +723,7 @@ void menu(void)
         if (al & 0x80) break;
         const uint8_t who = al;
         const uint16_t item = bx;
-        obj_close();
+        regs_obj_close();
         countdown_stop();
         if (item == 4) { options(); continue; }         /* and the menu again */
         if (item == 0) play_against_computer(who);
@@ -720,7 +739,7 @@ void menu(void)
 /* the title, credits, drugs, demo and high scores until something is pressed, then the menu */
 void game_run(void)
 {
-    if (resume.now) { if (V8(0x4514) == 0xFF) versus(); else play_against_computer(0); }    /* then the title */
+    if (resume.now) { if (for_two == 0xFF) versus(); else play_against_computer(0); }    /* then the title */
     for (;;) {
         music_back();
         al = same_fighters == 0xFF ? 5 : 0;
@@ -748,7 +767,7 @@ void game_run(void)
 void game_begin(void)
 {
     ax = 0x1900; dos_int(0x21);         /* the current drive */
-    if (al < 2) game_exit(0x8BC);
+    if (al < 2) game_exit(0x8BC);       /* will not run from floppy disk */
     mem_begin();
     res_begin();
     errors_begin();
@@ -759,8 +778,8 @@ void game_begin(void)
     select_reset();
     rand_seed();
     config_load();
-    ctl_defaults();
-    obj_init();
+    regs_ctl_defaults();
+    regs_obj_init();
     bl = sound_card;
     sound_begin();
     pal_general();
@@ -771,10 +790,10 @@ void game_begin(void)
 void game_end(void)
 {
     sound_end();
-    obj_close();
+    regs_obj_close();
     res_end();
     gfx_end();
-    stick_none();
+    regs_stick_none();
     timer_end();
     keyboard_end();
     errors_end();

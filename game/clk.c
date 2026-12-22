@@ -1,125 +1,109 @@
-/* clk.c - what the 50 Hz tick keeps: the blinking of text, and a countdown */
-#include "x86.h"
+/* clk.c - time: the blinking of text, a countdown, how long the frames take, and the round's clock.
+ *
+ * The timer interrupts 50 times a second, which is a tick, and calls the ..._tick routines */
+#include "memory.h"
 #include "fight.h"
+#include "gme.h"
 #include "train.h"
 
-#define blink_fast V8(0x169C)           /* FFh for 10 ticks of every 20, then 0 */
-#define blink_slow_tick V8(0x169F)
-#define blink_fast_tick V8(0x16A0)
-#define countdown V16(0x168E)           /* ticks left */
-#define countdown_on V8(0x169D)         /* FFh: counting */
-#define countdown_done V8(0x169E)       /* FFh: it reached 0 */
+/* ---- blinking ---- */
 
-/* one tick of a blink of `period` ticks, on for the first `on` */
+/* a tick of something that is on for the first `on` of every `period` */
 static void blink(uint8_t *tick, uint8_t *state, int on, int period)
 {
-    al = *tick + 1;
-    ah = al < on ? 0xFF : 0;
-    set_cf(al < period); set_zf(al >= period);
-    if (al >= period) al = 0;
-    *tick = al;
-    *state = ah;
+    const int now = *tick + 1;
+    *state = now < on ? 0xFF : 0;
+    *tick = now < period ? now : 0;
 }
 
-// @lift 2BC4 near
-/* the two blinks, each tick */
+// @lift 2BC4 near junk ax flags
 void blink_tick(void)
 {
     blink(&blink_slow_tick, &blink_slow, 30, 50);
     blink(&blink_fast_tick, &blink_fast, 10, 20);
 }
 
-// @lift 2AF2 near
-/* start the countdown: ax in halves of a second */
-void countdown_start(void)
+/* ---- the countdown ---- */
+
+void countdown_start(uint16_t halves)
 {
-    uint32_t ticks = (uint32_t)ax * 25;
-    countdown = (uint16_t)ticks;
+    countdown = halves * 25;
     countdown_done = 0;
     countdown_on = 0xFF;
-    set_cf(ticks > 0xFFFF);
 }
 
-// @lift 2B0E near
-void countdown_stop(void)
-{
-    countdown_on = 0;
-}
+// @lift 2B0E near junk flags
+void countdown_stop(void) { countdown_on = 0; }
 
-// @lift 2BA9 near
-/* the countdown, each tick */
+// @lift 2BA9 near junk ax flags
 void countdown_tick(void)
 {
-    if (countdown_on != 0xFF) { set_cf(1); set_zf(0); return; }
-    ax = --countdown;
-    if (ax == 0) { countdown_on = 0; countdown_done = 0xFF; }
-    set_cf(0); set_zf(ax == 0);
+    if (countdown_on != 0xFF || --countdown) return;
+    countdown_on = 0;
+    countdown_done = 0xFF;
 }
 
-// @lift 2A8B near
-/* start counting ticks */
+/* ---- how long the frames take ---- */
+
+// @lift 2A8B near junk flags
+/* begin with new longest and shortest ones */
 void ticks_start(void)
 {
-    V8(0x16A2) = 0xFF;
-    V16(0x1696) = 0;
-    V16(0x1698) = 0x7FFF;
+    frames_to_reset = 0xFF;
+    frame_longest = 0;
+    frame_shortest = 0x7FFF;
 }
 
-#define frame_ticks V8(0x16A1)          /* ticks since the last frame began */
-
-// @lift 2A9D near
-/* a new frame */
+// @lift 2A9D near junk flags
 void frame_begin(void)
 {
-    V8(0x16A3) = ~V8(0x16A3);
+    frame_odd = ~frame_odd;
     frame_ticks = 0;
 }
 
-// @lift 2AA7 near nocheck
-/* wait until the frame has lasted 5 ticks, 50 a second, so 10 frames a second at most */
-void frame_wait(void)
+/* wait until the frame has lasted 5 ticks, so 10 frames a second at most */
+void frame_wait(void) { while (frame_ticks < 5) idle(); }
+
+// @lift 2AAF near junk flags
+void frame_end(void)
 {
-    while (frame_ticks < 5) idle();
-    al = frame_ticks;
-    flags_cmp(al, 5);
+    frame_length = (int8_t)frame_ticks;
+    frame_time = (uint32_t)frame_length * 358 >> 8;     /* 70 / 50, in 256ths */
+    if (!--frames_to_reset) ticks_start();
+    if (frame_time > frame_longest) frame_longest = frame_time;
+    if (frame_time < frame_shortest) frame_shortest = frame_time;
+    frame_average = (uint16_t)(frame_longest + frame_shortest) >> 1;
 }
 
 /* ---- the round's clock ---- */
-#define clock_runs V8(0x37AB)          /* FFh */
-#define clock_out V8(0x37AC)            /* FFh: time is up */
-#define clock_seconds V8(0x37A9)
 
-// @lift 7185 near
+// @lift 7185 near junk flags
 void clock_stop(void) { clock_runs = 0; }
 
-// @lift 717F near
+// @lift 717F near junk flags
 void clock_go(void) { clock_runs = 0xFF; }
 
-// @lift 70F8 near junk flags
-/* set it to ah seconds of al ticks. When there is no limit it stays as it was */
-void clock_set(void)
+/* it does not run yet. Without a time limit it says 0 */
+void clock_set(uint8_t seconds, uint8_t ticks)
 {
     clock_stop();
     clock_out = 0;
-    V8(0x37AD) = 0;
-    if (V8(0x3235) != 0xFF) ah = 0;
-    V8(0x37A8) = al;
-    clock_seconds = ah;
-    V8(0x37AA) = al;
+    clock_unused = 0;
+    clock_seconds = time_limit == 0xFF ? seconds : 0;
+    clock_ticks = clock_second = ticks;
 }
 
-// @lift 7119 near junk flags
-/* show it (_clkInitDraw) */
+static void show_seconds(void)
+{
+    V8(CLOCK_TEXT) = '0' + clock_seconds / 10;
+    V8(CLOCK_TEXT + 1) = '0' + clock_seconds % 10;
+}
+
+// @lift 7119 near junk ax cx dx si bp flags
 void clock_show(void)
 {
-    bp = 0x4003; cx = 146; dx = 27;
-    si = 0x37AE;                        /* its two digits */
-    str_add();
-    if (get_cf()) fatal(0x712A);
-    ah = clock_seconds / 10; al = clock_seconds % 10;
-    ax += 0x3030;
-    V8(0x37AE) = ah;
-    V8(0x37AF) = al;
+    if (!str_add(CLOCK_TEXT, 146, 27, CLEAR | FONT_TALL)) fatal(0x712A);        /* Out of string space */
+    show_seconds();
 }
 
 // @lift 718B near junk flags
@@ -129,38 +113,13 @@ void clock_check(void)
 }
 
 // @lift 7140 near junk ax flags
-/* a tick of it. At 0 it stays (_clkInitDraw shows the two digits) */
 void clock_tick(void)
 {
     if (is_paused == 0xFF || clock_runs != 0xFF) return;
-    if (training && !V8(0x322E) && stage < CARS) return;        /* in a round of a fight */
-    al = V8(0x37A8) - 1;                /* ticks left in this second */
-    if (!al) {
-        al = V8(0x37AA);
-        if (clock_seconds) clock_seconds--;
+    if (training && !round_over && stage < CARS) return;        /* in a round of a fight */
+    if (!--clock_ticks) {
+        clock_ticks = clock_second;
+        if (clock_seconds) clock_seconds--;     /* at 0 it stays */
     }
-    V8(0x37A8) = al;
-    ah = clock_seconds / 10; al = clock_seconds % 10;
-    ax += 0x3030;
-    V8(0x37AE) = ah;
-    V8(0x37AF) = al;
-}
-
-#define frame_average V16(0x1690)       /* halfway between the longest and the shortest */
-#define frame_time V16(0x1694)          /* how long the last took: in 70ths of a second */
-#define frame_longest V16(0x1696)
-#define frame_shortest V16(0x1698)
-
-// @lift 2AAF near junk flags
-/* the end of a frame: how long it took */
-void frame_end(void)
-{
-    uint16_t t;
-    V16(0x1692) = (int8_t)frame_ticks;
-    t = ((uint32_t)V16(0x1692) * 358) >> 8;
-    frame_time = t;
-    if (!--V8(0x16A2)) ticks_start();
-    if (t > frame_longest) frame_longest = t;
-    if (t < frame_shortest) frame_shortest = t;
-    frame_average = (uint16_t)(frame_longest + frame_shortest) >> 1;
+    show_seconds();
 }

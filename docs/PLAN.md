@@ -20,8 +20,10 @@
 - **For history.** The branch `original` has everything from before the extras.
 
 ## Next
-1. **Extras**, all off by default.
-2. **Steam Deck** and **Android**: made. To be tried on real ones.
+1. **Readable C.** Names for all the addresses: done. Parameters and results in place of registers: 12 of the 28
+   files so far ([how](CONVERTING.md)).
+2. **Extras**, all off by default.
+3. **Steam Deck** and **Android**: made. To be tried on real ones.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.

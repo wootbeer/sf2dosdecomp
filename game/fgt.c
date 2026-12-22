@@ -5,6 +5,17 @@
 #include "boss.h"
 #include "watch.h"
 
+#define FIGHTER_COLOURS 0x3C11          /* resources, by fighter */
+#define FIGHTER_COLOURS_2 0x3C29
+#define shot_colours(f) V16(0x3C41 + (f))
+#define TURNED_ACTIONS 0x3BEF           /* those that depend on the way he faces: 4 bytes: action, routine. FFh ends them */
+#define dizzy_ends(level) V8(0x3C59 + (level))
+#define knocks_down(f) V8(0x3CC4 + ((f) >> 1))          /* the move of each fighter that does */
+#define can_hold(f, n) V8(0x3C64 + (uint8_t)((f) * 4 + (n)))    /* 1: he has it */
+#define hit_move V8(0x43BA)
+#define dizzies_less V8(0x43BB)         /* FFh: the one who hits is one of the three whose hits do */
+#define FIGHTER_RUN 0x7665
+
 /* ---- the start of a round ---- */
 
 // @lift 7588 near junk flags
@@ -13,12 +24,12 @@
 void fighter_colours(void)
 {
     uint16_t a = ax, b = bx, c = cx, s = si;
-    si = V16((V8(0x3C61) == 0xFF && ah ? 0x3C29 : 0x3C11) + al);
+    si = V16((both_same == 0xFF && ah ? FIGHTER_COLOURS_2 : FIGHTER_COLOURS) + al);
     bx = dl;
     cx = 16;
-    pal_load();
-    si = V16(0x3C41 + al);              /* and of his shots */
-    if (si) { bx += 32; pal_load(); }
+    regs_pal_load();
+    si = shot_colours(al);              /* and of his shots */
+    if (si) { bx += 32; regs_pal_load(); }
     ax = a; bx = b; cx = c; si = s;
 }
 
@@ -48,7 +59,7 @@ void fighter_begin(void)
     dl = ah * 16 + 0x30;
     dh = dl;
 
-    di = 0x7665; obj_add();             /* himself. He is not drawn: his parts are */
+    di = FIGHTER_RUN; regs_obj_add();             /* himself. He is not drawn: his parts are */
     bx = si;
     obj8(OBJ_DEPTH) = cl;
     obj8(OBJ_FACING) = 0;
@@ -69,17 +80,17 @@ void fighter_begin(void)
     if (absent) obj16(OBJ_FLAGS) |= OBJ_ASLEEP;
 
     for (int part = 0; part < 2; part++) {
-        di = part ? 0x9C8 : 0x9C1; obj_add_big();
+        di = part ? 0x9C8 : 0x9C1; regs_obj_add_big();
         obj16(OBJ_ON) = bx;
         obj16(OBJ_FLAGS) |= OBJ_RELATIVE;
         obj16(OBJ_COLOURS) = dx;
     }
-    di = 0xA8A; obj_add();
+    di = 0xA8A; regs_obj_add();
     obj16(OBJ_ON) = bx;
     obj8(OBJ_DEPTH) = 0x70;
     obj16(OBJ_COLOURS) = 0x1010;
     obj16(OBJ_FLAGS) |= OBJ_RELATIVE | OBJ_SMALL;
-    V16(si + 4) = 0xF2D7;
+    obj_sprite = SPR_SHAD0001;
     if (!absent) fighter_colours();
 }
 
@@ -98,7 +109,7 @@ void fighters_begin(void)
     camera_x = stage >= CARS ? 0 : 160;
     camera_y = -32;
     camera_moved = 0;
-    V8(0x3C61) = al == ah ? 0xFF : 0;
+    both_same = al == ah ? 0xFF : 0;
     ah = 0;
     bx = -80; bp = PLAYER_1; cl = 0x20;
     fighter_begin();
@@ -143,7 +154,7 @@ void fighters_camera(void)
     ax = camera_x;
     di = PLAYER_1; si = PLAYER_2;
     bx = -32;
-    if (V8(0x3C63) != 0xFF) return;
+    if (follows_jumps != 0xFF) return;
     int16_t top = p_y(di), other = p_y(si);
     if (other < top) top = other;
     top -= 192;
@@ -160,7 +171,7 @@ void fighters_camera(void)
 void fighter_turned_action(void)
 {
     uint16_t p = bp;
-    bp = 0x3BEF;
+    bp = TURNED_ACTIONS;
     do {
         if (al == V8(bp)) { call_asm(V16(bp + 2)); break; }
         bp += 4;
@@ -202,7 +213,7 @@ void fighter_set_move(void)
         if (al == MOVE_FORWARDS || al == MOVE_BACK) {
             uint16_t a = ax;
             p_wait(di) = 0;
-            rand_next();
+            regs_rand_next();
             p_block_wait(di) = (al & 7) + 2;
             ax = a;
         }
@@ -235,20 +246,20 @@ void fighter_react(void)
 /* ch, cl: the action of move al. A move without one is the one before it (_logGetANIMove) */
 void fighter_action(void)
 {
-    if (al > 0x4B) fatal(0x7BE7);
+    if (al > MOVE_LAST) fatal(0x7BE7);  /* A.I. move out of range */
     uint16_t b = bx, s = si, e = es;
     si = fighter_ai(obj8(OBJ_FIGHTER));
-    res_open();
+    regs_res_open();
     uint16_t table = M16(es, 2);
     bx = al * 2 + 2;
     do {
         bx -= 2;
-        if ((int16_t)bx < 0) fatal(0x7C12);
+        if ((int16_t)bx < 0) fatal(0x7C12); /* No valid 'XLAT' table entry */
         ch = M8(es, table + bx);
         cl = M8(es, table + bx + 1);
     } while (!cx);
-    res_close();
-    if (al < 0x40) cl = 0;
+    regs_res_close();
+    if (al < MOVE_FORWARDS) cl = 0;
     bx = b; si = s; es = e;
 }
 
@@ -258,7 +269,7 @@ void fighter_block_action(void)
 {
     p_flags(di) &= ~P_BLOCKS;
     if (al != MOVE_BLOCK && al != MOVE_BLOCK_LOW) return;
-    ch = al - MOVE_BLOCK + 0xA;
+    ch = al - MOVE_BLOCK + ACT_BLOCK;
     cl = 0;
     p_flags(di) |= P_BLOCKS;
 }
@@ -284,24 +295,24 @@ static int is_dizzy(void)
     if (p_dizzy(di) >= 0x32) {
         if (!(obj8(OBJ_ANI_FLAGS) & ANI_ENDED)) return 0;
         uint8_t action = obj8(OBJ_ACTION);
-        int stars = action == 8 || action == 0x34 || action == 0xF4;
+        int stars = action == ACTION(ACT_HURT_IN_AIR) || action == ACTION(ACT_FALL) || action == ACTION(ACT_BURNS);
         if (!stars) { al = p_hit_by(di); stars = al >= MOVE_THROW && al <= MOVE_HOLD_LAST; }
         if (stars) {
             p_dizzy(di) = 0x31;
             p_flags2(di) |= P2_DIZZY;
             dizzy_stars();
-            ch = 0x30;
+            ch = ACT_DIZZY;
         } else {
             p_dizzy(di) = 0x33;
-            ch = 0xD;
+            ch = ACT_FALL;
         }
     } else {                            /* it wears off */
         al = p_dizzy(di);
-        if (!al || M8(lift_code_seg, 0xC0E3) != 0xFF) return 0;
+        if (!al || frame_odd != 0xFF) return 0;
         p_dizzy(di) = --al;
-        if (!(p_flags2(di) & P2_DIZZY) || al >= V8(0x3C59 + p_level(di))) return 0;
+        if (!(p_flags2(di) & P2_DIZZY) || al >= dizzy_ends(p_level(di))) return 0;
         p_flags2(di) &= ~P2_DIZZY;
-        ch = 6;
+        ch = ACT_STAND;
     }
     fighter_react();
     return 1;
@@ -313,7 +324,7 @@ static int has_won(void)
     if (p_flags(di) & P_OVER) return 1;
     p_flags(di) |= P_OVER;
     p_flags2(di) &= ~(P2_THROWN | P2_HURT_AFTER | P2_FALLS);
-    ch = V8((obj8(OBJ_PLAYER) ? 0x2A32 : 0x2A2C) + 1) ? 0xF : 0xE;
+    ch = V8((obj8(OBJ_PLAYER) ? SIDE_2 : SIDE_1) + 1) ? ACT_WINS : ACT_WINS_ROUND;
     fighter_special(8);
     fighter_react();
     return 1;
@@ -323,10 +334,10 @@ static int is_out(void)
 {
     if (!(p_flags(di) & P_OVER)) {
         if (p_health(di)) return 0;
-        V8(0x322E) = 0xFF;
+        round_over = 0xFF;
         p_flags(di) |= P_OVER;
         p_flags2(di) &= ~(P2_THROWN | P2_HURT_AFTER | P2_FALLS);
-        ch = 0xD;
+        ch = ACT_FALL;
         fighter_react();
     }
     return 1;
@@ -354,11 +365,11 @@ static int was_hit(void)
         if (p_flags2(di) & P2_DIZZY) { p_dizzy(di) = 0; p_flags2(di) &= ~P2_DIZZY; }
         al = p_hit_by(di);
         ah = V8(p_obj(bx) + OBJ_FIGHTER);
-        if (al == V8(0x3CC4 + (ah >> 1))) ch = 0xD;     /* that fighter's move that knocks down */
+        if (al == knocks_down(ah)) ch = ACT_FALL;     /* that fighter's move that knocks down */
         else {
             if (IS_SPECIAL(al) && (p_flags(di) & P_BLOCKS)) return 0;
-            if (IS_SPECIAL(al) && (ah == 0x16 || ah == 0xC)) burnt = 1;
-            else if (ah == 0xE && al == 0x34) ch = 0x32;
+            if (IS_SPECIAL(al) && (ah == M_BISON || ah == DHALSIM)) burnt = 1;
+            else if (ah == BLANKA && al == MOVE_SPECIAL_1) ch = ACT_SHOCKED;
             else {
                 face_other();
                 ch = p_flags(di) & P_STATE;
@@ -367,7 +378,7 @@ static int was_hit(void)
         }
     }
     if (burnt) {
-        ch = 0x3D;
+        ch = ACT_BURNS;
         p_flags2(di) &= P2_BURNT;       /* the original's mistake: this keeps it and clears the rest */
     }
     fighter_react();
@@ -380,15 +391,15 @@ static int choose_move(void)
     if (p_stun(di)) { p_stun(di)--; ai_idle(); }
     else if (p_flags2(di) & P2_WATCHES) ai_idle();
     else if (p_flags2(di) & P2_THROWN) return 1;
-    else if (V16(bp)) {
+    else if (ctl_kind(bp)) {
         if (p_flags2(di) & P2_NO_INPUT) ai_idle();
         else {
-            al = V8(bp + 4);
+            al = ctl_now(bp);
             cli();
-            al |= V8(bp + 8);
-            V8(bp + 8) = 0;
+            al |= ctl_buttons(bp);
+            ctl_buttons(bp) = 0;
             sti();
-            V8(bp + 6) &= ~8;
+            ctl_state(bp) &= ~8;
             p_controls(di) = al;
             p_last_move(di) = ah;       /* whatever is in it. Only the computer's is ever used */
             fighter_car_side();
@@ -447,28 +458,28 @@ static void grab(void)
 /* begin move al if he can. Carry: his frame is done */
 static void try_move(void)
 {
-    if (al == 0x38) al = MOVE_JUMP_LEFT;
-    if (al == 0x39) al = MOVE_JUMP_RIGHT;
+    if (al == MOVE_JUMP_LEFT_TOO) al = MOVE_JUMP_LEFT;
+    if (al == MOVE_JUMP_RIGHT_TOO) al = MOVE_JUMP_RIGHT;
     ah = obj8(OBJ_ANI_FLAGS);
     cl = obj8(OBJ_MOVE);
     if ((ah & ANI_NEW) && !(ah & ANI_FREE)) { not_now(0); return; }
     if (!p_freeze(di)) face_other_unless_2();
 
     if (al != MOVE_BLOCK_LOW && al != MOVE_BLOCK && al != MOVE_FORWARDS && al != MOVE_BACK) {
-        if (IS_JUMP(cl) && !(ah & ANI_ENDED) && (al < 0x18 || al > 0x2B)) { not_now(al < 0x18); return; }
+        if (IS_JUMP(cl) && !(ah & ANI_ENDED) && (al < MOVE_AIR_FIRST || al > MOVE_THROW_LAST)) { not_now(al < MOVE_AIR_FIRST); return; }
         if (IS_JUMP(al) && al == cl) {  /* the same jump again */
             obj8(OBJ_OLD_ACTION) = 0xFF;
             face_other();
         }
         if ((p_flags(di) & P2_THROWN) && !IS_SPECIAL(al)) {
-            int goes_on = 0;
+            int stays = 0;
             dl = ah & P_STATE;
             if (dl == IN_AIR) {
-                goes_on = IS_JUMP(al) || al == MOVE_STAND || al == MOVE_CROUCH;
-                if (!goes_on && (cl < 0x18 || cl > 0x2B)) { not_now(cl < 0x18); return; }
-                if (!goes_on && !(ah & ANI_ENDED)) { not_now(0); return; }
+                stays = IS_JUMP(al) || al == MOVE_STAND || al == MOVE_CROUCH;
+                if (!stays && (cl < MOVE_AIR_FIRST || cl > MOVE_THROW_LAST)) { not_now(cl < MOVE_AIR_FIRST); return; }
+                if (!stays && !(ah & ANI_ENDED)) { not_now(0); return; }
             }
-            if (!goes_on) ai_idle();
+            if (!stays) ai_idle();
         }
     }
 
@@ -484,11 +495,12 @@ static void try_move(void)
     if (al >= MOVE_HOLD_FIRST && al <= MOVE_HOLD_LAST) {
         if (!(p_flags(bx) & P_ABSENT) && (ah = p_flags(bx) & P_STATE) != IN_AIR && near_other()) {
             const uint8_t f = obj8(OBJ_FIGHTER);
-            if (V8(0x3C64 + (uint8_t)(f * 4 + al - MOVE_HOLD_FIRST)) == 1) {
+            if (can_hold(f, al - MOVE_HOLD_FIRST) == 1) {
                 uint8_t forwards = obj8(OBJ_FACING) & 4 ? 8 : 4;
                 int held = p_controls(di) & forwards;
                 /* some of their throws are the other way round */
-                int turned = al == 0x2C ? f == 0xA || f == 8 || f == 2 : al == 0x2D ? f == 0xA || f == 8 || f == 0 : 0;
+                int turned = al == MOVE_HOLD_1 ? f == CHUN_LI || f == ZANGIEF || f == GUILE
+                    : al == MOVE_HOLD_2 ? f == CHUN_LI || f == ZANGIEF || f == KEN : 0;
                 if (turned ? !held : held) swap_places();
             }
             grab();
@@ -551,8 +563,8 @@ static void train(void)
 void fighter_run(void)
 {
     if (is_paused == 0xFF) return;
-    di = PLAYER_1; bx = PLAYER_2; bp = 0x2F0C;
-    if (obj8(OBJ_PLAYER)) { di = PLAYER_2; bx = PLAYER_1; bp = 0x2F15; }
+    di = PLAYER_1; bx = PLAYER_2; bp = CONTROLS_1;
+    if (obj8(OBJ_PLAYER)) { di = PLAYER_2; bx = PLAYER_1; bp = CONTROLS_2; }
     if (p_flags(di) & P_ABSENT) return;
     if (training) train();
     if ((p_flags2(di) & P2_THROWN) && !(p_flags2(bx) & P2_DONE)) {     /* the one who throws goes first */
@@ -564,9 +576,9 @@ void fighter_run(void)
     if (p_flags2(di) & P2_DONE) return;
     fighter_think();
     if (!get_cf()) fighter_step();
-    V16(si) = p_x(di) - camera_x;
+    obj_x = p_x(di) - camera_x;
     ax = back_scroll_y + p_y(di);
-    V16(si + 2) = ax;
+    obj_y = ax;
     p_flags2(di) |= P2_DONE;
 }
 
@@ -576,7 +588,7 @@ void fighter_run(void)
 void fighter_throw(void)
 {
     const uint16_t a = ax, me = di, my_obj = si, other = bx;
-    play_sound(6);
+    play_sound(SOUND_CHUCK);
     bx = me; di = other;
     p_x(di) = p_x(bx);
     dx = p_y(bx);
@@ -623,26 +635,26 @@ void damage(void)
     if (stage >= CARS) return;
     const uint16_t a = ax, b = bx, c = cx;
     const uint8_t move = p_hit_by(di);
-    V8(0x43BA) = move;
+    hit_move = move;
     bx = move; ax = 0xA;
     ai_info();
-    if (boss.on && IS_BOSS(V8(p_obj(b) + OBJ_FIGHTER)) && V16(V8(p_obj(b) + OBJ_PLAYER) ? 0x2F15 : 0x2F0C)) al = boss_damage(V8(p_obj(b) + OBJ_FIGHTER), move);
+    if (boss.on && IS_BOSS(V8(p_obj(b) + OBJ_FIGHTER)) && V16(V8(p_obj(b) + OBJ_PLAYER) ? CONTROLS_2 : CONTROLS_1)) al = boss_damage(V8(p_obj(b) + OBJ_FIGHTER), move);
     p_stun_next(di) = (al / 5) | 1;
     al *= 2;
-    if (!V16(V8(p_obj(di) + OBJ_PLAYER) ? 0x2F15 : 0x2F0C)) al = al * 0xD9 >> 8;        /* the computer is hurt less */
+    if (!V16(V8(p_obj(di) + OBJ_PLAYER) ? CONTROLS_2 : CONTROLS_1)) al = al * 0xD9 >> 8;        /* the computer is hurt less */
     uint8_t extra = p_level(b) * 3, points, f = V8(p_obj(b) + OBJ_FIGHTER);
-    V8(0x43BB) = f == 4 || f == 0xC || f == 0xE ? 0xFF : 0;
-    if (V8(0x43BB) && move == 0x2C) extra >>= 1;
+    dizzies_less = f == E_HONDA || f == DHALSIM || f == BLANKA ? 0xFF : 0;
+    if (dizzies_less && move == MOVE_HOLD_1) extra >>= 1;
     points = al + extra;
     if ((int8_t)points <= 0) points = 1;
     if ((p_flags(di) & P_BLOCKS) && IS_SPECIAL(move)) points = 6;
     points >>= 1;
-    if (!(p_flags2(di) & P2_DIZZY)) p_dizzy(di) += V8(0x43BB) == 0xFF ? points >> 1 : points;
+    if (!(p_flags2(di) & P2_DIZZY)) p_dizzy(di) += dizzies_less == 0xFF ? points >> 1 : points;
     al = p_health(di) - points;
     if ((int8_t)al < 0) al = 0;
     if (training) { since_hit[V8(p_obj(di) + OBJ_PLAYER)] = 0; if (al < 0x19) al = 0x19; }
     p_health(di) = al;
     WATCH(WATCH_HIT, V8(p_obj(di) + OBJ_PLAYER), points, al, 0);
-    if (al < 0x19) V8(0x43B9) = 0xFF;   /* nearly out */
+    if (al < 0x19) low_health = 0xFF;   /* nearly out */
     ax = a; bx = b; cx = c;
 }

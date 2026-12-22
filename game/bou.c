@@ -7,28 +7,53 @@
 #include "resume.h"
 #include <string.h>
 
+#define TEXT_YOU_LOSE 0x2AA2
+
 #define winner_side V16(0x291E)
 #define points_to_add V32(0x2920)
+#define POINTS_TO_ADD 0x2920
+#define behind_text V16(0x2918)         /* segment: what is behind the two lines */
+#define last_shown V8(0x2A3D)           /* the seconds left to go on, as shown */
+#define last_fighters V16(0x291C)       /* of the last V.S. match */
+#define winner_text(f, n) V16(0x2924 + (f) * 2 + (n) * 2)       /* two for each */
+/* its texts. The digits are put in them */
+#define TEXT_ROUND 0x2A40
+#define TEXT_BATTLE 0x2A48
+#define TEXT_FIGHT 0x2A52
+#define TEXT_PERFECT 0x2A59
+#define TEXT_TIME_OVER 0x2A61
+#define TEXT_DRAW_GAME 0x2A6B
+#define TEXT_TIME 0x2A75
+#define TEXT_TIME_DIGITS 0x2A7C
+#define TEXT_VITAL 0x2A82
+#define TEXT_VITAL_DIGITS 0x2A89
+#define TEXT_BONUS 0x2A8F
+#define TEXT_BONUS_DIGITS 0x2A96
+#define TEXT_WINS 0x2A9C
+#define TEXT_WHO_WINS 0x2AAB
+#define TEXT_CONTINUE 0x2AB7
+#define TEXT_CREDITS 0x2AC2
+#define TEXT_GAME_OVER 0x2ACC
+#define BIG_DIGITS 0x29DC
+#define TEXT_NUMBER 0x425C
 #define credits V8(0x2A3E)
 #define skip_counting V8(0x2A3F)        /* FFh: a button was pressed, so do not show each step */
-#define FACES 0x43E8
-#define FACES_BEATEN 0x4400
 
 /* ---- used all over ---- */
-void fade_out(void) { ax = 25; pal_fade_out_all(); }
-void fade_in(void) { ax = 25; pal_fade_in_all(); }
-void screen_clear(void) { al = 0; gfx_clear(); }
+void fade_out(void) { ax = 25; regs_pal_fade_out_all(); }
+void fade_in(void) { ax = 25; regs_pal_fade_in_all(); }
+void screen_clear(void) { al = 0; regs_gfx_clear(); }
 
 static void draw_text(uint16_t font, uint16_t x, uint16_t y, uint16_t text)
 {
     bp = font; cx = x; dx = y; si = text;
-    font_text();
+    regs_font_text();
 }
 
 static void add_text(uint16_t font, uint16_t x, uint16_t y, uint16_t text)
 {
     bp = font; cx = x; dx = y; si = text;
-    str_add();
+    regs_str_add();
 }
 
 /* let the fighters go on for so many halves of a second */
@@ -41,7 +66,7 @@ static void message(uint16_t x, uint16_t text)
     uint16_t string = ax;
     run_halves(4);
     ax = string;
-    str_remove();
+    regs_str_remove();
 }
 
 // @lift 4850 near junk flags
@@ -81,38 +106,38 @@ static void count_points(void)
     if (points_to_add) {
         const uint16_t player = di;
         skip_counting = 0;
-        ctl_stop();
+        regs_ctl_stop();
         ctl_paused = 0;
-        add_text(CLEAR | FONT_LARGE, 100, 114, 0x2A8F);
+        add_text(CLEAR | FONT_LARGE, 100, 114, TEXT_BONUS);
         uint32_t so_far = 0;
         do {
             so_far += 100;
             ax = (uint16_t)so_far; dx = so_far >> 16; cx = 5;
-            es = data_seg; di = 0x2A96;
-            num_to_text();
+            es = data_seg; di = TEXT_BONUS_DIGITS;
+            regs_num_to_text();
             ax = 100; di = player;
             score_add();
             if (skip_counting != 0xFF) {
                 score_lines();
-                str_wipe_all();
-                str_draw_all();
+                regs_str_wipe_all();
+                regs_str_draw_all();
                 gfx_show();
-                ctl_buttons_or_enter();
+                regs_ctl_buttons_or_enter();
                 if (!get_zf()) skip_counting = 0xFF;
             }
         } while (so_far != points_to_add);
         if (skip_counting == 0xFF) {
             score_lines();
-            str_wipe_all();
-            str_draw_all();
+            regs_str_wipe_all();
+            regs_str_draw_all();
             gfx_show();
         }
-        ctl_stop();
+        regs_ctl_stop();
         ctl_paused = 0;
         ax = 4;
         pause_for();
     }
-    str_close();
+    regs_str_close();
 }
 
 // @lift 47AD near nocheck
@@ -124,15 +149,15 @@ void points_count(void) { count_points(); }
 void bonus_points_count(void)
 {
     const uint16_t both = cx;
-    if ((stage == CARS || stage == CARS + 4) && V8(0x3764) == 0xFF) {
-        draw_text(CLEAR | FONT_LARGE, 125, 62, 0x2A59);
+    if ((stage == CARS || stage == DRUMS) && perfect == 0xFF) {
+        draw_text(CLEAR | FONT_LARGE, 125, 62, TEXT_PERFECT);
         gfx_show();
         ax = 4;
         wait_for();
-        V32(0x3658) = 75000;
+        bonus_points = 75000;
     } else run_halves(4);
     di = both & 0x8000 ? PLAYER_2 : PLAYER_1;
-    points_to_add = V32(0x3658);
+    points_to_add = bonus_points;
     count_points();
 }
 
@@ -147,30 +172,30 @@ void round_won(void)
     winner_side = V8(object + OBJ_PLAYER) ? SIDE_2 : SIDE_1;
     s_wins(winner_side)++;
     if (!V16(controls)) {
-        message(120, 0x2AA2);           /* YOU LOSE */
+        message(120, TEXT_YOU_LOSE);
         set_cf(0);
         return;
     }
     const uint8_t f = V8(object + OBJ_FIGHTER);
     es = data_seg;
-    di = 0x2AAB;
-    si = fighter_name(f); text_copy();
+    di = TEXT_WHO_WINS;
+    si = fighter_name(f); regs_text_copy();
     di--;
-    si = 0x2A9C; text_copy();           /* WINS */
-    message(160 - (((uint8_t)name_length(f) * 10 + 40) >> 1), 0x2AAB);
+    si = TEXT_WINS; regs_text_copy();           /* WINS */
+    message(160 - (((uint8_t)name_length(f) * 10 + 40) >> 1), TEXT_WHO_WINS);
     const uint8_t beaten = s_beaten(winner_side), health = p_health(player);
     const uint16_t each = beaten <= 7 ? 300 : beaten == 11 ? 500 : 400;
-    if (health == 100) message(125, 0x2A59);    /* PERFECT */
+    if (health == 100) message(125, TEXT_PERFECT);    /* PERFECT */
     points_to_add = (uint32_t)health * each;
     es = data_seg;
-    ax = V16(0x2920); dx = V16(0x2922); cx = 5; di = 0x2A89;
-    num_to_text();
-    const uint16_t for_time = V8(0x37A9) * 100;
+    ax = V16(POINTS_TO_ADD); dx = V16(POINTS_TO_ADD + 2); cx = 5; di = TEXT_VITAL_DIGITS;
+    regs_num_to_text();
+    const uint16_t for_time = clock_seconds * 100;
     points_to_add += for_time;
-    ax = for_time; dx = 0; cx = 5; di = 0x2A7C;
-    num_to_text();
-    add_text(CLEAR | FONT_LARGE, 100, 62, 0x2A75);
-    add_text(CLEAR | FONT_LARGE, 100, 82, 0x2A82);
+    ax = for_time; dx = 0; cx = 5; di = TEXT_TIME_DIGITS;
+    regs_num_to_text();
+    add_text(CLEAR | FONT_LARGE, 100, 62, TEXT_TIME);
+    add_text(CLEAR | FONT_LARGE, 100, 82, TEXT_VITAL);
     run_halves(2);
     di = player;
     count_points();
@@ -180,7 +205,7 @@ void round_won(void)
 // @lift 45F6 near nocheck
 void round_drawn(void)
 {
-    message(115, 0x2A6B);
+    message(115, TEXT_DRAW_GAME);
     set_cf(0);
 }
 
@@ -189,12 +214,12 @@ void round_double_ko(void)
 {
     run_halves(4);
     ax = 64; bx = 30; cx = 128; dx = 85;
-    si = 0xF353;
-    res_open();
+    si = LIN_DOUBLEKO;
+    regs_res_open();
     si = 0;
-    gfx_draw();
-    si = 0xF353;
-    res_close();
+    regs_gfx_draw();
+    si = LIN_DOUBLEKO;
+    regs_res_close();
     gfx_show();
     ax = 4;
     wait_for();
@@ -219,7 +244,7 @@ void round_and_result(void)
         p_flags(h1 > h2 ? PLAYER_1 : PLAYER_2) |= P_WON;
         p_flags2(h1 > h2 ? PLAYER_2 : PLAYER_1) |= P2_NO_INPUT;
     }
-    if (out_of_time) message(115, 0x2A61);
+    if (out_of_time) message(115, TEXT_TIME_OVER);
     bx = how;
     switch (how) {
     case ROUND_WON: round_won(); break;
@@ -234,43 +259,43 @@ void round_and_result(void)
 void round_announce(void)
 {
     if (stage >= CARS) return;
-    V8(0x2A46) = '0' + round_number;
-    V8(0x2A4F) = '0' + battle / 10;
-    V8(0x2A50) = '0' + battle % 10;
+    V8(TEXT_ROUND + 6) = '0' + round_number;
+    V8(TEXT_BATTLE + 7) = '0' + battle / 10;
+    V8(TEXT_BATTLE + 8) = '0' + battle % 10;
     dx = 0; ax = 70 * 16 + 72 * 8;
-    mem_alloc_evict();
-    if (get_cf()) fatal(0x48B8);
-    V16(0x2918) = ax;                   /* what is behind the two lines */
-    es = V16(0x2918);
-    mem_lock();
+    regs_mem_alloc_evict();
+    if (get_cf()) fatal(0x48B8);        /* Out of memory */
+    behind_text = ax;                   /* what is behind the two lines */
+    es = behind_text;
+    regs_mem_lock();
     const uint16_t behind = es;
-    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; gfx_grab();
+    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; regs_gfx_grab();
     es = behind;
-    si = 70 * 16; ax = 72; bx = 8; cx = 124; dx = 82; gfx_grab();
-    es = V16(0x2918);
-    mem_unlock();
-    draw_text(CLEAR | FONT_LARGE, 125, 62, 0x2A40);
-    draw_text(CLEAR | FONT_SMALL, 124, 82, 0x2A48);
+    si = 70 * 16; ax = 72; bx = 8; cx = 124; dx = 82; regs_gfx_grab();
+    es = behind_text;
+    regs_mem_unlock();
+    draw_text(CLEAR | FONT_LARGE, 125, 62, TEXT_ROUND);
+    draw_text(CLEAR | FONT_SMALL, 124, 82, TEXT_BATTLE);
     gfx_show();
     ax = 2; wait_for();
-    es = V16(0x2918);
-    mem_lock();
-    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; gfx_draw_solid();
-    es = V16(0x2918);
-    mem_unlock();
-    draw_text(CLEAR | FONT_LARGE, 130, 62, 0x2A52);
+    es = behind_text;
+    regs_mem_lock();
+    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; regs_gfx_draw_solid();
+    es = behind_text;
+    regs_mem_unlock();
+    draw_text(CLEAR | FONT_LARGE, 130, 62, TEXT_FIGHT);
     gfx_show();
-    play_sound(10);
+    play_sound(SOUND_FIGHT);
     ax = 2; wait_for();
-    es = V16(0x2918);
-    mem_lock();
+    es = behind_text;
+    regs_mem_lock();
     const uint16_t again = es;
-    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; gfx_draw_solid();
+    si = 0; ax = 70; bx = 16; cx = 125; dx = 62; regs_gfx_draw_solid();
     es = again;
-    si = 70 * 16; ax = 72; bx = 8; cx = 124; dx = 82; gfx_draw_solid();
-    es = V16(0x2918);
-    mem_unlock();
-    mem_free();
+    si = 70 * 16; ax = 72; bx = 8; cx = 124; dx = 82; regs_gfx_draw_solid();
+    es = behind_text;
+    regs_mem_unlock();
+    regs_mem_free();
     gfx_show();
 }
 
@@ -281,7 +306,7 @@ void round_announce(void)
 void side_face(void)
 {
     bl = s_fighter(si);
-    di = s_wins(si) == 2 ? FACES : FACES_BEATEN;
+    di = s_wins(si) == 2 ? LARGE_FACES : LARGE_FACES_BEATEN;
     set_cf(0);
     select_face();
 }
@@ -305,8 +330,8 @@ void winner_speaks(void)
     gfx_show();
     fade_in();
     const uint8_t f = s_wins(SIDE_1) == 2 ? s_fighter(SIDE_1) : s_fighter(SIDE_2);
-    rand_next();
-    si = V16(0x2924 + f * 2 + (ax & 2));
+    regs_rand_next();
+    si = winner_text(f, ax >> 1 & 1);
     bx = 26; cx = 1; dx = 144;
     type_text();
     ax = 5;
@@ -322,7 +347,7 @@ void countdown_dot(void)
 {
     uint16_t a = ax, b = bp;
     ax = 0; bp = 0x2020;
-    sprite_draw();
+    regs_sprite_draw();
     bp = b; ax = a;
 }
 
@@ -331,16 +356,16 @@ void countdown_dot(void)
 void countdown_draw(void)
 {
     Cpu keep = cpu;
-    V8(0x2AC0) = '0' + al;
-    const uint16_t rows = 0x29DC + al * 8;
+    V8(TEXT_CONTINUE + 9) = '0' + al;
+    const uint16_t rows = BIG_DIGITS + al * 8;
     for (int y = 0; y < 7; y++) {
         for (int x = 0; x < 5; x++) {
             cx = 180 + x * 24; dx = 16 + y * 24;
-            si = V8(rows + y) << x & 0x80 ? 0xF332 : 0xF333;
+            si = V8(rows + y) << x & 0x80 ? SPR_COUNTDN1 : SPR_COUNTDN0;
             countdown_dot();
         }
     }
-    draw_text(SOLID, 0, 0, 0x2AB7);
+    draw_text(SOLID, 0, 0, TEXT_CONTINUE);
     cpu = keep;
 }
 
@@ -348,8 +373,8 @@ void countdown_draw(void)
 void credits_draw(void)
 {
     al = credits + '0';
-    V8(0x2ACA) = al;
-    draw_text(SOLID, 248, 0, 0x2AC2);
+    V8(TEXT_CREDITS + 8) = al;
+    draw_text(SOLID, 248, 0, TEXT_CREDITS);
 }
 
 // @lift 4A18 near nocheck
@@ -361,11 +386,11 @@ void ask_continue(void)
     time_limit = 0xFF;                  /* so that the clock counts */
     fade_out();
     screen_clear();
-    si = 0xF2B8; bx = 0x20; cx = 16;
-    pal_load();
-    res_remove();
+    si = PAL_GENERAL; bx = 0x20; cx = 16;
+    regs_pal_load();
+    regs_res_remove();
     bx = s_wins(SIDE_1) == 2 ? s_fighter(SIDE_2) : s_fighter(SIDE_1);
-    ax = 4; bp = 0x3030; cx = 0; dx = 8; di = FACES_BEATEN;
+    ax = 4; bp = 0x3030; cx = 0; dx = 8; di = LARGE_FACES_BEATEN;
     set_cf(0);
     select_face();
     credits_draw();
@@ -375,18 +400,18 @@ void ask_continue(void)
     fade_in();
     int yes = 0;
     if (credits) {
-        uint8_t *shown = &V8(0x2A3D);
+        uint8_t *shown = &last_shown;
         *shown = 9;
         ah = 9; al = 50;
-        clock_set();
+        regs_clock_set();
         clock_go();
         for (;;) {
             ctl_none();
-            ctl_buttons_or_enter();
+            regs_ctl_buttons_or_enter();
             if (al & 0x80) break;
             if (al) { yes = 1; break; }
             idle();
-            al = V8(0x37A9);
+            al = clock_seconds;
             if (al == *shown) continue;
             *shown = al;
             countdown_draw();
@@ -401,9 +426,9 @@ void ask_continue(void)
     if (yes) credits--;
     else {
         bx = 0x20; cx = 0xE0;
-        pal_grey();
+        regs_pal_grey();
         pal_show_all();
-        draw_text(CLEAR | FONT_TEXT, 106, 94, 0x2ACC);  /* GAME OVER */
+        draw_text(CLEAR | FONT_TEXT, 106, 94, TEXT_GAME_OVER);  /* GAME OVER */
         gfx_show();
         ax = 5;
         pause_for();
@@ -479,7 +504,7 @@ static void open_bosses(uint8_t face)
     int beaten = 0;
     for (int i = 0; i < 12; i++) if (i != face && V8(OPPONENTS_BEATEN + i) == 0xFF) beaten++;
     if (boss.on && face >= 8 && beaten == 7) return;            /* a boss has all of the eight to beat */
-    if (beaten >= 7) V8(0x451A) = beaten >= 10 ? 12 : 11;
+    if (beaten >= 7) faces_open = beaten >= 10 ? 12 : 11;
 }
 
 // @lift 40F9 near nocheck
@@ -489,7 +514,7 @@ void tournament(void)
     if (!resume.now) {
         battle = 0;
         credits = 3;
-        V8(0x2A39) = 0;                 /* FFh: he lost, and goes on */
+        he_goes_on = 0;                 /* FFh: he lost, and goes on */
         s_beaten(SIDE_1) = 0;
         s_beaten(SIDE_2) = 0;
     }
@@ -514,32 +539,32 @@ void tournament(void)
             winner_speaks();
             const uint8_t n = s_beaten(won);
             if (n == 3 && bonus_stage(CARS)) goto end;
-            if (n == 6 && bonus_stage(CARS + 2)) goto end;
-            if (n == 9 && bonus_stage(CARS + 4)) goto end;
-            if (s_fighter(lost) == 0x16) {      /* that was M. Bison */
+            if (n == 6 && bonus_stage(BARRELS)) goto end;
+            if (n == 9 && bonus_stage(DRUMS)) goto end;
+            if (s_fighter(lost) == M_BISON) {      /* that was M. Bison */
                 si = won;
                 bl = s_fighter(won);
                 ending();
                 break;
             }
-            V8(0x2A39) = 0;
+            he_goes_on = 0;
             V8(OPPONENTS_BEATEN + face_of(s_fighter(lost))) = 0xFF;
             open_bosses(face_of(s_fighter(won)));
-            V8(0x451D) = 0;
+            opponent_chosen = 0;
             cx = next;
         } else {
             winner_speaks();
-            V8(0x451E) = 0xFF;
+            goes_on = 0xFF;
             ask_continue();
             if (!get_cf()) break;
-            if (V8(0x2A39) != 0xFF) V8(OPPONENTS_BEATEN + face_of(s_fighter(lost))) = 0xFF;
-            V8(0x2A39) = 0xFF;
+            if (he_goes_on != 0xFF) V8(OPPONENTS_BEATEN + face_of(s_fighter(lost))) = 0xFF;
+            he_goes_on = 0xFF;
             const uint16_t next = who_plays & 1 ? s_fighter(SIDE_1) << 8 | NOBODY : NOBODY << 8 | s_fighter(SIDE_2);
-            V8(0x4515) = 0xFF;          /* he may choose another fighter */
+            any_face = 0xFF;          /* he may choose another fighter */
             bp = 0; ax = 0; bx = 8; cx = 128; dx = 128;
-            gfx_box();
+            regs_gfx_box();
             bx = s_wins(SIDE_1) == 2 ? s_fighter(SIDE_2) : s_fighter(SIDE_1);
-            ax = 4; bp = 0x3030; cx = 0; dx = 8; di = FACES;
+            ax = 4; bp = 0x3030; cx = 0; dx = 8; di = LARGE_FACES;
             set_cf(0);
             select_face();
             gfx_show();
@@ -558,7 +583,7 @@ void tournament(void)
     high_score_enter();
 end:
     select_reset();
-    V8(0x451E) = 0;
+    goes_on = 0;
 }
 
 /* ---- two players ---- */
@@ -579,8 +604,8 @@ static uint16_t *result_at(int side, int row, int i)
 /* the names of the eight fighters */
 void versus_names(void)
 {
-    bx = 0x30; cx = 16; dx = 50; pal_keep_and_dim();
-    bx = 0x40; cx = 16; dx = 50; pal_keep_and_dim();
+    bx = 0x30; cx = 16; dx = 50; regs_pal_keep_and_dim();
+    bx = 0x40; cx = 16; dx = 50; regs_pal_keep_and_dim();
     for (int f = 0; f < rows() * 2; f += 2) draw_text(CLEAR | FONT_LARGE, 160 - name_length(f) * 5, row_y(f >> 1), fighter_name(f));
 }
 
@@ -590,11 +615,11 @@ void number_draw(void)
 {
     const uint16_t c = cx, x = dx, d = di, s = si, e = es;
     es = data_seg;
-    di = 0x425C;
+    di = TEXT_NUMBER;
     cx = si; dx = bx;
-    num_to_text();
-    cx = c; dx = x; si = 0x425C;
-    font_text();
+    regs_num_to_text();
+    cx = c; dx = x; si = TEXT_NUMBER;
+    regs_font_text();
     es = e; si = s; di = d; cx = c;
 }
 
@@ -608,9 +633,9 @@ void versus_table(void)
     ++*result_at(side, s_fighter(bx) >> 1, result >> 1);
     bp = CLEAR | FONT_LARGE;
     dx = 0;
-    cx = x + 20; al = 'W'; font_char();
-    cx += 23; al = 'L'; font_char();
-    cx += 23; al = 'D'; font_char();
+    cx = x + 20; al = 'W'; regs_font_char();
+    cx += 23; al = 'L'; regs_font_char();
+    cx += 23; al = 'D'; regs_font_char();
     for (int i = 0; i < 3; i++) V16(TOTALS + i * 2) = 0;
     for (int row = 0; row <= total; row++) {
         for (int i = 0; i < 3; i++) {
@@ -630,23 +655,23 @@ void versus_table(void)
 void versus(void)
 {
     if (!resume.now) {
-        V8(0x4514) = 0xFF;
+        for_two = 0xFF;
         for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
         memset(boss_results, 0, sizeof boss_results);
         V32(PLAYER_1 + 6) = 0;
         V32(PLAYER_2 + 6) = 0;
-        V16(0x291C) = 0xFFFF;           /* the fighters of the last bout */
+        last_fighters = 0xFFFF;           /* the fighters of the last bout */
     }
     for (;;) {
         if (!resume.now) {
             al = 3;
-            cx = V16(0x291C);
-            V8(0x4515) = 0xFF;
+            cx = last_fighters;
+            any_face = 0xFF;
             manual_check();
             select_screen();
-            V8(0x4515) = 0;
+            any_face = 0;
             if (al & 0x80) return;
-            V16(0x291C) = cx;
+            last_fighters = cx;
             versus_screen();
             battle = 0;
             s_beaten(SIDE_1) = 0;
@@ -678,9 +703,9 @@ void versus(void)
         if (al & 0x80) break;
     }
 end:
-    obj_close();
-    str_close();
-    res_free_most();
-    ctl_stop();
+    regs_obj_close();
+    regs_str_close();
+    regs_res_free_most();
+    regs_ctl_stop();
     ctl_paused = 0;
 }

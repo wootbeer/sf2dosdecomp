@@ -8,14 +8,14 @@ enum {
     WATCH_STAGE,                        /* a frame of a stage begins: a, b: how far it is scrolled */
     WATCH_OBJECTS,                      /* the objects are next. What is in the picture is behind them */
     WATCH_OBJECT,                       /* the object a is next */
-    WATCH_SPRITE,                       /* a sprite, a wide, b high, a byte a pixel from es:0, goes to cx, dx */
+    WATCH_SPRITE,                       /* a sprite, a wide, b high, goes to c, d. Its pixels are at segment e */
     WATCH_OBJECTS_END,
-    WATCH_PIXELS,                       /* pixels from es:si, a wide, b high, c left out after each row, go to offset ax. d: 0 is clear */
+    WATCH_PIXELS,                       /* pixels go to offset a, from segment b, offset c: d wide, e high, f left out after each row. g: 0 is clear */
     WATCH_BOX,                          /* a box at offset a, b wide, c high, in the two colours d */
     WATCH_HIT,                          /* player a (0 or 1) lost b health, and has c left */
     WATCH_TYPING,                       /* a: 1 a name or an answer is typed, 0 it is done */
     WATCH_SHOW                          /* the picture is shown */
 };
-extern void (*game_watch)(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d);
-#define WATCH(...) do { if (game_watch) game_watch(__VA_ARGS__); } while (0)
+extern void (*game_watch)(int what, const uint16_t *v);         /* v: a, b, c and so on */
+#define WATCH(what, ...) do { if (game_watch) game_watch(what, (const uint16_t[8]){ __VA_ARGS__ }); } while (0)
 #endif

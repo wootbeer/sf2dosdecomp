@@ -1,387 +1,268 @@
-/* spr.c - sprites: the objects on the screen, sorted and drawn, and what is behind them */
-#include "x86.h"
+/* spr.c - objects and their sprites. Each frame every object's routine runs, and says whether it is shown. Those
+ * that are get sorted, what is behind them is kept to put back before the next frame, and they are drawn */
+#include "objects.h"
 #include "watch.h"
 
-void extras_add(void);
-
-#define OBJECTS 0x1B5A
 #define OBJECT_COUNT 32
-#define OBJECT_SIZE 0x48
-#define END (OBJECTS + OBJECT_COUNT * OBJECT_SIZE)
-#define o_x(o) V16(o)
-#define o_y(o) V16((o) + 2)
-#define o_sprite(o) V16((o) + 4)
-#define o_on(o) V16((o) + 6)            /* with OBJ_RELATIVE: the object its place is from */
-#define o_run(o) V16((o) + 0xC)         /* its routine, each frame */
-#define o_behind(o) V16((o) + 0xE)      /* segment of what was behind it */
-#define o_behind_size(o) V16((o) + 0x10)
-#define o_drawn_x(o) V16((o) + 0x12)    /* where that goes back to */
-#define o_drawn_y(o) V16((o) + 0x14)
-#define o_drawn_w(o) V16((o) + 0x16)
-#define o_drawn_h(o) V16((o) + 0x18)
-#define o_colours(o) V16((o) + 0x1A)
-#define o_flags(o) V16((o) + OBJ_FLAGS)
-#define o_depth(o) V8((o) + 0x1F)       /* higher is further back */
-enum { SHOWN = 1, USED = 2, FLIP_X = 4, FLIP_Y = 8, RELATIVE = 0x10, DRAWN = 0x20, SMALL = 0x100, ASLEEP = 0x800 };
+#define for_each_object(o) for (Object *o = object(OBJECTS); o < object(OBJECTS) + OBJECT_COUNT; o++)
+#define listed(i) object(draw_list(i))
 
-#define draw_list(i) V16(0x245A + (i) * 2)
-#define draw_count V16(0x1B58)
 #define draw_list_end V16(0x249A)
-#define unpack_buffer V16(0x1B56)       /* segment, room for one sprite */
+#define unpack_buffer V16(0x1B56)       /* a block with room for one sprite */
 #define UNPACK_SIZE 0x5600
 #define spr_ready V8(0x259C)
+#define sprites_marked V8(0x259D)        /* FFh: with boxes around them, for testing. It never is */
+#define SHADOWS 0x1B52                  /* what extras_add is given for them */
+#define shadows_extra V16(0x1B50)
 
 /* ---- the objects ---- */
 
-static void free_behind(uint16_t o)
+static void free_behind(Object *o)
 {
-    if (!o_behind(o)) return;
-    es = o_behind(o);
-    mem_free();
-    o_behind(o) = 0;
+    if (o->behind) mem_free(o->behind);
+    o->behind = 0;
 }
 
-// @lift 3A32 near junk flags
 /* no objects, and memory for one unpacked sprite (_sprInit) */
 void obj_init(void)
 {
     if (spr_ready) return;
-    const uint16_t a = ax;
-    for (uint16_t o = OBJECTS; o < END; o++) V8(o) = 0;
-    for (int i = 0; i < 0x40; i++) V8(0x245A + i) = 0;
-    dx = 0; ax = UNPACK_SIZE;
-    mem_alloc();
-    if (get_cf()) fatal(0x3A5D);
-    unpack_buffer = ax;
-    ax = 0x1B52;
-    extras_add();
-    if (get_cf()) fatal(0x3A6E);
-    V16(0x1B50) = ax;
+    for (int i = 0; i < OBJECT_COUNT * (int)sizeof(Object); i++) V8(OBJECTS + i) = 0;
+    for (int i = 0; i < OBJECT_COUNT; i++) draw_list(i) = 0;
+    unpack_buffer = mem_alloc(UNPACK_SIZE);
+    if (!unpack_buffer) fatal(0x3A5D);  /* Can't alloc sprite decomp buffer */
+    shadows_extra = extras_add(SHADOWS);
+    if (!shadows_extra) fatal(0x3A6E);  /* Out of draw/restore space */
     spr_ready = 0xFF;
-    ax = a;
 }
 
-// @lift 3A81 near junk flags
-/* remove them all, and the buffer */
 void obj_close(void)
 {
     if (spr_ready != 0xFF) return;
-    Cpu keep = cpu;
-    for (uint16_t o = OBJECTS; o < END; o += OBJECT_SIZE) {
-        if (o_flags(o) & USED) free_behind(o);
-        o_flags(o) = 0;
+    for_each_object(o) {
+        if (o->flags & OBJ_USED) free_behind(o);
+        o->flags = 0;
     }
-    es = unpack_buffer;
-    mem_free();
-    cpu = keep;
+    mem_free(unpack_buffer);
     spr_ready = 0;
     draw_count = 0;
 }
 
-// @lift 3ACB near junk flags
-/* start again without any */
 void obj_restart(void)
 {
     obj_close();
     obj_init();
 }
 
-static void add(int with_memory)
+Object *obj_add(uint16_t run)
 {
-    for (si = OBJECTS; si < END; si += OBJECT_SIZE) {
-        if (o_flags(si) & USED) continue;
-        o_run(si) = di;
-        o_flags(si) = USED;
-        if (with_memory) {
-            uint16_t a = ax, d = dx;
-            dx = 0; ax = UNPACK_SIZE;
-            o_behind_size(si) = ax;
-            mem_alloc_evict();
-            if (get_cf()) fatal(0x3B0F);
-            o_behind(si) = ax;
-            ax = a; dx = d;
-        }
-        set_cf(0);
-        return;
+    for_each_object(o) {
+        if (o->flags & OBJ_USED) continue;
+        o->run = run;
+        o->flags = OBJ_USED;
+        return o;
     }
-    set_cf(1);
+    return NULL;
 }
 
-// @lift 3ADC near junk zf
-/* a new object si, whose routine is di. Carry: there is no room (_sprInitSprite) */
-void obj_add(void) { add(0); }
-
-// @lift 3AD9 near junk zf
-/* the same, with memory for the largest sprite */
-void obj_add_big(void) { add(1); }
-
-// @lift 3B1D near junk flags
-/* si: a copy of the object si (_sprMakeCopy) */
-void obj_copy(void)
+Object *obj_add_big(uint16_t run)
 {
-    uint16_t from = si, d = di;
-    di = o_run(si);
-    obj_add();
-    if (get_cf()) fatal(0x3B29);
-    for (int i = 0; i < OBJECT_SIZE; i++) V8(si + i) = V8(from + i);
-    o_behind(si) = 0;
-    o_flags(si) &= ~DRAWN;
-    di = d;
+    Object *o = obj_add(run);
+    if (!o) return NULL;
+    o->behind_size = UNPACK_SIZE;
+    o->behind = mem_alloc_evict(UNPACK_SIZE);
+    if (!o->behind) fatal(0x3B0F);      /* Can't alloc grab buffer */
+    return o;
 }
 
-// @lift 3B4A near junk flags
-/* remove the object si */
-void obj_free(void)
+/* (_sprMakeCopy) */
+Object *obj_copy(const Object *of)
 {
-    uint16_t a = ax, e = es;
-    if (o_flags(si) & USED) free_behind(si);
-    o_flags(si) = 0;
-    ax = a; es = e;
+    Object *o = obj_add(of->run);
+    if (!o) fatal(0x3B29);              /* Out of sprite space */
+    *o = *of;
+    o->behind = 0;
+    o->flags &= ~OBJ_DRAWN;
+    return o;
 }
 
-// @lift 3BF3 near
-/* what was behind them does not have to be put back */
-void obj_forget_behind(void)
+void obj_free(Object *o)
 {
-    for (uint16_t o = OBJECTS; o < END; o += OBJECT_SIZE) o_flags(o) &= ~DRAWN;
-    set_cf(0); set_zf(0);
+    if (o->flags & OBJ_USED) free_behind(o);
+    o->flags = 0;
 }
+
+void obj_forget_behind(void) { for_each_object(o) o->flags &= ~OBJ_DRAWN; }
 
 /* ---- each frame ---- */
 
-// @lift 3C07 near junk ax bx dx flags
 /* run each object's routine, and list those to draw */
 void obj_run_all(void)
 {
-    bp = 0;
-    di = 0x245A;
-    for (cx = OBJECT_COUNT, si = OBJECTS; cx; cx--, si += OBJECT_SIZE) {
-        if (!(o_flags(si) & USED) || (o_flags(si) & ASLEEP)) continue;
-        uint16_t c = cx, b = bp, d = di, s = si;
-        call_asm(o_run(si));
-        cx = c; bp = b; di = d; si = s;
-        if (!(o_flags(si) & SHOWN)) continue;
-        V16(di) = si;
-        bp++;
-        di += 2;
+    int n = 0;
+    for_each_object(o) {
+        if (!(o->flags & OBJ_USED) || (o->flags & OBJ_ASLEEP)) continue;
+        run_object(o);
+        if (o->flags & OBJ_SHOWN) draw_list(n++) = address_of(o);
     }
-    draw_count = bp;
-    draw_list_end = di;
+    draw_count = n;
+    draw_list_end = DRAW_LIST + n * 2;
 }
 
-// @lift 3C46 near junk ax bx cx dx si di bp flags
-/* sort the list, the furthest back first */
+/* the furthest back first */
 void obj_sort(void)
 {
     for (int i = 0; i + 1 < draw_count; i++)
         for (int j = i + 1; j < draw_count; j++) {
-            uint16_t a = draw_list(i), b = draw_list(j);
-            if (o_depth(a) < o_depth(b)) { draw_list(i) = b; draw_list(j) = a; }
+            const uint16_t a = draw_list(i), b = draw_list(j);
+            if (object(a)->depth < object(b)->depth) { draw_list(i) = b; draw_list(j) = a; }
         }
 }
 
-/* cx, dx: where the object o is */
-static void place(uint16_t o)
+/* where it is on the screen */
+static void place(const Object *o, int16_t *x, int16_t *y)
 {
-    cx = o_x(o); dx = o_y(o);
-    if (!(o_flags(o) & RELATIVE)) return;
-    uint16_t on = o_on(o);
-    cx += V16(on) + V16(on + 8);
-    dx += V16(on + 2) + V16(on + 0xA);
+    *x = o->x; *y = o->y;
+    if (!(o->flags & OBJ_RELATIVE)) return;
+    const Object *on = object(o->on);
+    *x += on->x + on->off_x;
+    *y += on->y + on->off_y;
 }
 
-// @lift 3C7A near junk ax bx cx dx si di bp es flags
 /* keep what is behind those in the list (_spriSaveBack) */
 void obj_keep_behind(void)
 {
     for (int i = 0; i < draw_count; i++) {
-        const uint16_t o = draw_list(i);
-        si = o_sprite(o);
-        sprite_size();
-        if (get_cf()) fatal(0x3C94);
-        uint16_t w = ax, h = bx, size = al * bl;
-        if (!o_behind(o)) {
-            ax = o_flags(o) & SMALL ? size : UNPACK_SIZE;
-            dx = 0;
-            o_behind_size(o) = ax;
-            mem_alloc_evict();
-            if (get_cf()) fatal(0x3CB6);
-            o_behind(o) = ax;
+        Object *o = listed(i);
+        uint16_t w, h;
+        if (sprite_size(o->sprite, &w, &h)) fatal(0x3C94);      /* Sprite size too big */
+        const uint16_t size = w * h;
+        if (!o->behind) {
+            o->behind_size = o->flags & OBJ_SMALL ? size : UNPACK_SIZE;
+            o->behind = mem_alloc_evict(o->behind_size);
+            if (!o->behind) fatal(0x3CB6);      /* Can't alloc grab buffer */
         }
-        es = o_behind(o);
-        mem_lock();
-        place(o);
-        if (size > o_behind_size(o)) fatal(0x3CF6);
-        ax = w; bx = h; si = 0;
-        gfx_grab();
-        int outside = get_cf();
-        es = o_behind(o);
-        mem_unlock();
-        if (outside) continue;
-        o_drawn_w(o) = ax; o_drawn_h(o) = bx;
-        o_drawn_x(o) = cx; o_drawn_y(o) = dx;
-        o_flags(o) |= DRAWN;
+        if (size > o->behind_size) fatal(0x3CF6);       /* Grabbing too much */
+        int16_t x, y;
+        Part part;
+        place(o, &x, &y);
+        const int any = gfx_grab(mem_lock(o->behind), 0, x, y, w, h, &part);
+        mem_unlock(o->behind, CHANGED);
+        if (!any) continue;             /* it is not on the screen */
+        o->drawn_x = part.x; o->drawn_y = part.y;
+        o->drawn_wide = part.w; o->drawn_high = part.h;
+        o->flags |= OBJ_DRAWN;
     }
 }
 
-// @lift 3BA3 near junk flags
-/* put it back, last to first */
+/* last to first */
 void obj_wipe_all(void)
 {
-    Cpu keep = cpu;
     for (int i = draw_count - 1; i >= 0; i--) {
-        const uint16_t o = draw_list(i);
-        if (!(o_flags(o) & DRAWN)) continue;
-        ax = o_drawn_w(o); bx = o_drawn_h(o);
-        cx = o_drawn_x(o); dx = o_drawn_y(o);
-        es = o_behind(o);
-        mem_lock();
-        si = 0;
-        gfx_draw_solid();
-        es = o_behind(o);
-        mem_unlock();
-        o_flags(o) &= ~DRAWN;
+        Object *o = listed(i);
+        if (!(o->flags & OBJ_DRAWN)) continue;
+        gfx_draw_solid(mem_lock(o->behind), 0, o->drawn_x, o->drawn_y, o->drawn_wide, o->drawn_high);
+        mem_unlock(o->behind, CHANGED);
+        o->flags &= ~OBJ_DRAWN;
     }
-    cpu = keep;
 }
 
 /* ---- drawing ---- */
 
-// @lift 3DEC near
-/* Unpack the sprite si to es:0, a byte for each pixel. ax, bx: its size. Its colours go up by the low
- * byte of bp, but colour 0 stays 0 */
-void obj_unpack(void)
+/* Unpack a sprite to `to`, a byte for each pixel. Each byte of it is two pixels, of 16 colours; a 0 is followed by
+ * how many pairs of clear ones there are. first_colour is added to all but colour 0 */
+void obj_unpack(uint16_t sprite, uint16_t to, uint8_t first_colour, uint16_t *wide, uint16_t *high)
 {
-    const uint16_t to = es, d = dx, c = cx;
-    const uint8_t add = (uint8_t)bp;
-    res_open();
-    uint8_t w = M8(es, 0), h = M8(es, 1);
-    uint16_t from = 2, at = 0, pairs = (uint16_t)(w * h) / 2;
+    const uint16_t from = res_open(sprite);
+    *wide = M8(from, 0); *high = M8(from, 1);
+    uint16_t next = 2, at = 0, pairs = *wide * *high / 2;
     do {
-        uint8_t two = M8(es, from++);
-        uint16_t n = 1;
-        if (!two) n = M8(es, from++);   /* that many pairs of clear pixels */
+        const uint8_t two = M8(from, next++), left = two >> 4, right = two & 15;
+        const uint16_t n = two ? 1 : M8(from, next++);
         for (uint16_t i = 0; i < n; i++) {
-            SET8(to, at++, two >> 4 ? (two >> 4) + add : 0);
-            SET8(to, at++, two & 15 ? (two & 15) + add : 0);
+            SET8(to, at++, left ? left + first_colour : 0);
+            SET8(to, at++, right ? right + first_colour : 0);
         }
         pairs -= n;
     } while (pairs);
-    es = to;
-    res_close();
-    cx = c; dx = d;
-    bp = to;
-    ax = w; bx = h;
-    flags_logic(0);
+    res_close(sprite);
 }
 
-// @lift 3E5B near junk si di bp flags
-/* turn the picture at es:0 (ax wide, bx high) left to right */
-void obj_flip_x(void)
+/* turn a picture left to right */
+void obj_flip_x(uint16_t picture, uint16_t wide, uint16_t high)
 {
-    uint16_t w = ax & ~1;
-    if (ax < 2) return;
-    for (uint16_t y = 0; y < bx; y++)
-        for (uint16_t a = y * w, b = a + w - 1; a < b; a++, b--) {
-            uint8_t t = M8(es, a);
-            SET8(es, a, M8(es, b));
-            SET8(es, b, t);
+    wide &= ~1;
+    if (!wide) return;
+    for (uint16_t y = 0; y < high; y++)
+        for (uint16_t a = y * wide, b = a + wide - 1; a < b; a++, b--) {
+            const uint8_t c = M8(picture, a);
+            SET8(picture, a, M8(picture, b));
+            SET8(picture, b, c);
         }
 }
 
-#define ROW_BUFFER 0x249C
+#define row_buffer(x) V8(0x249C + (x))
 
-// @lift 3E94 near junk flags
 /* and upside down */
-void obj_flip_y(void)
+void obj_flip_y(uint16_t picture, uint16_t wide, uint16_t high)
 {
-    uint16_t w = ax & ~1;
-    if (ax < 2 || bx < 2) return;
-    for (uint16_t a = 0, b = ax * (bx - 1), n = bx / 2; n; n--, a += w, b -= w)
+    const uint16_t w = wide & ~1;
+    if (!w || high < 2) return;
+    for (uint16_t a = 0, b = wide * (high - 1), n = high / 2; n; n--, a += w, b -= w)
         for (uint16_t x = 0; x < w; x++) {
-            V8(ROW_BUFFER + x) = M8(es, a + x);
-            SET8(es, a + x, M8(es, b + x));
-            SET8(es, b + x, V8(ROW_BUFFER + x));
+            row_buffer(x) = M8(picture, a + x);
+            SET8(picture, a + x, M8(picture, b + x));
+            SET8(picture, b + x, row_buffer(x));
         }
 }
 
-/* draw the sprite si at cx, dx */
-static void draw_sprite(int flip_x, int flip_y)
+static void draw_sprite(uint16_t sprite, int16_t x, int16_t y, uint16_t colours, int flip, uint16_t *w, uint16_t *h)
 {
-    es = unpack_buffer;
-    mem_lock();
-    obj_unpack();
-    if (flip_y) obj_flip_y();
-    if (flip_x) obj_flip_x();
-    WATCH(WATCH_SPRITE, ax, bx, 0, 0);
-    si = 0;
-    gfx_draw();
-    es = unpack_buffer;
-    mem_unlock();
+    const uint16_t picture = mem_lock(unpack_buffer);
+    obj_unpack(sprite, picture, colours, w, h);
+    if (flip & OBJ_FLIP_Y) obj_flip_y(picture, *w, *h);
+    if (flip & OBJ_FLIP_X) obj_flip_x(picture, *w, *h);
+    WATCH(WATCH_SPRITE, *w, *h, x, y, picture);
+    gfx_draw(picture, 0, x, y, *w, *h);
+    mem_unlock(unpack_buffer, CHANGED);
 }
 
-// @lift 3DAA near junk flags
-/* draw the sprite si at cx, dx with colours bp. Bits in ax: 4 left to right, 8 upside down */
-void sprite_draw(void)
+void sprite_draw(uint16_t sprite, int16_t x, int16_t y, uint16_t colours, int flip)
 {
-    if (spr_ready != 0xFF) return;
-    Cpu keep = cpu;
-    draw_sprite(ax & FLIP_X, ax & FLIP_Y);
-    cpu = keep;
+    uint16_t w, h;
+    if (spr_ready == 0xFF) draw_sprite(sprite, x, y, colours, flip, &w, &h);
 }
 
-// @lift 3D29 near junk ax bx cx dx si di bp es flags
-/* draw those in the list */
+/* those in the list */
 void obj_draw_all(void)
 {
-    WATCH(WATCH_OBJECTS, 0, 0, 0, 0);
+    WATCH(WATCH_OBJECTS, 0);
     for (int i = 0; i < draw_count; i++) {
-        const uint16_t o = draw_list(i);
-        WATCH(WATCH_OBJECT, o, 0, 0, 0);
-        place(o);
-        uint16_t x = cx, y = dx;
-        bp = o_colours(o);
-        si = o_sprite(o);
-        if (V8(0x259D) != 0xFF) draw_sprite(o_flags(o) & FLIP_X, o_flags(o) & FLIP_Y);
-        else {                          /* a test mode: a box around each, and a mark at its corner */
-            es = unpack_buffer;
-            mem_lock();
-            obj_unpack();
-            uint16_t w = ax, h = bx;
-            if (o_flags(o) & FLIP_Y) obj_flip_y();
-            if (o_flags(o) & FLIP_X) obj_flip_x();
-            si = 0;
-            gfx_draw();
-            es = unpack_buffer;
-            mem_unlock();
-            ax = x; bx = y; cx = w - 1; dx = h - 1; bp = 0x1F1F;
-            call_asm(0x18A3);
-            cx = dx = 3;
-            call_asm(0x18A3);
+        const Object *o = listed(i);
+        int16_t x, y;
+        uint16_t w, h;
+        WATCH(WATCH_OBJECT, draw_list(i));
+        place(o, &x, &y);
+        draw_sprite(o->sprite, x, y, o->colours, o->flags, &w, &h);
+        if (sprites_marked == 0xFF) {    /* a box around each, and a mark at its corner */
+            test_box(x, y, w - 1, h - 1);
+            test_box(x, y, 3, 3);
         }
     }
-    WATCH(WATCH_OBJECTS_END, 0, 0, 0, 0);
+    WATCH(WATCH_OBJECTS_END, 0);
 }
 
-// @lift 3B6C near junk flags
-/* a frame: run them, sort them, keep what is behind them and draw them */
 void obj_frame(void)
 {
-    Cpu keep = cpu;
     obj_run_all();
     obj_sort();
     obj_keep_behind();
     obj_draw_all();
-    cpu = keep;
 }
 
-// @lift 3B89 near junk flags
-/* the same, when what is behind them will be drawn again anyway */
 void obj_frame_no_keep(void)
 {
-    Cpu keep = cpu;
     obj_run_all();
     obj_sort();
     obj_draw_all();
-    cpu = keep;
 }

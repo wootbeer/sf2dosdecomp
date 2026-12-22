@@ -12,12 +12,9 @@
 #include "../game/boss.h"
 #include "../game/resume.h"
 
-#define KEYS 0x2F1E                     /* the players' keys, which stay as they are now */
-#define KEYS_SIZE 24
+#define ALL_KEYS (2 * KEYS_SIZE)        /* both players' keys, which stay as they are now */
 #define SCORES 0x41FE                   /* and the high scores */
 #define SCORES_SIZE 0x5E
-#define FIGHTER_1 V8(0x2A2C)            /* times 2 */
-#define FIGHTER_2 V8(0x2A32)
 
 typedef struct {
     char magic[8];
@@ -47,7 +44,7 @@ static uint64_t hash_head(const Head *h) { return hash(14695981039346656037ull, 
 static void describe(char *text, size_t most)
 {
     static const char *const names[] = { "KEN", "GUILE", "E.HONDA", "RYU", "ZANGIEF", "CHUN LI", "DHALSIM", "BLANKA", "BALROG", "VEGA", "SAGAT", "M.BISON" };
-    const uint8_t a = FIGHTER_1 >> 1, b = FIGHTER_2 >> 1;
+    const uint8_t a = s_fighter(SIDE_1) >> 1, b = s_fighter(SIDE_2) >> 1;
     snprintf(text, most, "%s V %s", a < 12 ? names[a] : "", b < 12 ? names[b] : "");
 }
 
@@ -157,14 +154,14 @@ int state_load(int n)
     }
     if (good) {
         /* what the player has written, and set, since */
-        uint8_t keys[KEYS_SIZE], scores[SCORES_SIZE];
-        for (int i = 0; i < KEYS_SIZE; i++) keys[i] = V8(KEYS + i);
+        uint8_t keys[ALL_KEYS], scores[SCORES_SIZE];
+        for (int i = 0; i < ALL_KEYS; i++) keys[i] = V8(KEYS_1 + i);
         for (int i = 0; i < SCORES_SIZE; i++) scores[i] = V8(SCORES + i);
         memcpy(m->wfile, eng_m.wfile, sizeof m->wfile);
         for (int i = EXT_FILES; i < EXT_PAGES; i++) if ((m->ext[i] = eng_m.ext[i])) m->ext[i]->refs++;
         m->kq_n = 0;
         eng_snap_put(m);
-        for (int i = 0; i < KEYS_SIZE; i++) V8(KEYS + i) = keys[i];
+        for (int i = 0; i < ALL_KEYS; i++) V8(KEYS_1 + i) = keys[i];
         for (int i = 0; i < SCORES_SIZE; i++) V8(SCORES + i) = scores[i];
         boss.on = h.boss_on;
         memcpy(boss_results, h.results, sizeof h.results);
