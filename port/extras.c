@@ -12,6 +12,7 @@ static const struct { const char *label, *name; int *v, most; } items[] = {
     { "WHOLE PIXELS", "whole", &extras.whole, 1 },
     { "SCANLINES", "lines", &extras.lines, 1 },
     { "SIX BUTTONS", "six", &extras.six, 1 },
+    { "TRAINING", "training", &extras.training, 1 },
     { "MUSIC", "music", &extras.music, 10 },
     { "EFFECTS", "effects", &extras.effects, 10 },
 };

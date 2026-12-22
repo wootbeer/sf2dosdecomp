@@ -1,6 +1,7 @@
 /* fgt.c - the two fighters: put on the stage, and each frame of them */
 #include "x86.h"
 #include "fight.h"
+#include "train.h"
 
 /* ---- the start of a round ---- */
 
@@ -533,6 +534,16 @@ void fighter_think(void)
     try_move();
 }
 
+/* training (train.h) */
+uint8_t training;
+static uint8_t since_hit[2];            /* frames */
+static void train(void)
+{
+    uint8_t *since = &since_hit[obj8(OBJ_PLAYER)];
+    if (*since < 10) ++*since;
+    else if (stage < CARS) p_health(di) = 100;
+}
+
 // @lift 7665 near junk cx dx bx di bp es flags
 /* the fighter si's routine, each frame */
 void fighter_run(void)
@@ -541,6 +552,7 @@ void fighter_run(void)
     di = PLAYER_1; bx = PLAYER_2; bp = 0x2F0C;
     if (obj8(OBJ_PLAYER)) { di = PLAYER_2; bx = PLAYER_1; bp = 0x2F15; }
     if (p_flags(di) & P_ABSENT) return;
+    if (training) train();
     if ((p_flags2(di) & P2_THROWN) && !(p_flags2(bx) & P2_DONE)) {     /* the one who throws goes first */
         uint16_t b = bx, d = di, p = bp, s = si;
         si = p_obj(bx);
@@ -625,6 +637,7 @@ void damage(void)
     if (!(p_flags2(di) & P2_DIZZY)) p_dizzy(di) += V8(0x43BB) == 0xFF ? points >> 1 : points;
     al = p_health(di) - points;
     if ((int8_t)al < 0) al = 0;
+    if (training) { since_hit[V8(p_obj(di) + OBJ_PLAYER)] = 0; if (al < 0x19) al = 0x19; }
     p_health(di) = al;
     if (al < 0x19) V8(0x43B9) = 0xFF;   /* nearly out */
     ax = a; bx = b; cx = c;

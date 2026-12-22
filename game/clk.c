@@ -1,6 +1,7 @@
 /* clk.c - what the 50 Hz tick keeps: the blinking of text, and a countdown */
 #include "x86.h"
 #include "fight.h"
+#include "train.h"
 
 #define blink_fast V8(0x169C)           /* FFh for 10 ticks of every 20, then 0 */
 #define blink_slow_tick V8(0x169F)
@@ -132,6 +133,7 @@ void clock_check(void)
 void clock_tick(void)
 {
     if (is_paused == 0xFF || clock_runs != 0xFF) return;
+    if (training && !V8(0x322E) && stage < CARS) return;        /* in a round of a fight */
     al = V8(0x37A8) - 1;                /* ticks left in this second */
     if (!al) {
         al = V8(0x37AA);

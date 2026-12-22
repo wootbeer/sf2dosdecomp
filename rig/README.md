@@ -49,6 +49,7 @@ One action a line, at a frame, or `+N` frames after the line before. There are 7
 +140 down right         # until "up right"
 +10 stick 0 -1 0 1 0    # joystick 0: x, y (-1 to 1), buttons
 +10 six 1 4             # the six buttons extra: player 1 holds heavy punch (game/six.h)
++10 train 1             # the training extra on, or 0 off (game/train.h)
 +10 show 1B97           # print a byte in the data segment
 +10 poke 3BE0 0         # a byte in the data segment; pokew for a word
 ```
