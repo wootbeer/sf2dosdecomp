@@ -76,8 +76,19 @@ Player 1's record is at ds:3BA9 and player 2's at ds:3BCC, 23h bytes each.
 
 | Offset | |
 |---|---|
-| 0 | where it stands across the stage |
+| 0, 2 | where it stands: across, and height (200 is the floor) |
+| 4 | its object |
+| 0A, 0C | flags, and more of them |
 | 14 | health, 64h when full |
+| 19 | dizziness. From 32h the fighter is dizzy |
+| 1C | level |
+| 1E | the move that hit it |
+
+`game/fight.h` names the rest.
+
+`ds:3236` picks the next stage and opponent when it is not FFh: 0 to 16h a fighter, 18h the car, 1Ah
+the barrels, 1Ch the drums. `ds:2A2C` is player 1's fighter, and `ds:2F0C` = 0 lets the computer play
+for player 1. The scripts in `tests/` use these.
 
 ## Menus
 The first Enter ends the intro and the second the credits. The KIXX question comes before the first
@@ -112,6 +123,11 @@ first page. To use one it is copied to one of two buffers in DOS memory (`3118`)
 (`3149`). If memory runs out, the resource not used for longest is freed (`37C8`).
 
 ## Bugs in the original
+- **Shots do not change who is in front.** `70EA` means to move the other fighter behind, but `bx` is
+  4 there and not the player, so it changes a byte elsewhere.
+- **Dizzy stars can vanish.** `29AB` tests `al`, which is whatever the object before left in it.
+- **Throws ignore height.** `7AB5` and `7B04` subtract a player's height from itself.
+- **Being burnt clears too much.** `78F9` does `and` with 1000h where it means to clear that bit.
 - **Stages are never fully let go.** `3F88` frees a stage's 10 top strips, then loads the 10 bottom ones
   again instead of freeing them (it calls `38C6`, not `38D5`).
 - **Typing can lose a letter.** The 50 Hz clock reads the players' keys and clears each one's "newly

@@ -34,6 +34,10 @@ compared:
 `python3 tools/verify.py --junk` tests that. It changes the junk each time the original returns from
 such a routine, and the pictures and sounds of the whole run must stay the same.
 
+## Returning Early
+Some routines drop their own return address and return to their caller's caller. Mark them `skips`,
+and take the address off with `pop16()` before returning (see `fighter_dizzy` in `game/fgt.c`).
+
 ## Stopping With a Message
 `fatal(0x3029)` runs the original's own code at that address, which shows the message and ends the game.
 

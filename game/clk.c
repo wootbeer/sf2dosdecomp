@@ -1,5 +1,6 @@
 /* clk.c - what the 50 Hz tick keeps: the blinking of text, and a countdown */
 #include "x86.h"
+#include "fight.h"
 
 #define blink_fast V8(0x169C)           /* FFh for 10 ticks of every 20, then 0 */
 #define blink_slow_tick V8(0x169F)
@@ -80,4 +81,48 @@ void frame_wait(void)
     while (frame_ticks < 5) idle();
     al = frame_ticks;
     flags_cmp(al, 5);
+}
+
+/* ---- the round's clock ---- */
+#define clock_stopped V8(0x37AB)
+#define clock_out V8(0x37AC)            /* FFh: time is up */
+#define clock_seconds V8(0x37A9)
+
+// @lift 7185 near
+void clock_go(void) { clock_stopped = 0; }
+
+// @lift 717F near
+void clock_stop(void) { clock_stopped = 0xFF; }
+
+// @lift 70F8 near junk flags
+/* set it to ah seconds of al ticks. When there is no limit it stays as it was */
+void clock_set(void)
+{
+    clock_go();
+    clock_out = 0;
+    V8(0x37AD) = 0;
+    if (V8(0x3235) != 0xFF) ah = 0;
+    V8(0x37A8) = al;
+    clock_seconds = ah;
+    V8(0x37AA) = al;
+}
+
+// @lift 7119 near junk flags
+/* show it (_clkInitDraw) */
+void clock_show(void)
+{
+    bp = 0x4003; cx = 146; dx = 27;
+    si = 0x37AE;                        /* its two digits */
+    str_add();
+    if (get_cf()) fatal(0x712A);
+    ah = clock_seconds / 10; al = clock_seconds % 10;
+    ax += 0x3030;
+    V8(0x37AE) = ah;
+    V8(0x37AF) = al;
+}
+
+// @lift 718B near junk flags
+void clock_check(void)
+{
+    if (clock_stopped != 0xFF && !clock_seconds) clock_out = 0xFF;
 }

@@ -13,9 +13,9 @@
 ## Next
 1. **C version.** Every routine rewritten in plain C and checked call by call against the original
    in the rig. Order: resources and unpacking, graphics and sprites, animations and collisions,
-   controls, the fighters, the computer player, the game's flow, sound. 181 are done: files, memory,
-   resources and unpacking, text, the screen, sprites, the stage, controls, scores, and parts of
-   others.
+   controls, the fighters, the computer player, the game's flow, sound. 295 are done: files, memory,
+   resources and unpacking, text, the screen, sprites, the stage, controls, scores, and the fights:
+   animation, collisions, damage, moves and the computer player.
 2. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
 3. **Extras**, all off by default.
 

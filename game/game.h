@@ -25,7 +25,7 @@
 /* ---- in C, as the original calls them: values in registers ---- */
 void rand_next(void);
 void ai_info(void), ai_chance(void);
-void gfx_line_steps(void), gfx_mark(void), gfx_wait_retrace(void), pal_show(void);
+void gfx_line_steps(void), gfx_line_steps_from_0(void), gfx_mark(void), gfx_wait_retrace(void), pal_show(void);
 void key_clear_all(void), key_find(void);
 void file_open(void), file_read(void), file_seek(void), file_close(void), dos_alloc(void), dos_free(void);
 void font_char(void), font_text(void), str_free(void);

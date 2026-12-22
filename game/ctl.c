@@ -356,3 +356,63 @@ void stick_bits(void)
     flags_logic(al & 0xA0);
     V8(si + 3) = bl;
 }
+
+/* ---- special moves ---- */
+/* The last 16 changes of each player's controls are kept: how long, and what (4 bytes each). A
+ * special move is a list of steps, each with a time (more than with 100h, up to with
+ * 200h) and what was pressed. With 80h any of the bits will do */
+#define LOG_1 0x2F4B
+#define LOG_2 0x2F95
+#define skip_neutral V8(0x3028)
+#define mirror_steps V8(0x3027)
+
+static int step_done(uint16_t step, uint16_t entry)
+{
+    uint8_t want = V8(step + 2), was = V8(entry + 2);
+    if (mirror_steps == 0xFF) was = (was & 0xF0) | V8(0x2FEF + (was & 0xF));
+    if (want & 0x80 ? !(want & 0x7F & was) : was != want) return 0;
+    uint16_t held = V16(entry), limit = V8(step);
+    if (V16(step) & 0x100) return held > limit;
+    if (!(V16(step) & 0x200)) fatal(0x4EB4);
+    return held <= limit;
+}
+
+static int steps_from(uint16_t step, uint16_t log, uint16_t first)
+{
+    uint16_t at = first;
+    for (;;) {
+        if (skip_neutral == 0xFF && !V8(log + at + 2)) {
+            if ((int16_t)V16(log + at) > 6) return 0;
+        } else {
+            if (!step_done(step, log + at)) return 0;
+            step += 4;
+        }
+        at = (at + 4) & 0x3C;
+        if (at == first) return 0;
+        if (!V16(step)) return 1;
+    }
+}
+
+// @lift 4E1B near junk ax bx dx si di es zf
+/* Did player ah (0 or 1) just do one of the 4 special moves at si? Carry: yes, number cl */
+void ctl_find_special(void)
+{
+    const uint16_t log = V16((ah ? LOG_2 : LOG_1) + 2);
+    for (cx = 4; cx; cx--, si += 2) {
+        uint16_t special = V16(si);
+        if (!special) continue;
+        skip_neutral = V16(special) & 0x8000 ? 0 : 0xFF;
+        special += 2;
+        if (!V16(special)) continue;
+        for (uint16_t first = 0; first < 0x40; first += 4) {
+            if (!steps_from(special, log, first)) continue;
+            V8(0x3029) = 0xFF;          /* the clock is not to add to it now */
+            for (int i = 0; i < 0x40; i++) V8(log + i) = 0;
+            V8(0x3029) = 0;
+            cl = 4 - cl;
+            set_cf(1);
+            return;
+        }
+    }
+    set_cf(0);
+}

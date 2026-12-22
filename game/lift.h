@@ -6,6 +6,8 @@
 enum { RET_NEAR, RET_FAR, RET_IRET };           /* how a routine returns */
 #define LIFT_NOCHECK 0x100                      /* or'd in: cannot be checked (it waits for a key) */
 
+#define LIFT_SKIPS 0x200                        /* or'd in: may return to its caller's caller instead */
+
 /* what a routine leaves junk in, that no caller uses: a bit for each register in the 8086's order, and */
 enum { JUNK_ES = 0x100, JUNK_CF = 0x200, JUNK_ZF = 0x400 };
 

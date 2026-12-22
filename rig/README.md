@@ -25,7 +25,7 @@ options for the rig: `#! -m xms`.
 | `-c` | run the C routines instead of the original's |
 | `-v` | run the original, and check the C against it call by call |
 | `-vf` | the same, comparing the sign, overflow and parity flags too |
-| `-n N` | check up to N calls of each routine |
+| `-n N` | check N calls of each routine (100), then one in 20, up to 4N in all |
 | `-j` | run the original, but change what the markers say is junk |
 | `-l` | with `-v`, list each routine and its checks |
 | `-s DIR`, `-e N` | save the screen every N frames, as BMP |

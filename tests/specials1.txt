@@ -1,0 +1,317 @@
+# special moves by keyboard, against the computer. Ryu and two others
+# ds:2A2C is the fighter of player 1 and ds:3236 the stage and the other fighter, for the next round
+620 tap enter
++140 tap enter
++140 tap enter
++200 poke 2F0A 0
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++210 tap enter
++1 poke 2A2C 0
++0 poke 3236 2
+2060 poke 2A2C 0
+2510 poke 3BBD 64
+2510 poke 3BE0 64
+2530 down down
+2534 down right
+2538 up down
+2542 up right
+2542 down space
+2552 up space
+2610 poke 3BBD 64
+2610 poke 3BE0 64
+2622 down down
+2626 down left
+2630 up down
+2634 up left
+2634 down space
+2644 up space
+2710 poke 3BBD 64
+2710 poke 3BE0 64
+2714 down down
+2718 down left
+2722 up down
+2726 up left
+2726 down enter
+2736 up enter
+2806 down down
+2810 down right
+2810 poke 3BBD 64
+2810 poke 3BE0 64
+2814 up down
+2818 up right
+2818 down enter
+2828 up enter
+2898 down left
+2902 up left
+2902 down down
+2906 up down
+2906 down left
+2910 up left
+2910 down enter
+2910 poke 3BBD 64
+2910 poke 3BE0 64
+2920 up enter
+2990 down right
+2994 up right
+2994 down down
+2998 up down
+2998 down right
+3002 up right
+3002 down enter
+3010 poke 3BBD 64
+3010 poke 3BE0 64
+3012 up enter
+3082 down left
+3086 up left
+3086 down down
+3090 down left
+3094 up down
+3094 up left
+3094 down enter
+3104 up enter
+3110 poke 3BBD 64
+3110 poke 3BE0 64
+3174 down right
+3178 up right
+3178 down down
+3182 down right
+3186 up down
+3186 up right
+3186 down enter
+3196 up enter
+3210 poke 3BBD 64
+3210 poke 3BE0 64
+3266 down right
+3286 down enter
+3292 up enter
+3302 down space
+3308 up space
+3310 poke 3BBD 64
+3310 poke 3BE0 64
+3318 down enter
+3324 up enter
+3334 down space
+3340 up space
+3350 down enter
+3356 up enter
+3376 up right
+3386 down left
+3406 down enter
+3410 poke 3BBD 64
+3410 poke 3BE0 64
+3412 up enter
+3422 down space
+3428 up space
+3438 down enter
+3444 up enter
+3454 down space
+3460 up space
+3470 down enter
+3476 up enter
+3496 up left
+3506 down right
+3510 poke 3BBD 64
+3510 poke 3BE0 64
+3526 down enter
+3532 up enter
+3542 down space
+3548 up space
+3558 down enter
+3564 up enter
+3574 down space
+3580 up space
+3590 down enter
+3596 up enter
+3610 poke 3BBD 64
+3610 poke 3BE0 64
+3616 up right
+3646 poke 2A2C 4
+3646 poke 3236 A
+3646 poke 3BBD 0
+3656 poke 2A2D 0
+3656 poke 2A33 0
+3656 poke 2A3A 1
+4356 poke 3BBD 64
+4356 poke 3BE0 64
+4376 down right
+4456 poke 3BBD 64
+4456 poke 3BE0 64
+4546 up right
+4546 down left
+4550 up left
+4550 down enter
+4556 poke 3BBD 64
+4556 poke 3BE0 64
+4560 up enter
+4630 down left
+4656 poke 3BBD 64
+4656 poke 3BE0 64
+4756 poke 3BBD 64
+4756 poke 3BE0 64
+4800 up left
+4800 down right
+4804 up right
+4804 down enter
+4814 up enter
+4856 poke 3BBD 64
+4856 poke 3BE0 64
+4884 down enter
+4888 up enter
+4892 down enter
+4896 up enter
+4900 down enter
+4904 up enter
+4908 down enter
+4912 up enter
+4916 down enter
+4926 up enter
+4956 poke 3BBD 64
+4956 poke 3BE0 64
+4996 down enter
+5000 up enter
+5004 down enter
+5008 up enter
+5012 down enter
+5016 up enter
+5020 down enter
+5024 up enter
+5028 down enter
+5038 up enter
+5056 poke 3BBD 64
+5056 poke 3BE0 64
+5108 down right
+5128 down enter
+5134 up enter
+5144 down space
+5150 up space
+5156 poke 3BBD 64
+5156 poke 3BE0 64
+5160 down enter
+5166 up enter
+5176 down space
+5182 up space
+5192 down enter
+5198 up enter
+5218 up right
+5228 down left
+5248 down enter
+5254 up enter
+5256 poke 3BBD 64
+5256 poke 3BE0 64
+5264 down space
+5270 up space
+5280 down enter
+5286 up enter
+5296 down space
+5302 up space
+5312 down enter
+5318 up enter
+5338 up left
+5348 down right
+5356 poke 3BBD 64
+5356 poke 3BE0 64
+5368 down enter
+5374 up enter
+5384 down space
+5390 up space
+5400 down enter
+5406 up enter
+5416 down space
+5422 up space
+5432 down enter
+5438 up enter
+5456 poke 3BBD 64
+5456 poke 3BE0 64
+5458 up right
+5488 poke 2A2C 8
+5488 poke 3236 E
+5488 poke 3BBD 0
+5498 poke 2A2D 0
+5498 poke 2A33 0
+5498 poke 2A3A 1
+6198 poke 3BBD 64
+6198 poke 3BE0 64
+6218 down enter
+6222 up enter
+6226 down enter
+6230 up enter
+6234 down enter
+6244 up enter
+6298 poke 3BBD 64
+6298 poke 3BE0 64
+6314 down enter
+6318 up enter
+6322 down enter
+6326 up enter
+6330 down enter
+6340 up enter
+6398 poke 3BBD 64
+6398 poke 3BE0 64
+6410 down down
+6410 down right
+6414 up right
+6418 down left
+6422 up down
+6426 up left
+6426 down enter
+6436 up enter
+6498 poke 3BBD 64
+6498 poke 3BE0 64
+6506 down down
+6506 down left
+6510 up left
+6514 down right
+6518 up down
+6522 up right
+6522 down enter
+6532 up enter
+6598 poke 3BBD 64
+6598 poke 3BE0 64
+6602 down right
+6622 down enter
+6628 up enter
+6638 down space
+6644 up space
+6654 down enter
+6660 up enter
+6670 down space
+6676 up space
+6686 down enter
+6692 up enter
+6698 poke 3BBD 64
+6698 poke 3BE0 64
+6712 up right
+6722 down left
+6742 down enter
+6748 up enter
+6758 down space
+6764 up space
+6774 down enter
+6780 up enter
+6790 down space
+6796 up space
+6798 poke 3BBD 64
+6798 poke 3BE0 64
+6806 down enter
+6812 up enter
+6832 up left
+6842 down right
+6862 down enter
+6868 up enter
+6878 down space
+6884 up space
+6894 down enter
+6898 poke 3BBD 64
+6898 poke 3BE0 64
+6900 up enter
+6910 down space
+6916 up space
+6926 down enter
+6932 up enter
+6952 up right

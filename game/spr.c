@@ -126,7 +126,7 @@ void obj_forget_behind(void)
 
 /* ---- each frame ---- */
 
-// @lift 3C07 near junk flags
+// @lift 3C07 near junk bx dx flags
 /* run each object's routine, and list those to draw */
 void obj_run_all(void)
 {

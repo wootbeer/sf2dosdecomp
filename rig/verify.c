@@ -14,7 +14,7 @@
 #include "rig.h"
 
 #define MAX_ROUTINES 2048
-#define MAX_STEPS 20000000              /* a call that takes longer is waiting for an interrupt */
+#define MAX_STEPS 200000000             /* a call that takes longer is waiting for an interrupt */
 
 static struct { int calls, checks, fails, waits; } st[MAX_ROUTINES];
 static EngMachine *before, *result;
@@ -68,14 +68,16 @@ static int check(const Lifted *l)
     int i = (int)(l - lifted);
     if (lift_mode != LIFT_VERIFY || lift_verifying) return 0;
     /* only every other call, so that the routines it calls are reached by themselves too */
-    if (st[i].calls++ & 1 || st[i].checks >= limit || l->ret & LIFT_NOCHECK || st[i].waits) return -1;
-    int near = l->ret == RET_NEAR;
-    Return r = { M16(ss, sp), near ? cpu.s[CS] : M16(ss, sp + 2), (uint16_t)(sp + (near ? 2 : l->ret == RET_FAR ? 4 : 6)) };
+    if (st[i].calls++ & 1 || l->ret & LIFT_NOCHECK || st[i].waits) return -1;
+    if (st[i].checks >= limit * 4 || (st[i].checks >= limit && st[i].calls % 20 != 1)) return -1;
+    int near = (l->ret & 0xFF) == RET_NEAR;
+    Return r = { M16(ss, sp), near ? cpu.s[CS] : M16(ss, sp + 2), (uint16_t)(sp + (near ? 2 : (l->ret & 0xFF) == RET_FAR ? 4 : 6)) };
+    Return skip = { l->ret & LIFT_SKIPS ? M16(ss, sp + 2) : r.ip, r.seg, (uint16_t)(r.stack + (l->ret & LIFT_SKIPS ? 2 : 0)) };
     eng_snap_take(before);
     while (cpu_ntouched) touched[cpu_touched_at[--cpu_ntouched]] = 0;
     cpu_touched = touched;
     lift_busy = 1;
-    for (long n = 0; !returned(&r); n++) {
+    for (long n = 0; !returned(&r) && !returned(&skip); n++) {
         if (n == MAX_STEPS) {           /* it can't be checked: go back and let it run */
             lift_busy = 0;
             cpu_touched = NULL;
@@ -104,7 +106,7 @@ static int ninside;
 
 static int enter(const Lifted *l)
 {
-    if (l->junk && l->ret == RET_NEAR && ninside < 256) {
+    if (l->junk && (l->ret & 0xFF) == RET_NEAR && ninside < 256) {
         inside[ninside].ret = (Return){ M16(ss, sp), cpu.s[CS], (uint16_t)(sp + 2) };
         inside[ninside++].l = l;
     }
