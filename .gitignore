@@ -1,0 +1,42 @@
+# game files: never committed, bring your own
+gamefiles/
+ref/
+*.[Ee][Xx][Ee]
+*.[Ee][Xx]_
+*.[Ss][Ff]2
+*.[Dd][Rr][Vv]
+*.exo
+*.zip
+*.pdf
+
+# made from your game files, never committed
+decomp/*.ASM
+extracted/
+
+# build output
+build/
+build-*/
+dist/
+*.apk
+*.aab
+__pycache__/
+*.pyc
+
+# settings, saves and logs
+*.ini
+saves/
+*.log
+
+# signing keys and local settings
+*.jks
+*.keystore
+local.properties
+.env
+
+# editors
+.vs/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

@@ -1,0 +1,111 @@
+# How the original works
+
+Addresses are offsets in the code segment, `ds:` ones in the data segment.
+
+## The program
+- `SF2.EXE` is not packed. One code segment (43 KB), one data segment (at 0AA4h), an error message
+  segment (at 12A4h) and a 1 KB stack. 16 relocations.
+- Hand-written 8086 assembly. Routines pass values in registers and say yes or no with the carry flag.
+- The linker put each segment right after the one before, inside the same paragraph: the data
+  segment's first 3 bytes are the end of the last routine.
+
+## Original names
+Most routines that can fail stop the game with a message naming themselves
+(`_resLoad: Out of memory.`):
+```
+push cs
+call 0134h
+dw   message        ; offset in the error segment. The call does not return
+```
+`tools/gen_asm.py` reads those, so the routines have their original names in `SF2.ASM`. They
+start with `_`. Names also show the source's modules, which the linker kept in order:
+
+| From | Module | |
+|---|---|---|
+| 0000 | err | errors, the register dump |
+| 04FB | ai | computer player: distances, information |
+| 09CF | ani | animations |
+| 150D | fnt, str | text |
+| 1717 | gfx | the screen, blocks, palettes |
+| 26B1 | hit | collisions, hit marks |
+| 3023 | mem | memory blocks |
+| 3424 | ems, xms | expanded and extended memory |
+| 3575 | res, resi | resources |
+| 3A32 | spr, spri | sprites |
+| 3FDE | bak | stages |
+| 488D | bou | rounds |
+| 4E1B | ctl | controls, recordings |
+| 4F4F | gme | the game's flow: titles, menus, options |
+| 6660 | bon | bonus stages |
+| 6C4F | chr | what is special to each fighter |
+| 7119 | clk | the clock |
+| 7BE1 | log | the computer player's choices |
+| 8233 | sco | scores |
+| 850A | dam | damage bars |
+| 874A | dec | unpacking |
+| 908B | sel | fighter select |
+| 9587 | man | the manual check |
+| 97B1 | mfx | sound setup |
+| 9AA2 | sfx | sound effects |
+| 9E78 | | music: MIDI to MPU-401, AdLib |
+
+The starts are where the first routine with a known name is, so a module can begin a little earlier.
+
+## Command line
+Not in the manual. Parsed at `133D` from the table at ds:0338.
+
+| Option | |
+|---|---|
+| `/help` | lists the options, the credits and the build's date |
+| `/vesa105` | "Run in 1024x768x256 VESA mode 105." Sets ds:1551 |
+| `/updownmove` | "Allow up/down movement of backdrop." |
+
+## Main
+`04E6`: set up (`4F4F`), run (`4FB9`), shut down (`4F93`), exit (`1465`). `4FB9` is the title and
+attract loop: each step returns NZ when a key was pressed, which goes to the menu at `4FF0`.
+
+## Screen
+- VGA mode 13h, 320 x 200. Everything is drawn into a 64000-byte buffer (its segment at ds:063C)
+  and copied to the screen.
+- With `/vesa105` it asks for VESA mode 105h (1024 x 768) instead. Not tried yet.
+- A table of row offsets at ds:0652.
+
+## Objects
+Up to 32, 48h bytes each, from ds:1B5A. The list to draw is at ds:245A, its length at ds:1B58.
+
+| Offset | |
+|---|---|
+| 0C | the object's routine, called each frame (`3C07`) |
+| 1C | flags: 2 active, 800h left out |
+| 20 | its animation frame |
+| 37 | the fighter |
+
+Fighters are numbered in steps of two, so they index word tables directly (`ds:3BF9` has a routine
+for each of the 12).
+
+## Hardware
+| | |
+|---|---|
+| Timer | INT 8 at `2B14`. The rate is patched into the handler's own instructions |
+| Keyboard | INT 9 at `2E40`, INT 1Bh |
+| Joystick | port 201h, timed with PIT 2 |
+| Memory | EMS (INT 67h), XMS (INT 2Fh) for resources |
+| Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
+| Effects | `SBDRIVER.DRV` by far call, or the PC speaker |
+
+## Code that needs care in C
+- Code that patches itself: the timer handler (`2B41`, `2B4C`, `2B54`).
+- Unrolled loops entered by a computed jump (`1CE1`, `1D87`).
+- Variables in the code segment (listed in `tools/games.py`).
+- `7785` compares `cs:[C0E3h]`, past the end of the code. The same byte is ds:16A3. It may have been
+  meant as a data variable.
+
+## The two builds
+`SF2.EXE` says it is from 8 September 1993, 12:52; `SF2.EX_` from 2 September 1993, 14:32. Lined up routine by routine, the code differs in two places:
+- **Objects hitting each other** (`2594`, from `25AD`). Each one flagged for it is now tested first
+  against one more box (`6570`), and against more kinds of objects than before. A hit now also makes
+  a hit mark (`_hitInitAStar`) and sets one more flag (10h at 28h).
+- **A fighter's sound** (`6E73`; `6DF6` in the old build). The old one checked ds:168E and in one
+  case called `_aiGetInfo` instead of playing it. The new one always plays it.
+
+The error messages are the same. The credits name the tester instead of "U.S. Gold testing Dept.".
