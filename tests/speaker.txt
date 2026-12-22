@@ -59,5 +59,7 @@
 +20 tap s
 +60 tap p
 +100 tap esc                # out of the fight, and to DOS
-+400 tap up
++150 tap enter
++100 tap enter
++250 tap up
 +60 tap enter
