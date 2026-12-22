@@ -28,7 +28,6 @@ Taken from what mmdos-duo and Operation Carnage have, and what suits this game. 
 - **Picture:** more screen filters, colour looks, widescreen (the stages
   are already 640 wide), upscaling, replacement packs
 - **Sound:** an exact MT-32 with the player's own ROMs (Munt), more effect channels, reverb, custom music
-- **Controls:** remapping
 - **Play:** save states, rewind, cheats
 - **Effects:** hit flash, hit stop
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the

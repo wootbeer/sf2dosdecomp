@@ -318,9 +318,13 @@ static void pads_read(void)
         const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
         int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) | (B(DPAD_RIGHT) || x > far ? RIGHT : 0);
         int six_now = 0;
-        if (extras.six) six_now = (B(X) ? SIX_LP : 0) | (B(Y) ? SIX_MP : 0) | (B(RIGHTSHOULDER) ? SIX_HP : 0) | (B(A) ? SIX_LK : 0) | (B(B) ? SIX_MK : 0) |
-            (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far ? SIX_HK : 0);
-        else what |= (B(X) || B(Y) ? BUTTON_1 : 0) | (B(A) || B(B) ? BUTTON_2 : 0);
+        const uint8_t down[PAD_BUTTONS] = { [PAD_BX] = B(X), [PAD_BY] = B(Y), [PAD_BA] = B(A), [PAD_BB] = B(B), [PAD_LB] = B(LEFTSHOULDER), [PAD_RB] = B(RIGHTSHOULDER),
+            [PAD_LT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > far, [PAD_RT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far };
+        for (int i = 0; i < PAD_BUTTONS; i++) {
+            const int does = pad_does[n][!!extras.six][i];
+            if (!down[i] || !does) continue;
+            if (extras.six) six_now |= 1 << (does - 1); else what |= does == 1 ? BUTTON_1 : BUTTON_2;
+        }
         play(n, n, what, six_now, B(START), B(BACK));
 #undef B
     }

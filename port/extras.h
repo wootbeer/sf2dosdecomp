@@ -17,6 +17,11 @@ typedef struct {
 } Extras;
 extern Extras extras;
 
+/* what each button of a gamepad does: nothing, or button 1 or 2, or with six buttons which of the six (1 to 6: light,
+ * medium and heavy punch, then kick) */
+enum { PAD_BX, PAD_BY, PAD_BA, PAD_BB, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_BUTTONS };
+extern uint8_t pad_does[2][2][PAD_BUTTONS];     /* [gamepad][six buttons on] */
+
 void extras_load(const char *dir);      /* and save them there when they change */
 
 enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
