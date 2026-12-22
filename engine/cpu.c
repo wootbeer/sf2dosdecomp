@@ -5,6 +5,14 @@
 
 Cpu cpu;
 uint8_t *cpu_touched;
+uint32_t cpu_touched_at[1 << 20];
+int cpu_ntouched;
+
+static void touch(uint32_t a, int how)
+{
+    if (!cpu_touched[a]) { cpu_touched_at[cpu_ntouched++] = a; cpu_touched[a] = how; }
+    else if (how == TOUCH_WRITE) cpu_touched[a] |= how;
+}
 
 /* the page of extended memory seen at a, or -1: the EMS frame, and the VESA bank at A0000 */
 static int window(uint32_t a)
@@ -18,7 +26,7 @@ static int window(uint32_t a)
 uint8_t rb(uint32_t a)
 {
     a &= 0xFFFFF;
-    if (cpu_touched && !cpu_touched[a]) cpu_touched[a] = TOUCH_READ;
+    if (cpu_touched) touch(a, TOUCH_READ);
     if (a < 0xA0000) return eng_m.mem[a];
     int p = window(a);
     return p >= 0 ? eng_ext_read(p, a & 0x3FFF) : eng_m.mem[a];
@@ -27,7 +35,7 @@ uint8_t rb(uint32_t a)
 void wb(uint32_t a, uint8_t v)
 {
     a &= 0xFFFFF;
-    if (cpu_touched) cpu_touched[a] |= TOUCH_WRITE;
+    if (cpu_touched) touch(a, TOUCH_WRITE);
     if (a < 0xA0000) { eng_m.mem[a] = v; return; }
     if (a >= 0xE0000) return;                    /* ROM */
     int p = window(a);

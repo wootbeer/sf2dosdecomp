@@ -67,7 +67,8 @@ attract loop: each step returns NZ when a key was pressed, which goes to the men
 ## Screen
 - VGA mode 13h, 320 x 200. Everything is drawn into a 64000-byte buffer (its segment at ds:063C)
   and copied to the screen.
-- With `/vesa105` it asks for VESA mode 105h (1024 x 768) instead. Not tried yet.
+- With `/vesa105` it uses VESA mode 105h (1024 x 768) instead, with the 320 x 200 picture in the
+  middle at its own size (`1C5D`). It plays fights.
 - A table of row offsets at ds:0652.
 
 ## Fighters
@@ -104,6 +105,12 @@ for each of the 12).
 | Memory | EMS (INT 67h), XMS (INT 2Fh) for resources |
 | Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
 | Effects | `SBDRIVER.DRV` by far call, or the PC speaker |
+
+## Bugs in the original
+- **Typing can lose a letter.** The 50 Hz clock reads the players' keys and clears each one's "newly
+  pressed" bit (`4F29`), and the typing prompts look at the same bit (`2F84`). A letter that is also a
+  player's key, such as X or Z, is lost when the clock gets there first. This can make the KIXX
+  question fail.
 
 ## Code that needs care in C
 - Code that patches itself: the timer handler (`2B41`, `2B4C`, `2B54`).

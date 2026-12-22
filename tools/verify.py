@@ -3,7 +3,9 @@
   python3 tools/verify.py [--dir GAMEFILES] [-j JOBS] [-n CHECKS] [script ...]
 
 Builds the rig, then runs tests/*.txt (or those named) with rig -v, several at once. CHECKS is how
-many calls of each routine to check in each script (100). Exits 1 if anything differs.
+many calls of each routine to check in each script (100). A script can begin with options for the rig:
+#! -a /vesa105
+ Exits 1 if anything differs.
 """
 import argparse, glob, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -23,11 +25,13 @@ def main():
     paths.sort(key=os.path.getsize, reverse=True)
 
     def run(p):
-        r = subprocess.run([os.path.join(ROOT, 'rig', 'rig'), a.dir, '-i', p, '-v', '-l', '-n', str(a.n)],
+        first = open(p, encoding='utf-8').readline()
+        extra = first[2:].split() if first.startswith('#!') else []
+        r = subprocess.run([os.path.join(ROOT, 'rig', 'rig'), a.dir, '-i', p, '-v', '-l', '-n', str(a.n)] + extra,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         return os.path.basename(p)[:-4], r
 
-    ok, checked = True, {}
+    ok, checked, waits = True, {}, set()
     with ThreadPoolExecutor(a.j) as ex:
         for name, r in ex.map(run, paths):
             lines = r.stdout.splitlines()
@@ -40,9 +44,13 @@ def main():
                 print('\n'.join('    ' + l for l in bad[:60]))
             for l in lines:
                 f = l.split()
+                if 'not checked:' in l:
+                    waits.add(f[0] + ' ' + f[1])
                 if len(f) == 4 and f[3] == 'checked':
                     checked[f[0] + ' ' + f[1]] = checked.get(f[0] + ' ' + f[1], 0) + int(f[2])
-    never = sorted(k for k, v in checked.items() if not v)
+    never = sorted(k for k, v in checked.items() if not v and k not in waits)
+    if waits:
+        print('not checked, the original waits for an interrupt: ' + ', '.join(sorted(waits)))
     if never:
         print('never called, so not checked: ' + ', '.join(never))
     print('all the same as the original' if ok else 'NOT the same as the original')

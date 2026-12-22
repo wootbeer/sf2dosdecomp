@@ -17,7 +17,8 @@ int lift_hook(void);                    /* at each step: 1 if a C routine ran */
 void lift_run_c(const Lifted *l);       /* run l's C and do its return */
 void lift_on_exit(jmp_buf *j);          /* where to go when the game exits to DOS from inside C */
 
-/* the rig's checker: NULL, or called when a C routine is reached; 1 if it ran it */
+/* the rig's checker: NULL, or called when a C routine is reached; 1 if it ran it,
+   0 to run the C, -1 to run the original */
 extern int (*lift_check)(const Lifted *l);
 /* told of each original instruction about to run, or NULL */
 extern void (*lift_original)(void);

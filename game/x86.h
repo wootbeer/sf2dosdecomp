@@ -6,6 +6,7 @@
 #include "../engine/machine.h"
 #include "../engine/ports.h"
 #include "lift.h"
+#include "game.h"
 
 #define ax cpu.r[AX]
 #define cx cpu.r[CX]
@@ -32,6 +33,11 @@ static inline int get_zf(void) { return cpu.flags & F_ZF ? 1 : 0; }
 static inline void set_cf(int on) { if (on) cpu.flags |= F_CF; else cpu.flags &= ~F_CF; }
 static inline void set_zf(int on) { if (on) cpu.flags |= F_ZF; else cpu.flags &= ~F_ZF; }
 
+/* the flags as an instruction leaves them: after and/or/test/xor, cmp, add */
+static inline void flags_logic(uint16_t v) { set_cf(0); set_zf(v == 0); }
+static inline void flags_cmp(uint16_t a, uint16_t b) { set_cf(a < b); set_zf(a == b); }
+static inline uint16_t flags_add(uint16_t a, uint16_t b) { uint16_t r = a + b; set_cf(r < a); set_zf(r == 0); return r; }
+
 /* memory at seg:off, wherever it is */
 static inline uint8_t M8(uint16_t s, uint16_t o) { return rb(LIN(s, o)); }
 static inline uint16_t M16(uint16_t s, uint16_t o) { return rb(LIN(s, o)) | rb(LIN(s, o + 1)) << 8; }
@@ -44,9 +50,14 @@ extern uint16_t game_dseg;
 typedef uint16_t __attribute__((may_alias, aligned(1))) u16a;
 #define V8(off) (eng_m.mem[LIN(game_dseg, (off))])
 #define V16(off) (*(u16a *)&eng_m.mem[LIN(game_dseg, (off))])
+typedef uint32_t __attribute__((may_alias, aligned(1))) u32a;
+#define V32(off) (*(u32a *)&eng_m.mem[LIN(game_dseg, (off))])
 
 static inline uint8_t inb(uint16_t p) { return eng_port_in(p); }
 static inline void outb(uint16_t p, uint8_t v) { eng_port_out(p, v); }
+
+static inline void cli(void) { cpu.flags &= ~F_IF; }
+static inline void sti(void) { cpu.flags |= F_IF; }
 
 static inline void push16(uint16_t v) { sp -= 2; SET16(ss, sp, v); }
 static inline uint16_t pop16(void) { uint16_t v = M16(ss, sp); sp += 2; return v; }

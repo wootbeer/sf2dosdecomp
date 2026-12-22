@@ -80,7 +80,8 @@ void eng_pit_out(uint16_t p, uint8_t v)
 /* ---- the retrace: 400 lines of picture, 12 below it, 2 of retrace, the rest above ---- */
 uint8_t eng_retrace_status(void)
 {
-    uint64_t t = M.icount - (M.frame_due - FRAME_INS);
+    /* a frame is not begun while a check runs, so it may be past its end */
+    uint64_t t = (M.icount - (M.frame_due - FRAME_INS)) % FRAME_INS;
     unsigned line = t / LINE_INS;
     int vr = line >= 412 && line < 414;
     return (vr ? 8 : 0) | (line >= 400 || t % LINE_INS >= LINE_INS * 4 / 5 ? 1 : 0);

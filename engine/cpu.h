@@ -31,6 +31,8 @@ void cpu_interrupt(int n);              /* hardware or software interrupt now */
    (TOUCH_READ), and which were written (TOUCH_WRITE) */
 enum { TOUCH_READ = 1, TOUCH_WRITE = 2 };
 extern uint8_t *cpu_touched;
+extern uint32_t cpu_touched_at[1 << 20];         /* the bytes in it that are not 0 */
+extern int cpu_ntouched;
 
 uint8_t rb(uint32_t a);                 /* memory by linear address, through EMS and VESA windows */
 void wb(uint32_t a, uint8_t v);

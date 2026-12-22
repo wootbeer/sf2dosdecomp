@@ -45,7 +45,11 @@ int lift_hook(void)
     if (cpu.s[CS] != lift_code_seg) return 0;
     const Lifted *l = lift_mode && !lift_busy ? at[cpu.ip] : NULL;
     if (!l) { if (lift_original) lift_original(); return 0; }
-    if (lift_check && lift_check(l)) return 1;
+    if (lift_check) {
+        int done = lift_check(l);
+        if (done > 0) return 1;
+        if (done < 0) { if (lift_original) lift_original(); return 0; }
+    }
     lift_run_c(l);
     eng_icount++;                               /* the C takes no time yet: see docs/CONVERTING.md */
     return 1;

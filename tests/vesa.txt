@@ -1,0 +1,33 @@
+#! -a /vesa105
+# the hidden 1024 x 768 mode, as far as a fight
+620 tap enter
++140 tap enter
++140 tap enter
++200 poke 2F0A 0   # player 2's controls off: they can swallow the X
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++210 tap enter
+2200 down up
+2220 up up
+2270 down down
+2285 down space
+2295 up space
+2315 up down
+2335 down down
+2347 down left
+2359 up down
+2365 down enter
+2375 up enter
+2377 up left
+2400 down right
+2445 up right
+2465 down right
+2510 up right
+2530 down down
+2570 up down
+2575 down left

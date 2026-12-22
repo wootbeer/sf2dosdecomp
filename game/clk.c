@@ -1,7 +1,6 @@
 /* clk.c - what the 50 Hz tick keeps: the blinking of text, and a countdown */
 #include "x86.h"
 
-#define blink_slow V8(0x169B)           /* FFh for 30 ticks of every 50, then 0 */
 #define blink_fast V8(0x169C)           /* FFh for 10 ticks of every 20, then 0 */
 #define blink_slow_tick V8(0x169F)
 #define blink_fast_tick V8(0x16A0)
@@ -53,4 +52,32 @@ void countdown_tick(void)
     ax = --countdown;
     if (ax == 0) { countdown_on = 0; countdown_done = 0xFF; }
     set_cf(0); set_zf(ax == 0);
+}
+
+// @lift 2A8B near
+/* start counting ticks */
+void ticks_start(void)
+{
+    V8(0x16A2) = 0xFF;
+    V16(0x1696) = 0;
+    V16(0x1698) = 0x7FFF;
+}
+
+#define frame_ticks V8(0x16A1)          /* timer interrupts since the last frame began */
+
+// @lift 2A9D near
+/* a new frame */
+void frame_begin(void)
+{
+    V8(0x16A3) = ~V8(0x16A3);
+    frame_ticks = 0;
+}
+
+// @lift 2AA7 near nocheck
+/* wait until the frame has lasted 5 timer interrupts, so 38 frames a second at most */
+void frame_wait(void)
+{
+    while (frame_ticks < 5) idle();
+    al = frame_ticks;
+    flags_cmp(al, 5);
 }

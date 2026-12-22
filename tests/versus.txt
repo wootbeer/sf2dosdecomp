@@ -3,12 +3,14 @@
 +140 tap enter
 +140 tap down
 +50 tap enter
-+280 tap k
++270 poke 2F0A 0   # player 2's controls off: they can swallow the X
++10 tap k
 +20 tap i
 +20 tap x
 +20 tap x
 +20 tap enter
-+280 tap enter
++10 poke 2F0A 8
++270 tap enter
 +30 tap 1
 +210 tap enter
 2300 down left

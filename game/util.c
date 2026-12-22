@@ -52,3 +52,51 @@ void mem_clear(void)
     for (uint16_t i = 0; i < cx; i++) SET8(es, di + i, 0);
     set_cf(0); set_zf(1);
 }
+
+// @lift 813F near
+/* dx:ax / bx: the quotient in dx:ax, the remainder in cx */
+void divide32(void)
+{
+    uint32_t n = (uint32_t)dx << 16 | ax;
+    flags_cmp(bx, dx);
+    ax = (uint16_t)(n / bx);
+    dx = (uint16_t)(n / bx >> 16);
+    cx = n % bx;
+}
+
+// @lift 7FDA near
+/* dx:ax as cx digits of text at es:di, with spaces for the zeros in front */
+void num_to_text(void)
+{
+    uint32_t n = (uint32_t)dx << 16 | ax;
+    uint8_t digit[256];
+    for (int i = cx; i-- > 0; n /= 10) digit[i & 255] = '0' + n % 10;
+    int started = 0;
+    for (int i = 0; i < cx; i++) {
+        if (digit[i] != '0' || i == cx - 1) started = 1;
+        SET8(es, di + i, started ? digit[i] : ' ');
+    }
+    SET8(es, di + cx, 0);
+    flags_logic(0);
+}
+
+// @lift 7EF2 near
+/* cx: the length of the text at ds:si */
+void text_length(void)
+{
+    cx = 0;
+    while (M8(ds, si + cx)) cx++;
+    flags_logic(0);
+}
+
+// @lift 7F01 near
+/* copy the text at ds:si to es:di, and leave both after it */
+void text_copy(void)
+{
+    uint8_t c;
+    do {
+        c = M8(ds, si++);
+        SET8(es, di++, c);
+    } while (c);
+    flags_logic(0);
+}

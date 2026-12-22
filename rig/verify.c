@@ -1,6 +1,7 @@
 /* verify.c - checks the C routines against the original (rig -v). At each call of one: the machine
  * is saved, the original runs to its return with no interrupts, its result is saved, the machine goes
- * back, the C runs, and the two results are compared. The run then goes on from the original's.
+ * back, the C runs, and the two results are compared. Then it goes back once more and the original
+ * runs as usual, so a run with checks is the same as one without.
  *
  * A byte the original writes with the value it already had would not show if the C left it out. So
  * when there are such bytes, and the original did not read them first, they are changed and the C is
@@ -15,7 +16,7 @@
 #define MAX_ROUTINES 2048
 #define MAX_STEPS 20000000              /* a call that takes longer is waiting for an interrupt */
 
-static struct { int checks, fails, waits; } st[MAX_ROUTINES];
+static struct { int calls, checks, fails, waits; } st[MAX_ROUTINES];
 static EngMachine *before, *result;
 static uint16_t flag_mask;
 static int limit;
@@ -44,28 +45,33 @@ static int change_unread(void)
     int n = 0;
     uint32_t lo = LIN(before->cpu.s[SS], 0), hi = LIN(before->cpu.s[SS], before->cpu.r[SP]);
     eng_snap_put(before);
-    for (uint32_t a = 0; a < sizeof touched; a++)
+    for (int i = 0; i < cpu_ntouched; i++) {
+        uint32_t a = cpu_touched_at[i];
+        if (a >= 0xA0000 && (a >= 0xB0000 || before->vmode == VMODE_VESA)) continue;     /* not kept in mem */
         if (touched[a] == TOUCH_WRITE && !(a >= lo && a < hi) && result->mem[a] == before->mem[a]) { eng_m.mem[a] ^= 0xFF; n++; }
+    }
     return n;
 }
 
 static int check(const Lifted *l)
 {
     int i = (int)(l - lifted);
-    if (lift_mode != LIFT_VERIFY || lift_verifying || (l->ret & LIFT_NOCHECK) || st[i].checks >= limit || st[i].waits) return 0;
+    if (lift_mode != LIFT_VERIFY || lift_verifying) return 0;
+    /* only every other call, so that the routines it calls are reached by themselves too */
+    if (st[i].calls++ & 1 || st[i].checks >= limit || l->ret & LIFT_NOCHECK || st[i].waits) return -1;
     int near = l->ret == RET_NEAR;
     Return r = { M16(ss, sp), near ? cpu.s[CS] : M16(ss, sp + 2), (uint16_t)(sp + (near ? 2 : l->ret == RET_FAR ? 4 : 6)) };
     eng_snap_take(before);
-    memset(touched, 0, sizeof touched);
+    while (cpu_ntouched) touched[cpu_touched_at[--cpu_ntouched]] = 0;
     cpu_touched = touched;
     lift_busy = 1;
     for (long n = 0; !returned(&r); n++) {
-        if (n == MAX_STEPS) {           /* it can't be checked: go back and run the C */
+        if (n == MAX_STEPS) {           /* it can't be checked: go back and let it run */
             lift_busy = 0;
             cpu_touched = NULL;
             eng_snap_put(before);
             st[i].waits++;
-            return 0;
+            return -1;
         }
         if (cpu.s[CS] == lift_code_seg && lift_original) lift_original();
         eng_step();
@@ -76,8 +82,8 @@ static int check(const Lifted *l)
     st[i].checks++;
     eng_snap_put(before);
     if (run_and_compare(l, i, "") && change_unread()) run_and_compare(l, i, " (bytes it should overwrite were changed)");
-    eng_snap_put(result);
-    return 1;
+    eng_snap_put(before);
+    return -1;
 }
 
 /* ---- which of the original's code ran ---- */
