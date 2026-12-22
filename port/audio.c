@@ -1,6 +1,7 @@
-/* audio.c - turns what the game sends the AdLib, the Sound Blaster and the PC speaker into sound (audio.h).
+/* audio.c - turns what the game sends the AdLib, the MT-32, the Sound Blaster and the PC speaker into sound (audio.h).
  * The engine's clock is the time: whatever happens is heard at the sample it belongs to. */
 #include "audio.h"
+#include "midi.h"
 #include "opl.h"
 #include "../engine/clock.h"
 #include "../engine/machine.h"
@@ -10,6 +11,7 @@
 
 /* loudness, so that music and voices balance and little is cut off */
 #define OPL_GAIN 1.6
+#define MIDI_GAIN 12000.0f
 #define SAMPLE_GAIN 88.0
 #define SPEAKER_GAIN 3500.0
 
@@ -25,7 +27,7 @@ static struct {
     double level;                               /* its output, which returns slowly to the middle */
     double beep, beep_at;                       /* the speaker's pitch, and where in its wave */
     double dc_in, dc_out;
-    float buf[8192]; int n;
+    float buf[AUDIO_MOST * 2]; int n;            /* left and right */
     uint64_t time; double part, rate;           /* up to when, and the part of a sample left over */
 } a;
 
@@ -63,11 +65,19 @@ static void run(void)
     if (eng_icount < a.time) a.time = eng_icount;
     a.part += (double)(eng_icount - a.time) / SECOND * a.rate;
     a.time = eng_icount;
+    float *const midi = a.buf + a.n * 2;        /* the MT-32 is the only one with two sides */
+    int ready = (int)a.part;
+    if (ready > AUDIO_MOST - a.n) ready = AUDIO_MOST - a.n;
+    memset(midi, 0, ready * 2 * sizeof *midi);
+    midi_add(midi, ready, MIDI_GAIN * (float)audio_music);
     for (; a.part >= 1; a.part--) {
         const double in = opl_next() * OPL_GAIN * audio_music + (block_next() * SAMPLE_GAIN + beep_next() * SPEAKER_GAIN) * audio_effects;
         a.dc_out = in - a.dc_in + 0.9985 * a.dc_out;    /* as the card's output does, only changes pass */
         a.dc_in = in;
-        if (a.n < (int)(sizeof a.buf / sizeof *a.buf)) a.buf[a.n++] = (float)a.dc_out;
+        if (a.n >= AUDIO_MOST) continue;
+        a.buf[a.n * 2] += (float)a.dc_out;
+        a.buf[a.n * 2 + 1] += (float)a.dc_out;
+        a.n++;
     }
 }
 
@@ -76,6 +86,7 @@ static void event(int kind, uint32_t x, uint32_t y, uint32_t z)
     run();
     switch (kind) {
     case 'o': opl_write_reg(&a.opl, x, y); break;
+    case 'm': midi_byte((uint8_t)x); break;
     case 's': a.beep = x ? PIT_RATE / y : 0; if (a.beep > AUDIO_RATE / 2) a.beep = 0; break;
     case 'd': a.block = x; a.left = y; a.block_rate = z; a.block_at = 0; break;
     case 'x': a.left = 0; break;
@@ -86,6 +97,7 @@ void audio_begin(void)
 {
     memset(&a, 0, sizeof a);
     opl_reset(&a.opl);
+    midi_begin(AUDIO_RATE);
     a.time = eng_icount;
     a.rate = AUDIO_RATE;
     eng_sound_log = event;
@@ -96,7 +108,7 @@ int audio_take(int16_t *out, int most, double stretch)
     run();
     a.rate = AUDIO_RATE * stretch;
     const int n = a.n < most ? a.n : most;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < n * 2; i++) {
         const float v = a.buf[i];
         out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }

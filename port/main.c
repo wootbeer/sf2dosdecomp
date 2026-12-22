@@ -7,6 +7,7 @@
 #include <string.h>
 #include "audio.h"
 #include "extras.h"
+#include "midi.h"
 #include "smooth.h"
 #include "touch.h"
 #include "../engine/clock.h"
@@ -74,6 +75,21 @@ static const char *find_game(const char *asked)
     }
     SDL_free(base);
     return NULL;
+}
+
+/* soundfont.sf2, for the MT-32: next to this program, here, or with the saves. On Android it is in the app */
+static void find_soundfont(void)
+{
+    char path[1024];
+    char *base = SDL_GetBasePath();
+    const char *const in[] = { base, "", save_dir };
+    for (int i = 0; i < 3; i++) {
+        if (!in[i]) continue;
+        snprintf(path, sizeof path, "%ssoundfont.sf2", in[i]);
+        SDL_RWops *f = SDL_RWFromFile(path, "rb");
+        if (f) { SDL_RWclose(f); midi_font(path); break; }
+    }
+    SDL_free(base);
 }
 
 /* The game saves its options only when it is left by its menu. When the window is closed, save them here */
@@ -398,17 +414,17 @@ static void pace(void)
 #define AUDIO_AHEAD (AUDIO_RATE / 20)           /* samples waiting to be played */
 static void sound(void)
 {
-    static int16_t b[8192];
+    static int16_t b[AUDIO_MOST * 2];
     audio_music = extras.music / 10.0;
     audio_effects = extras.effects / 10.0;
-    const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 2);
+    const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 4);
     /* the sound card's clock is not the PC's, so make a very little more or less */
     double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
     off = off > 1 ? 1 : off < -1 ? -1 : off;
-    const int n = audio_take(b, 8192, 1 + off * 0.005);
+    const int n = audio_take(b, AUDIO_MOST, 1 + off * 0.005);
     if (!audio || waiting > AUDIO_AHEAD * 4) return;
-    if (!waiting) { static const int16_t none[AUDIO_AHEAD]; SDL_QueueAudio(audio, none, sizeof none / 2); }
-    SDL_QueueAudio(audio, b, n * 2);
+    if (!waiting) { static const int16_t none[AUDIO_AHEAD * 2]; SDL_QueueAudio(audio, none, sizeof none / 2); }
+    SDL_QueueAudio(audio, b, n * 4);
 }
 
 static void on_frame(void)
@@ -452,7 +468,7 @@ int main(int argc, char **argv)
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!renderer) stop(SDL_GetError());
     if (full) SDL_ShowCursor(SDL_DISABLE);
-    const SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 1, .samples = 512 };
+    const SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 2, .samples = 512 };
     audio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (audio) SDL_PauseAudioDevice(audio, 0);
     else fprintf(stderr, "no sound: %s\n", SDL_GetError());
@@ -466,6 +482,7 @@ int main(int argc, char **argv)
     eng_dos_print = print;
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
     lift_init(LIFT_C);
+    find_soundfont();
     audio_begin();
     smooth_begin();
     pads_find();

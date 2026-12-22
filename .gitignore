@@ -30,6 +30,8 @@ __pycache__/
 saves/
 *.log
 
+LICENSE-soundfont.txt
+
 # signing keys and local settings
 *.jks
 *.keystore
@@ -46,5 +48,6 @@ Thumbs.db
 
 # Android
 android/sdl/
+android/assets/
 android/.gradle/
 android/app/.cxx/

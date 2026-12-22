@@ -11,7 +11,7 @@
   They reach every screen, the fighters' special moves, the bonus stages and one of the endings.
 - **C version.** The whole game, 612 routines, checked call by call against the original in the rig. It
   runs without any of the original's code. Only the command line is not read (`133D`).
-- **Port.** SDL2 on Windows and Linux: picture, AdLib, Sound Blaster and speaker, keyboard, gamepads, saving.
+- **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont), Sound Blaster and speaker, keyboard, gamepads, saving.
 
 - **Extras so far.** Six buttons, smooth motion, whole pixels, scanlines, volumes. The game in `game/` only tells
   the port what it draws (`game/watch.h`), and takes the six buttons (`game/six.h`, off in the rig's checks).
@@ -26,8 +26,7 @@
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
 - **Picture:** more screen filters, colour looks, widescreen (the stages
   are already 640 wide), upscaling, replacement packs
-- **Sound:** the MIDI music through a built-in synth or a SoundFont, more effect
-  channels, stereo, reverb, custom music
+- **Sound:** an exact MT-32 with the player's own ROMs (Munt), more effect channels, reverb, custom music
 - **Controls:** remapping
 - **Play:** save states, rewind, game speed, training mode, playing as the four bosses, cheats
 - **Effects:** screen shake, rumble, hit flash, hit stop
