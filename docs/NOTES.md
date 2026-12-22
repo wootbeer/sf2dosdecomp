@@ -70,6 +70,18 @@ attract loop: each step returns NZ when a key was pressed, which goes to the men
 - With `/vesa105` it asks for VESA mode 105h (1024 x 768) instead. Not tried yet.
 - A table of row offsets at ds:0652.
 
+## Fighters
+Player 1's record is at ds:3BA9 and player 2's at ds:3BCC, 23h bytes each.
+
+| Offset | |
+|---|---|
+| 0 | where it stands across the stage |
+| 14 | health, 64h when full |
+
+## Menus
+The first Enter ends the intro and the second the credits. The KIXX question comes before the first
+fight. `CONFIG.SF2` and `HIGHSCOR.SF2` are written on quitting to DOS (`5076`).
+
 ## Objects
 Up to 32, 48h bytes each, from ds:1B5A. The list to draw is at ds:245A, its length at ds:1B58.
 
@@ -88,7 +100,7 @@ for each of the 12).
 |---|---|
 | Timer | INT 8 at `2B14`. The rate is patched into the handler's own instructions |
 | Keyboard | INT 9 at `2E40`, INT 1Bh |
-| Joystick | port 201h, timed with PIT 2 |
+| Joystick | port 201h, looked for at the start and timed with the PIT |
 | Memory | EMS (INT 67h), XMS (INT 2Fh) for resources |
 | Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
 | Effects | `SBDRIVER.DRV` by far call, or the PC speaker |

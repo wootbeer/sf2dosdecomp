@@ -1,0 +1,2 @@
+# nothing pressed: the intro, the credits, a demonstration fight, the rankings, and round again
+5000 up f10

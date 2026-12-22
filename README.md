@@ -9,8 +9,10 @@ You need your own copy of the game.
 ## Status
 There is nothing to play yet.
 - **Done:** the source assembly, made from your copy of the game, builds back to the exact bytes of
-  the original `SF2.EXE`. Every resource in the game's data files can be listed and extracted.
-- **Next:** the conversion to C, and the port that runs on it. See [docs/PLAN.md](docs/PLAN.md).
+  the original `SF2.EXE`. Every resource in the game's data files can be listed and extracted. A test
+  rig runs the original from scripts and checks C routines against it.
+- **Now:** the conversion to C. The first 10 routines are done, of several hundred.
+- **Next:** the port that runs on it. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Game Files
 Put these in `gamefiles/`:
@@ -45,16 +47,24 @@ python tools/sf2res.py png sprRYU linUSA1
 ```
 Extracted files go to `extracted/`, which git ignores.
 
+## Test Rig
+```
+make -C rig
+python3 tools/verify.py
+```
+See [rig/README.md](rig/README.md).
+
 ## Docs
 - [docs/PLAN.md](docs/PLAN.md): what is done and what is next
 - [docs/NOTES.md](docs/NOTES.md): how the original works
+- [docs/CONVERTING.md](docs/CONVERTING.md): how routines are written in C and checked
 - [docs/FORMATS.md](docs/FORMATS.md): the game's files
 
 ## Credits
 - Capcom, for Street Fighter II
 - U.S. Gold and Creative Materials, for the DOS game: James E. Fisher (code), Gordon Fong (original
   logic), Dave Lowe (music and sound), Martin H. Smith (disk compression)
-- The tools began as those of [mmdos-duo](https://github.com/wootbeer/mmdos-duo)
+- The tools, the rig and its virtual PC began as those of [mmdos-duo](https://github.com/wootbeer/mmdos-duo)
 
 ## License
 The project's own code is MIT; see [LICENSE](LICENSE). Street Fighter is a trademark of Capcom. The

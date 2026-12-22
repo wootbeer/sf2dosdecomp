@@ -1,0 +1,5 @@
+# quit to DOS from the menu
+620 tap enter
++140 tap enter
++140 tap up
++60 tap enter

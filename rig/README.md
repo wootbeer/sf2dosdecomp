@@ -1,0 +1,54 @@
+# Test Rig
+
+Runs the original `SF2.EXE` on a small virtual PC from a script of key presses, without a window. The
+same script gives the same run every time. It also runs the routines that are in C in place of the
+original's, and checks them.
+
+## Building
+Needs a C compiler (GCC or Clang), make and Python 3.
+```
+make -C rig
+```
+
+## Running
+```
+rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
+python3 tools/verify.py
+```
+The second checks every routine in C over every script in `tests/`.
+
+| Option | |
+|---|---|
+| `-i FILE` | the script |
+| `-f N` | stop at frame N (280 after the script's last line) |
+| `-c` | run the C routines instead of the original's |
+| `-v` | run the original, and check the C against it call by call |
+| `-vf` | the same, comparing the sign, overflow and parity flags too |
+| `-n N` | check up to N calls of each routine |
+| `-l` | with `-v`, list each routine and its checks |
+| `-s DIR`, `-e N` | save the screen every N frames, as BMP |
+| `-H FILE` | a hash of the screen for each frame |
+| `-A FILE` | what is sent to the sound hardware, with times in ms |
+| `-d FILE` | save the data segment at the end |
+| `-cov FILE` | which code ran: a byte for each offset |
+| `-w DIR` | save the files the game wrote |
+| `-t` | show DOS calls |
+| `-m ems`, `xms`, `none` | the memory it finds (both) |
+| `-x EXE`, `-a ARGS` | another program from the folder, such as `SF2.EX_`; its command line |
+
+The game folder is never written to.
+
+## Scripts
+One action a line, at a frame, or `+N` frames after the line before. There are 70.09 frames a second.
+```
+620 tap enter
++140 down right         # until "up right"
++10 stick 0 -1 0 1 0    # joystick 0: x, y (-1 to 1), buttons
++10 poke 3BE0 0         # a byte in the data segment; pokew for a word
+```
+
+## The Machine
+- 286-class code at 11.93 million instructions a second, each taking the same time.
+- VGA mode 13h, text and VESA 105h, 3 MB each of EMS and XMS, two joysticks.
+- Sound Blaster (220h, IRQ 7, DMA 1), AdLib and MPU-401. What they are sent is logged, not played.
+- DOS 5.0. The clock always says 8 September 1993, 12:00.

@@ -1,0 +1,24 @@
+/* lift.h - runs the C routines in place of the original's (lift.c) */
+#ifndef ENG_LIFT_H
+#define ENG_LIFT_H
+#include <setjmp.h>
+#include "../game/lift.h"
+
+#define LIFT_SENTINEL 0xFFFF            /* the return address the C gives code it calls */
+
+enum { LIFT_OFF, LIFT_C, LIFT_VERIFY };
+extern int lift_mode;
+extern int lift_busy;                   /* the original runs for a check: no C, no interrupts */
+extern int lift_verifying;              /* the C runs for a check: no interrupts, no check inside it */
+extern uint16_t lift_code_seg;
+
+void lift_init(int mode);               /* after eng_dos_load */
+int lift_hook(void);                    /* at each step: 1 if a C routine ran */
+void lift_run_c(const Lifted *l);       /* run l's C and do its return */
+void lift_on_exit(jmp_buf *j);          /* where to go when the game exits to DOS from inside C */
+
+/* the rig's checker: NULL, or called when a C routine is reached; 1 if it ran it */
+extern int (*lift_check)(const Lifted *l);
+/* told of each original instruction about to run, or NULL */
+extern void (*lift_original)(void);
+#endif

@@ -1,0 +1,125 @@
+# one player winning every round: the other fighter's health is set to 0
+620 tap enter
++140 tap enter
++140 tap enter
++210 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++280 tap enter
++210 tap enter
+2500 poke 3BE0 0
+2560 tap enter
+2620 tap space
+2750 poke 3BE0 0
+2810 tap enter
+2870 tap space
+3000 poke 3BE0 0
+3060 tap enter
+3120 tap space
+3250 poke 3BE0 0
+3310 tap enter
+3370 tap space
+3500 poke 3BE0 0
+3560 tap enter
+3620 tap space
+3750 poke 3BE0 0
+3810 tap enter
+3870 tap space
+4000 poke 3BE0 0
+4060 tap enter
+4120 tap space
+4250 poke 3BE0 0
+4310 tap enter
+4370 tap space
+4500 poke 3BE0 0
+4560 tap enter
+4620 tap space
+4750 poke 3BE0 0
+4810 tap enter
+4870 tap space
+5000 poke 3BE0 0
+5060 tap enter
+5120 tap space
+5250 poke 3BE0 0
+5310 tap enter
+5370 tap space
+5500 poke 3BE0 0
+5560 tap enter
+5620 tap space
+5750 poke 3BE0 0
+5810 tap enter
+5870 tap space
+6000 poke 3BE0 0
+6060 tap enter
+6120 tap space
+6250 poke 3BE0 0
+6310 tap enter
+6370 tap space
+6500 poke 3BE0 0
+6560 tap enter
+6620 tap space
+6750 poke 3BE0 0
+6810 tap enter
+6870 tap space
+7000 poke 3BE0 0
+7060 tap enter
+7120 tap space
+7250 poke 3BE0 0
+7310 tap enter
+7370 tap space
+7500 poke 3BE0 0
+7560 tap enter
+7620 tap space
+7750 poke 3BE0 0
+7810 tap enter
+7870 tap space
+8000 poke 3BE0 0
+8060 tap enter
+8120 tap space
+8250 poke 3BE0 0
+8310 tap enter
+8370 tap space
+8500 poke 3BE0 0
+8560 tap enter
+8620 tap space
+8750 poke 3BE0 0
+8810 tap enter
+8870 tap space
+9000 poke 3BE0 0
+9060 tap enter
+9120 tap space
+9250 poke 3BE0 0
+9310 tap enter
+9370 tap space
+9500 poke 3BE0 0
+9560 tap enter
+9620 tap space
+9750 poke 3BE0 0
+9810 tap enter
+9870 tap space
+10000 poke 3BE0 0
+10060 tap enter
+10120 tap space
+10250 poke 3BE0 0
+10310 tap enter
+10370 tap space
+10500 poke 3BE0 0
+10560 tap enter
+10620 tap space
+10750 poke 3BE0 0
+10810 tap enter
+10870 tap space
+11000 poke 3BE0 0
+11060 tap enter
+11120 tap space
+11250 poke 3BE0 0
+11310 tap enter
+11370 tap space
+11500 poke 3BE0 0
+11560 tap enter
+11620 tap space
+11750 poke 3BE0 0
+11810 tap enter
+11870 tap space

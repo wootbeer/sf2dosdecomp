@@ -7,15 +7,16 @@
 - **Resources.** All 3749 unpack to the size they say. Sprites, stages and palettes are decoded.
   Music is MIDI and the effects are VOC files.
 
+- **Test rig.** The original runs from input scripts on a small virtual PC, the same every time, and
+  C routines are checked against it. The scripts in `tests/` run about two thirds of the code.
+  Not reached yet: most fighters' special moves, the four bosses, the endings, the other bonus stages.
+
 ## Next
-1. **Test rig.** The original running on a small virtual PC, from input scripts, the same every
-   time. mmdos-duo's `rig/` and `engine/` are the start. New here: VGA mode 13h, EMS/XMS, MPU-401,
-   AdLib, the Sound Blaster driver.
-2. **C version.** Every routine rewritten in plain C and checked call by call against the original
+1. **C version.** Every routine rewritten in plain C and checked call by call against the original
    in the rig. Order: resources and unpacking, graphics and sprites, animations and collisions,
-   controls, the fighters, the computer player, the game's flow, sound.
-3. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
-4. **Extras**, all off by default.
+   controls, the fighters, the computer player, the game's flow, sound. The first 10 are done.
+2. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
+3. **Extras**, all off by default.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
