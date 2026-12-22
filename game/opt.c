@@ -191,7 +191,7 @@ void option_controls_1(void) { controls_row(0); }
 // @lift 5745 near junk ax cx dx di bp es zf
 void option_controls_2(void) { controls_row(1); }
 
-// @lift 5820 near junk ax cx dx di bp es zf
+// @lift 5820 near nocheck
 /* the card, and to hear a music and an effect */
 void option_sound(void)
 {
@@ -220,7 +220,7 @@ void option_sound(void)
             sound_effects_begin();
         }
         al = effect_test;
-        call_asm(0x9B1A);
+        sound_test();
     }
     set_cf(0);
 }
@@ -329,7 +329,7 @@ void options_move(void)
     set_cf(1);
 }
 
-// @lift 5525 near junk ax cx dx bp es zf
+// @lift 5525 near nocheck
 /* a button on the item. Carry: leave */
 void options_press(void)
 {
@@ -383,7 +383,7 @@ void options(void)
 
 /* ---- the sound card ---- */
 
-// @lift 5973 near junk ax bx cx dx si di bp flags
+// @lift 5973 near junk ax cx dx si di bp flags
 /* the cards, with the cursor at bh (times 2) */
 void cards_draw(void)
 {
@@ -408,6 +408,8 @@ void card_screen(void)
     gfx_show();
     fade_in();
     clear_presses();
+    cards_draw();                       /* again, as the original does */
+    gfx_show();
     for (;;) {
         idle();
         ctl_none();

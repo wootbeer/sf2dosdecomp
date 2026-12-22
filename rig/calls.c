@@ -24,7 +24,7 @@ static const struct { uint16_t off; const char *name, *what; } routine[] = {
     { 0x17A6, "clear", "" }, { 0x185C, "box", "ABCDP" }, { 0x18D2, "line", "ABCDP" }, { 0x1E9B, "picture", "ABCDS" }, { 0x3DAA, "sprite", "ACDSP" },
     { 0x3ADC, "object", "I" }, { 0x3F28, "stage", "" }, { 0x38A0, "load", "I" }, { 0x2AF2, "countdown", "A" }, { 0x7F49, "random", "" },
     { 0x1470, "open", "d" }, { 0x1449, "create", "d" }, { 0x8382, "score", "A" },
-    { 0x9CD6, "music", "a" }, { 0x9C04, "music off", "" }, { 0x9A66, "sound", "a" }, { 0x9B1A, "sound", "a" }, { 0x985D, "card", "B" }, { 0x9961, "card off", "" },
+    { 0x9CD6, "music", "a" }, { 0x9C04, "music off", "" }, { 0x9A66, "sound", "a" }, { 0x9B1A, "sound", "a" }, { 0x985D, "card", "b" }, { 0x9961, "card off", "" },
 };
 enum { ROUTINES = sizeof routine / sizeof *routine };
 static FILE *to;
@@ -45,7 +45,7 @@ SKIP static void called(uint16_t off)
             uint8_t c;
             for (int n = 0; n < 60 && (c = M8(ds, (*w == 's' ? si : dx) + n)); n++) *p++ = c >= ' ' && c < 127 ? c : '.';
             *p = 0;
-        } else p += sprintf(p, " %04X", *w == 'A' ? ax : *w == 'B' ? bx : *w == 'C' ? cx : *w == 'D' ? dx : *w == 'S' ? si : *w == 'I' ? di : bp);
+        } else p += sprintf(p, " %04X", *w == 'b' ? bl : *w == 'A' ? ax : *w == 'B' ? bx : *w == 'C' ? cx : *w == 'D' ? dx : *w == 'S' ? si : *w == 'I' ? di : bp);
     }
     if (!strcmp(line, last)) return;    /* a loop that waits */
     strcpy(last, line);

@@ -33,7 +33,7 @@ void gfx_clip(void), gfx_draw_solid(void), gfx_draw(void), gfx_draw_small(void),
 void mem_keep_choice(void), mem_dos_only(void), mem_choice_back(void);
 void mem_alloc(void), mem_alloc_evict(void), mem_free(void);
 void mem_lock(void), mem_unlock(void), mem_lock_ax(void), mem_unlock_ax(void), mem_unlock_same_ax(void);
-void res_load(void), res_remove(void), res_open(void), res_close(void), res_evict(void), dec_load(void);
+void res_load(void), res_remove(void), res_open(void), res_close(void), res_evict(void), res_keep(void), res_copy(void), dec_load(void);
 void obj_unpack(void), obj_free(void), obj_forget_behind(void), sprite_size(void);
 void gfx_mark_all(void), pal_load(void), res_load_some(void), res_remove_some(void);
 void text_length(void);

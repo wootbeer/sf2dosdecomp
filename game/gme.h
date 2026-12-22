@@ -74,15 +74,11 @@ void picture(uint16_t res, uint16_t palette);           /* the whole screen, out
 int line_read(int most, int first, void (*keep)(int at, uint8_t c));
 void file_open(void), file_close(void), file_read(void), file_seek(void), file_size(void), file_create(void), file_write(void);
 
-/* ---- sound, still in assembly ---- */
-static inline void music_play(void) { call_asm(0x9CD6); }               /* al */
-static inline void music_stop(void) { call_asm(0x9C04); }
-static inline void music_back(void) { call_asm(0x979C); }               /* a card that does one at a time: music */
-static inline void sound_effects_begin(void) { call_asm(0x99F5); }
-static inline void sound_effects_end(void) { call_asm(0x9A20); }
-static inline void music_text(void) { call_asm(0x97B1); }
-static inline void music_text_off(void) { call_asm(0x97D6); }
-static inline void music_keys(void) { call_asm(0x97E4); }               /* F9 and the like, while paused */
-static inline void sound_begin(void) { call_asm(0x985D); }              /* bx: the card, times 2 */
-static inline void sound_end(void) { call_asm(0x9961); }
+/* ---- sound (snd.c) ---- */
+void sound_begin(void);                 /* bl: the card, times 2 */
+void sound_end(void);
+void music_play(void), music_stop(void), sound_play(void), sound_test(void);     /* al: which */
+void music_back(void), music_to_effects(void);          /* for the cards that do one at a time */
+void sound_effects_begin(void), sound_effects_end(void);
+void music_text(void), music_text_off(void), music_keys(void);
 #endif

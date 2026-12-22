@@ -117,6 +117,27 @@ for each of the 12).
 | Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
 | Effects | `SBDRIVER.DRV` by far call, or the PC speaker |
 
+## Sound
+The card is at ds:4F4E, times 2:
+
+| | Music | Effects |
+|---|---|---|
+| 0 none | | |
+| 1 MT-32 | MIDI | MIDI: all in one file, `F412`, with places in it at ds:5AFE |
+| 2 AdLib | its own version of each MIDI file | a driver of its own |
+| 3 Sound Blaster | as AdLib | VOC files |
+| 4 speaker | pitches and lengths | the same |
+| 5 MT-32 and Sound Blaster | as MT-32 | VOC files |
+
+1, 2 and 4 do one at a time. S and M change over while the game is paused.
+
+- **AdLib music:** each song has tables from ds:5BCF of which voices play which channel, and with what
+  sound. A note takes a free voice, or the one that has played longest. How hard it is hit is ignored.
+- **AdLib effects:** the driver is code in the data segment, at 1086h:0000. `052F` begins, `0555` ends,
+  `055F` is called every other tick and `0749` plays effect `ax`. It is not converted yet.
+- **MIDI:** tempo events are skipped. `A0E7` is for an MPU-401 that plays by itself, which this never
+  asks it to do.
+
 ## Memory
 Blocks under 12 KB can go in EMS or XMS, in pages of 128 bytes. Such a block's segment is A000h + its
 first page. To use one it is copied to one of two buffers in DOS memory (`3118`), and back afterwards
@@ -139,6 +160,9 @@ first page. To use one it is copied to one of two buffers in DOS memory (`3118`)
 - **The demo can hang.** The random numbers start from the PC's clock (`7F3C`). At 0, in the first
   moment after midnight, they stay 0, and the demo looks for two different fighters for ever (`5329`).
 - **Quitting a bonus stage with Esc** leaves the time limit on for the rounds after it.
+- **The AdLib is not cleared.** `A6C3` means to set every register to 0, but compares with sign and
+  stops after the first.
+- **An MT-32 message is cut short.** `9E1E` turns channel 2's notes off with 2 bytes of the 3.
 - **Joystick 2 alone** (`4B65`): player 1 gets the joystick, but player 2 the setting for its two buttons.
 
 ## Code that needs care in C

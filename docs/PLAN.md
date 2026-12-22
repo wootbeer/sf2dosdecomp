@@ -13,8 +13,9 @@
 ## Next
 1. **C version.** Every routine rewritten in plain C and checked call by call against the original
    in the rig. Order: resources and unpacking, graphics and sprites, animations and collisions,
-   controls, the fighters, the computer player, the game's flow, sound. 486 are done: everything but
-   the sound and what a port replaces (the keyboard, timer and joystick drivers, EMS and XMS).
+   controls, the fighters, the computer player, the game's flow, sound. 577 are done: everything but
+   the AdLib's effects driver, what a port replaces (the keyboard, timer and joystick drivers, EMS
+   and XMS) and a few routines the game never calls.
 2. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
 3. **Extras**, all off by default.
 

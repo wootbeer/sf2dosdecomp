@@ -11,7 +11,9 @@ There is nothing to play yet.
 - **Done:** the source assembly, made from your copy of the game, builds back to the exact bytes of
   the original `SF2.EXE`. Every resource in the game's data files can be listed and extracted. A test
   rig runs the original from scripts and checks C routines against it.
-- **Now:** the conversion to C. 486 routines are done: the whole game but its sound.
+- **Now:** the conversion to C. 577 routines are done: the whole game, with its music and sound effects.
+  Left in assembly are the AdLib's sound effects, which are a driver of their own, and what the port
+  replaces: the keyboard, timer and joystick drivers and the use of EMS and XMS.
 - **Next:** the port that runs on it. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Game Files

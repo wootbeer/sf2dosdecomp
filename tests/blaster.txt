@@ -1,0 +1,63 @@
+# a Sound Blaster: chosen in the options, each music and some effects, then a fight, its pause (S and M), and the end
+620 tap enter
++140 tap enter
++140 tap down
++50 tap down
++50 tap enter
+1100 poke 3234 40
+1100 poke 2F36 6
+1110 tap enter
+1200 tap enter
+1300 tap right
+1340 tap enter
+1430 tap up
+1450 tap enter
+1540 tap up
+1560 tap enter
+1650 tap up
+1670 tap enter
+1760 tap up
+1780 tap enter
+1870 tap up
+1890 tap enter
+1980 tap up
+2000 tap right
+2030 tap enter
+2060 tap up
+2080 tap enter
+2110 tap up
+2130 tap enter
+2160 tap up
+2180 tap enter
+2210 tap up
+2230 tap enter
+2260 tap up
+2280 tap esc
+2460 tap enter
+2660 poke 2F0A 0
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++210 tap enter
+4030 down right
++40 up right
++5 tap space
++30 tap space
++40 tap p
++30 tap s
++60 tap p
++30 tap space
++60 tap p
++30 tap m
++200 tap p
++30 tap space
++20 tap p
++20 tap s
++60 tap p
++100 tap esc                # out of the fight, and to DOS
++400 tap up
++60 tap enter

@@ -3,13 +3,14 @@
  * action, bp the fighter, si and di his object and player */
 #include "x86.h"
 #include "fight.h"
+#include "gme.h"
 
 /* ax stays the same */
 void play_sound(uint8_t n)
 {
     uint16_t a = ax;
     al = n;
-    call_asm(0x9A66);
+    sound_play();
     ax = a;
 }
 
