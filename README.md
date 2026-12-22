@@ -28,7 +28,7 @@ It takes another folder too: `sf2 path/to/game`.
   punch button and a kick button, choose the controls marked "1 2" in Option Mode.
 - These are the game's usual keys; Option Mode changes them too. Gamepad 1 plays as player 1's keys and
   gamepad 2 as player 2's.
-- F11 or Alt+Enter is full screen; `--full` starts that way. `--vesa` is the game's own 1024 x 768 mode.
+- F11 or Alt+Enter is full screen; `--full` starts that way.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
 - Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
   files are never changed.

@@ -297,12 +297,11 @@ static void on_frame(void)
 int main(int argc, char **argv)
 {
     const char *asked = NULL;
-    int full = 0, vesa = 0;
+    int full = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--full")) full = 1;
-        else if (!strcmp(argv[i], "--vesa")) vesa = 1;
         else if (argv[i][0] != '-' && !asked) asked = argv[i];
-        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full] [--vesa]\n"); return 2; }
+        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full]\n"); return 2; }
     }
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {
@@ -330,7 +329,6 @@ int main(int argc, char **argv)
     eng_dos_print = print;
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
     lift_init(LIFT_C);
-    if (vesa) V8(0x1551) = 0xFF;
     audio_begin();
     pads_find();
     eng_clock_on_frame(on_frame);
