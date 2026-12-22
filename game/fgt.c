@@ -2,6 +2,7 @@
 #include "x86.h"
 #include "fight.h"
 #include "train.h"
+#include "boss.h"
 
 /* ---- the start of a round ---- */
 
@@ -624,6 +625,7 @@ void damage(void)
     V8(0x43BA) = move;
     bx = move; ax = 0xA;
     ai_info();
+    if (boss.on && IS_BOSS(V8(p_obj(b) + OBJ_FIGHTER)) && V16(V8(p_obj(b) + OBJ_PLAYER) ? 0x2F15 : 0x2F0C)) al = boss_damage(V8(p_obj(b) + OBJ_FIGHTER), move);
     p_stun_next(di) = (al / 5) | 1;
     al *= 2;
     if (!V16(V8(p_obj(di) + OBJ_PLAYER) ? 0x2F15 : 0x2F0C)) al = al * 0xD9 >> 8;        /* the computer is hurt less */

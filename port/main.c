@@ -19,6 +19,7 @@
 #include "../game/x86.h"
 #include "../game/six.h"
 #include "../game/train.h"
+#include "../game/boss.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -393,6 +394,7 @@ static void events(void)
     else if (!game_typing && SDL_IsTextInputActive()) SDL_StopTextInput();
     six.on = extras.six;
     training = (uint8_t)extras.training;
+    boss.wanted = (uint8_t)extras.bosses;
     for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }
 

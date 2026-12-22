@@ -3,6 +3,7 @@
 #include "watch.h"
 #include "fight.h"
 #include "gme.h"
+#include "boss.h"
 
 // @lift 9505 near
 /* bh: the characters of the next word at si, with the spaces before it */
@@ -100,6 +101,7 @@ void ending(void)
         return;
     }
     const uint8_t f = bl;
+    if (IS_BOSS(f)) { boss_ending(f); return; }
     music_back();
     al = 5;
     music_play();

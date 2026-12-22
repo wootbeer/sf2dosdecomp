@@ -2,6 +2,7 @@
 #include "x86.h"
 #include "fight.h"
 #include "six.h"
+#include "boss.h"
 
 #define x_1 V16(0x3BA9)                 /* where each fighter stands, across the stage */
 #define x_2 V16(0x3BCC)
@@ -194,6 +195,27 @@ enum { CTL_LEFT = 4, CTL_RIGHT = 8, CTL_BUTTON = 0x10, CTL_BUTTON_2 = 0x20 };
 
 void log_add(void);                     /* ctl.c */
 
+/* a boss (boss.h) near enough to throw the other */
+static int can_throw(uint8_t held)
+{
+    const uint16_t other = di == PLAYER_1 ? PLAYER_2 : PLAYER_1;
+    return (held & (CTL_LEFT | CTL_RIGHT)) && range < 2 && !(p_flags(other) & P_ABSENT) && (p_flags(other) & P_STATE) != IN_AIR;
+}
+
+/* al: the move of a boss for the controls al, a button with them. weak: he has two buttons. The strengths are by
+ * direction, as the others' */
+static void boss_controls(int weak)
+{
+    const uint8_t f = obj8(OBJ_FIGHTER), held = al & 0xF;
+    const int state = p_flags(di) & P_STATE;
+    int kick = weak && !(al & CTL_BUTTON_2), strength;
+    if (held & 1) strength = BOSS_HEAVY;
+    else if (held & 2) { strength = BOSS_LIGHT; if (!weak) kick = 1; }
+    else if (held) strength = BOSS_MEDIUM;
+    else strength = state == (kick ? STANDS : CROUCHES) ? BOSS_MEDIUM : BOSS_LIGHT;
+    al = boss_move(f, state, kick, strength, can_throw(held));
+}
+
 /* six buttons (six.h): the direction of that strength, for the tables of moves. al: the
    controls. 0: it was one of the game's own buttons */
 static int six_move(void)
@@ -209,6 +231,10 @@ static int six_move(void)
     const uint8_t way = pressed & SIX_HP ? 1 | across : pressed & SIX_MP ? CTL_LEFT : 2 | across;
     uint16_t state = p_flags(di) & P_STATE;
     if (state != IN_AIR) state = held & 2 ? CROUCHES : STANDS;            /* what he wants to do now */
+    if (boss.on && IS_BOSS(obj8(OBJ_FIGHTER))) {
+        al = boss_move(obj8(OBJ_FIGHTER), state, kicks, pressed & SIX_HP ? BOSS_HEAVY : pressed & SIX_MP ? BOSS_MEDIUM : BOSS_LIGHT, can_throw(held));
+        return 1;
+    }
     const uint16_t table = kicks ? 0x14 : 0x12, row = DIRECTION(way) * 8 + state * 64;
     const uint8_t fighter = obj8(OBJ_FIGHTER);
     si = fighter_ai(fighter);
@@ -254,8 +280,15 @@ static void move_of_controls(void)
     }
     ah = obj8(OBJ_PLAYER);
     V8(0x3027) = obj8(OBJ_FACING) & 4 ? 0 : 0xFF;
-    si = 0x78 + obj8(OBJ_FIGHTER) * 4;
-    ctl_find_special();
+    const int is_boss = boss.on && IS_BOSS(obj8(OBJ_FIGHTER));
+    if (is_boss) {
+        cl = boss_special(obj8(OBJ_FIGHTER), ah);
+        set_cf(cl != 0);
+        cl -= MOVE_SPECIAL_FIRST;
+    } else {
+        si = 0x78 + obj8(OBJ_FIGHTER) * 4;
+        ctl_find_special();
+    }
     ax = a; bx = b; di = d; si = s;
     if (get_cf()) {
         cl += MOVE_SPECIAL_FIRST;
@@ -265,6 +298,7 @@ static void move_of_controls(void)
         return;
     }
     if (six.on && six_move()) return;
+    if (is_boss) { boss_controls(V8(bp + 6) & 4); return; }
     uint16_t row, table, state = p_flags(di) & P_STATE;
     const int weak = V8(bp + 6) & 4;
     if (!(al & 0xF)) {

@@ -3,6 +3,8 @@
 #include "x86.h"
 #include "fight.h"
 #include "gme.h"
+#include "boss.h"
+#include <string.h>
 
 #define winner_side V16(0x291E)
 #define points_to_add V32(0x2920)
@@ -475,7 +477,8 @@ static void open_bosses(uint8_t face)
 {
     int beaten = 0;
     for (int i = 0; i < 12; i++) if (i != face && V8(OPPONENTS_BEATEN + i) == 0xFF) beaten++;
-    if (beaten >= 7) V8(0x451A) = beaten == 10 ? 12 : 11;
+    if (boss.on && face >= 8 && beaten == 7) return;            /* a boss has all of the eight to beat */
+    if (beaten >= 7) V8(0x451A) = beaten >= 10 ? 12 : 11;
 }
 
 // @lift 40F9 near nocheck
@@ -558,13 +561,22 @@ end:
 #define RESULTS_2 0x2994
 #define TOTALS 0x29D4
 
+/* with the bosses (boss.h) there are 12 rows. The game has room for eight fighters, so theirs are here */
+static uint16_t boss_results[2][4 * 4];
+static int rows(void) { return boss.on ? 12 : 8; }
+static int row_y(int row) { return boss.on ? 20 + row * 13 + (row == 12 ? 6 : 0) : 32 + row * 16 + (row == 8 ? 10 : 0); }
+static uint16_t *result_at(int side, int row, int i)
+{
+    return row >= 8 ? &boss_results[side][(row - 8) * 4 + i] : (uint16_t *)&V16((side ? RESULTS_2 : RESULTS_1) + row * 8 + i * 2);
+}
+
 // @lift 4485 near junk ax bx cx dx si di bp es flags
 /* the names of the eight fighters */
 void versus_names(void)
 {
     bx = 0x30; cx = 16; dx = 50; pal_keep_and_dim();
     bx = 0x40; cx = 16; dx = 50; pal_keep_and_dim();
-    for (int f = 0; f <= 0xE; f += 2) draw_text(CLEAR | FONT_LARGE, 160 - name_length(f) * 5, 32 + f * 8, fighter_name(f));
+    for (int f = 0; f < rows() * 2; f += 2) draw_text(CLEAR | FONT_LARGE, 160 - name_length(f) * 5, row_y(f >> 1), fighter_name(f));
 }
 
 // @lift 84E9 near junk ax flags
@@ -587,22 +599,21 @@ void versus_table(void)
 {
     const uint16_t d = dx, d2 = di, s = si, x = cx;
     const int result = !dx ? 4 : bx == si ? 0 : 2;
-    const uint16_t table = bx == SIDE_1 ? RESULTS_1 : RESULTS_2;
-    V16(table + s_fighter(bx) * 4 + result)++;
+    const int side = bx != SIDE_1, total = rows();
+    ++*result_at(side, s_fighter(bx) >> 1, result >> 1);
     bp = CLEAR | FONT_LARGE;
     dx = 0;
     cx = x + 20; al = 'W'; font_char();
     cx += 23; al = 'L'; font_char();
     cx += 23; al = 'D'; font_char();
     for (int i = 0; i < 3; i++) V16(TOTALS + i * 2) = 0;
-    for (int row = 0; row < 9; row++) {
-        const uint16_t from = row == 8 ? TOTALS : table + row * 8;
+    for (int row = 0; row <= total; row++) {
         for (int i = 0; i < 3; i++) {
-            ax = V16(from + i * 2);
+            ax = row == total ? V16(TOTALS + i * 2) : *result_at(side, row, i);
             V16(TOTALS + i * 2) += ax;
             bx = 0; si = 3;
             bp = CLEAR | FONT_LARGE;
-            cx = x + i * 33; dx = 32 + row * 16 + (row == 8 ? 10 : 0);
+            cx = x + i * 33; dx = row_y(row);
             number_draw();
         }
     }
@@ -615,6 +626,7 @@ void versus(void)
 {
     V8(0x4514) = 0xFF;
     for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
+    memset(boss_results, 0, sizeof boss_results);
     V32(PLAYER_1 + 6) = 0;
     V32(PLAYER_2 + 6) = 0;
     V16(0x291C) = 0xFFFF;               /* the fighters of the last bout */

@@ -38,9 +38,9 @@ By the first three letters of the name:
 | `voc` | 30 | digitised sounds, Creative Voice files |
 | `mit` | 13 | music and effects as standard MIDI files (one track, 96 ticks a beat) |
 | `tun` | 17 | PC speaker tunes and effects: pairs of words, looks like PIT divisor and length |
-| `ani` | 12 | a fighter's animations (not decoded yet) |
-| `frm` | 12 | a fighter's frames (not decoded yet) |
-| `ait` | 12 | a fighter's computer player tables (not decoded yet) |
+| `ani` | 12 | a fighter's poses, 42 bytes each: two sprites (number, x, y, x when turned), 4 boxes, their sizes |
+| `frm` | 12 | a fighter's animations: 4 bytes for each action (where its frames are, flags), then frames of 4 bytes (pose, x, y, flags) up to FFh |
+| `ait` | 12 | a fighter's tables, by 11 words at the start: moves and their actions, what the computer does, damage, moves by button. The bosses have none by button |
 | `fnt` | 6 | fonts (not decoded yet) |
 | `drv` | 1 | a Sound Blaster driver. Not the same as `SBDRIVER.DRV` |
 

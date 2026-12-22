@@ -1,6 +1,7 @@
 /* ctl.c - keyboard, joysticks, and what each player presses */
 #include "x86.h"
 #include "six.h"
+#include "boss.h"
 
 /* ---- keys ---- */
 #define any_key V8(0x1975)
@@ -392,18 +393,18 @@ void stick_bits(void)
 #define skip_neutral V8(0x3028)
 #define mirror_steps V8(0x3027)
 
-static int step_done(uint16_t step, uint16_t entry)
+static int step_done(const uint8_t *step, uint16_t entry)
 {
-    uint8_t want = V8(step + 2), was = V8(entry + 2);
+    uint8_t want = step[2], was = V8(entry + 2);
     if (mirror_steps == 0xFF) was = (was & 0xF0) | V8(0x2FEF + (was & 0xF));
     if (want & 0x80 ? !(want & 0x7F & was) : was != want) return 0;
-    uint16_t held = V16(entry), limit = V8(step);
-    if (V16(step) & 0x100) return held > limit;
-    if (!(V16(step) & 0x200)) fatal(0x4EB4);
+    uint16_t held = V16(entry), limit = step[0];
+    if (step[1] & 1) return held > limit;
+    if (!(step[1] & 2)) fatal(0x4EB4);
     return held <= limit;
 }
 
-static int steps_from(uint16_t step, uint16_t log, uint16_t first)
+static int steps_from(const uint8_t *step, uint16_t log, uint16_t first)
 {
     uint16_t at = first;
     for (;;) {
@@ -415,9 +416,27 @@ static int steps_from(uint16_t step, uint16_t log, uint16_t first)
         }
         at = (at + 4) & 0x3C;
         if (at == first) return 0;
-        if (!V16(step)) return 1;
+        if (!step[0] && !step[1]) return 1;
     }
 }
+
+/* one special move, a word of flags and its steps, on the log of 16 changes. It is cleared if it was done */
+static int special_done(const uint8_t *special, uint16_t log)
+{
+    skip_neutral = special[1] & 0x80 ? 0 : 0xFF;
+    special += 2;
+    if (!special[0] && !special[1]) return 0;
+    for (uint16_t first = 0; first < 0x40; first += 4) {
+        if (!steps_from(special, log, first)) continue;
+        V8(0x3029) = 0xFF;              /* the clock is not to add to it now */
+        for (int i = 0; i < 0x40; i++) V8(log + i) = 0;
+        V8(0x3029) = 0;
+        return 1;
+    }
+    return 0;
+}
+
+int ctl_pattern(const uint8_t *steps, int n) { return special_done(steps, V16((n ? LOG_2 : LOG_1) + 2)); }
 
 // @lift 4E1B near junk ax bx dx si di es zf
 /* Did player ah (0 or 1) just do one of the 4 special moves at si? Carry: yes, number cl */
@@ -427,18 +446,10 @@ void ctl_find_special(void)
     for (cx = 4; cx; cx--, si += 2) {
         uint16_t special = V16(si);
         if (!special) continue;
-        skip_neutral = V16(special) & 0x8000 ? 0 : 0xFF;
-        special += 2;
-        if (!V16(special)) continue;
-        for (uint16_t first = 0; first < 0x40; first += 4) {
-            if (!steps_from(special, log, first)) continue;
-            V8(0x3029) = 0xFF;          /* the clock is not to add to it now */
-            for (int i = 0; i < 0x40; i++) V8(log + i) = 0;
-            V8(0x3029) = 0;
-            cl = 4 - cl;
-            set_cf(1);
-            return;
-        }
+        if (!special_done(&V8(special), log)) continue;
+        cl = 4 - cl;
+        set_cf(1);
+        return;
     }
     set_cf(0);
 }

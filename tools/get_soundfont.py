@@ -27,7 +27,7 @@ for name, to, sha in FILES:
     if os.path.exists(path):
         sys.exit(f'{path} is another one. Move it away first')
     print('Downloading', to)
-    data = urllib.request.urlopen(BASE + name).read()
+    data = urllib.request.urlopen(BASE + name, timeout=60).read()
     if hashlib.sha256(data).hexdigest() != sha:
         sys.exit(f'{to} was not downloaded whole. Try again')
     with open(path, 'wb') as f:

@@ -2,6 +2,7 @@
 #include "x86.h"
 #include "fight.h"
 #include "gme.h"
+#include "boss.h"
 
 #define for_two V8(0x4514)              /* FFh: a V.S. match. The map gives way to the stages */
 #define any_face V8(0x4515)             /* FFh: those already beaten too */
@@ -47,6 +48,37 @@ void select_reset(void)
 
 /* ---- the small faces ---- */
 
+/* with the bosses (boss.h) there are 12: in a third row, or, where the map leaves no room below, in two more
+ * columns on the side of the other player's large face. The column and row of a place, and back */
+static int bosses_beside(void) { return for_two != 0xFF; }
+static int left_of_faces(void) { return bosses_beside() && c_at(CURSOR_1) == 0xFF ? 2 : 0; }
+static void place_to_grid(int place, int *column, int *row)
+{
+    *column = place % 4 + left_of_faces();
+    *row = place / 4;
+    if (place < 8 || !bosses_beside()) return;
+    *column = place % 2 + (left_of_faces() ? 0 : 4);
+    *row = (place - 8) / 2;
+}
+static int grid_to_place(int column, int row)
+{
+    for (int i = 0; i < 12; i++) { int c, r; place_to_grid(i, &c, &r); if (c == column && r == row) return i; }
+    return -1;
+}
+static int face_x(int place) { int c, r; if (!boss.on) return small_face_x(place); place_to_grid(place, &c, &r); return c * 32 - (left_of_faces() ? 64 : 0); }
+static int face_y(int place) { int c, r; if (!boss.on) return small_face_y(place); place_to_grid(place, &c, &r); return r * 32 - (bosses_beside() ? 0 : 8); }
+
+/* al: the place next to al. It steps over the other player's cursor, if they may not have the same fighter */
+static void cursor_step(uint8_t way, uint8_t others)
+{
+    int c, r;
+    place_to_grid(al, &c, &r);
+    const int dc = way == 4 ? -1 : way == 8, dr = way == 1 ? -1 : way == 2;
+    int to = grid_to_place(c + dc, r + dr);
+    if (to == others && same_fighters != 0xFF) to = grid_to_place(c + dc * 2, r + dr * 2);
+    if (to >= 0) al = to;
+}
+
 // @lift 90E9 near junk flags
 /* where the first is: cx, dx, and al: how many there are */
 void small_faces_place(void)
@@ -61,11 +93,12 @@ void small_faces_draw(void)
 {
     small_faces_place();
     const uint16_t x = cx, y = dx;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < (boss.on ? 12 : 8); i++) {
         const uint8_t f = fighter_at(i);
         const int grey = goes_on == 0xFF && i == marked ? i != c_at(CURSOR_1) && i != c_at(CURSOR_2) : is_beaten(i);
+        if (IS_BOSS(f)) { boss_face_draw(f, grey, x + face_x(i), y + face_y(i)); continue; }
         si = V16((grey ? SMALL_FACES_GREY : SMALL_FACES) + f);
-        ax = 32; bx = 32; cx = x + i % 4 * 32; dx = y + i / 4 * 32;
+        ax = 32; bx = 32; cx = x + face_x(i); dx = y + face_y(i);
         gfx_draw_res();
     }
 }
@@ -79,9 +112,12 @@ void small_face_draw(void)
     const int colours = get_cf();
     const uint8_t place = bl, f = fighter_at(place);
     small_faces_place();
-    si = V16((!colours && is_beaten(place) ? SMALL_FACES_GREY : SMALL_FACES) + f);
-    ax = 32; bx = 32; cx += small_face_x(place); dx += small_face_y(place);
-    gfx_draw_res();
+    if (boss.on && IS_BOSS(f)) boss_face_draw(f, !colours && is_beaten(place), cx + face_x(place), dx + face_y(place));
+    else {
+        si = V16((!colours && is_beaten(place) ? SMALL_FACES_GREY : SMALL_FACES) + f);
+        ax = 32; bx = 32; cx += face_x(place); dx += face_y(place);
+        gfx_draw_res();
+    }
     cpu = keep;
 }
 
@@ -118,7 +154,8 @@ void cursor_run(void)
             if (now & 0xF && !(now & 0x10)) {
                 al = c_at(c);
                 bx = (now & 0x1F) * 2;
-                call_asm(V16(0x4494 + bx));
+                if (boss.on) cursor_step(now & 0xF, c_at(other));
+                else call_asm(V16(0x4494 + bx));
                 if (same_fighters == 0xFF || al != c_at(other)) c_at(c) = al;
             }
         }
@@ -126,8 +163,8 @@ void cursor_run(void)
     const uint8_t place = c_at(c);
     c_fighter(c) = fighter_at(place);
     small_faces_place();
-    V16(si) = cx + small_face_x(place);
-    V16(si + 2) = dx + small_face_y(place) - 8;
+    V16(si) = cx + face_x(place);
+    V16(si + 2) = dx + face_y(place) - 8;
 }
 
 // @lift 915D near junk si di flags
@@ -265,9 +302,10 @@ void flags_draw(void)
         si = 0x459A;
         font_text();
     } else {
-        for (int i = 0; i < faces_open; i++) {
+        for (int i = 0; i < (boss.on ? 12 : faces_open); i++) {
             const uint8_t f = fighter_at(i);
             const int here = (c_at(CURSOR_1) != 0xFF && f == c_fighter(CURSOR_1)) || (c_at(CURSOR_2) != 0xFF && f == c_fighter(CURSOR_2));
+            if (i >= faces_open && !here) continue;
             draw_flag(V16(FLAG_FILES + f), here ? 0x60 : 0x70, map_x(f), map_y(f));
             if (is_beaten(i)) draw_flag(FLAG_CROSSED, 0x60, map_x(f), map_y(f));
         }
@@ -362,7 +400,7 @@ void select_opponent(void)
         } else try_place = place;
     } else if (faces_open != 8) {
         place = 7;
-        do place++; while (is_beaten(place));
+        do place++; while (is_beaten(place) || (place < 11 && boss.on && (fighter_at(place) == cl || fighter_at(place) == ch)));    /* M. Bison meets himself */
         f = fighter_at(place);
         found = 1;
     }
@@ -556,6 +594,7 @@ void select_screen(void)
 {
     const uint16_t players = ax, before = cx;
     choosers = al;
+    boss.on = boss.wanted || (al & 1 && IS_BOSS(ch)) || (al & 2 && IS_BOSS(cl));
     V16(0x4518) = cx;
     fade_out();
     obj_restart();
@@ -570,6 +609,7 @@ void select_screen(void)
     di = LARGE_FACES; res_load_list();
     di = FACE_PALETTES; res_load_list();
     di = FLAG_FILES; res_load_list();
+    if (boss.on) boss_faces_make();
     map_draw();
     flags_draw();
     small_faces_draw();

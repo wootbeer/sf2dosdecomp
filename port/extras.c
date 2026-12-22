@@ -12,6 +12,7 @@ static const struct { const char *label, *name; int *v, most; } items[] = {
     { "WHOLE PIXELS", "whole", &extras.whole, 1 },
     { "SCANLINES", "lines", &extras.lines, 1 },
     { "SIX BUTTONS", "six", &extras.six, 1 },
+    { "PLAY AS BOSSES", "bosses", &extras.bosses, 1 },
     { "TRAINING", "training", &extras.training, 1 },
     { "MUSIC", "music", &extras.music, 10 },
     { "EFFECTS", "effects", &extras.effects, 10 },
@@ -75,8 +76,9 @@ void menu_key(int what)
 /* letters 5 wide and 7 high: a byte a row, the leftmost in bit 4 */
 static const uint8_t *glyph(char c)
 {
-    static const char known[] = "ACEFGHILMNOPSTUWXDRBK0123456789.<>";
+    static const char known[] = "YACEFGHILMNOPSTUWXDRBK0123456789.<>";
     static const uint8_t bits[][7] = {
+        {17,17,10,4,4,4,4},
         {14,17,17,31,17,17,17},{14,17,16,16,16,17,14},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
         {16,16,16,16,16,16,31},{17,27,21,21,17,17,17},{17,25,21,19,17,17,17},{14,17,17,17,17,17,14},{30,17,17,30,16,16,16},{15,16,16,14,1,1,30},{31,4,4,4,4,4,4},
         {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},{17,18,20,24,20,18,17},

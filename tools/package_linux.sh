@@ -26,7 +26,8 @@ mkdir -p "$pack/sf2dosdecomp/gamefiles"
 install -s -m 755 $b/sf2/sf2 "$pack/sf2dosdecomp/"
 cp README.md LICENSE "$pack/sf2dosdecomp/"
 cp $b/SDL2-$version/LICENSE.txt "$pack/sf2dosdecomp/LICENSE-SDL2.txt"
-python3 tools/get_soundfont.py "$pack/sf2dosdecomp"
+python3 tools/get_soundfont.py $b
+cp $b/soundfont.sf2 $b/LICENSE-soundfont.txt "$pack/sf2dosdecomp/"
 echo "Put SF2.EXE and the .SF2 files of your copy of Street Fighter II for DOS here." > "$pack/sf2dosdecomp/gamefiles/put your game files here.txt"
 tar czf dist/sf2-linux.tar.gz -C "$pack" --owner=0 --group=0 sf2dosdecomp
 ls -l dist/sf2-linux.tar.gz
