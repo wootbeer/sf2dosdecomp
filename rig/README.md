@@ -23,6 +23,7 @@ options for the rig: `#! -m xms`.
 | `-i FILE` | the script |
 | `-f N` | stop at frame N (280 after the script's last line) |
 | `-c` | run the C routines instead of the original's |
+| `-p` | the same with no interpreter, as the port: the original's code cannot run |
 | `-v` | run the original, and check the C against it call by call |
 | `-vf` | the same, comparing the sign, overflow and parity flags too |
 | `-n N` | check N calls of each routine (100), then one in 20, up to 4N in all |

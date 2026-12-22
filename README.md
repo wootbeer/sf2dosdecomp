@@ -1,20 +1,38 @@
 # Street Fighter II DOS Decomp
 
-A decomp of Street Fighter II for DOS (1992, U.S. Gold / Creative Materials), and the start of a
-port of it to Windows, Linux, the Steam Deck and Android.
+A decomp of Street Fighter II for DOS (1992, U.S. Gold / Creative Materials), and a port of it to
+Windows and Linux. The Steam Deck and Android are to follow.
 
 Unofficial fan project, not affiliated with Capcom or U.S. Gold. **No game files are included.**
 You need your own copy of the game.
 
 ## Status
-There is nothing to play yet.
-- **Done:** the source assembly, made from your copy of the game, builds back to the exact bytes of
-  the original `SF2.EXE`. Every resource in the game's data files can be listed and extracted. A test
-  rig runs the original from scripts and checks C routines against it.
-- **Now:** the conversion to C. 577 routines are done: the whole game, with its music and sound effects.
-  Left in assembly are the AdLib's sound effects, which are a driver of their own, and what the port
-  replaces: the keyboard, timer and joystick drivers and the use of EMS and XMS.
-- **Next:** the port that runs on it. See [docs/PLAN.md](docs/PLAN.md).
+- **Decomp:** the source assembly, made from your copy of the game, builds back to the exact bytes of
+  the original `SF2.EXE`.
+- **C version:** the whole game, 612 routines, each checked against the original.
+- **Port:** the full game in a window, with AdLib music, Sound Blaster effects, keyboard and gamepads.
+  It plays as the original does, at the original's 10 pictures a second.
+- **Next:** extras such as smooth motion, then the Steam Deck and Android. See [docs/PLAN.md](docs/PLAN.md).
+
+## Playing
+Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
+It takes another folder too: `sf2 path/to/game`.
+
+| | Player 1 | Player 2 | Gamepads |
+|---|---|---|---|
+| Move | arrows | Q A Z X | D-pad or left stick |
+| Buttons 1 and 2 | Enter, Space (or the other way round) | 1, 2 | X or Y, A or B |
+| Menu, back | Enter, Esc | | Start, Back |
+
+- The game starts in its one-button mode: either button with forwards punches, and with back kicks. For a
+  punch button and a kick button, choose the controls marked "1 2" in Option Mode.
+- These are the game's usual keys; Option Mode changes them too. Gamepad 1 plays as player 1's keys and
+  gamepad 2 as player 2's.
+- F11 or Alt+Enter is full screen; `--full` starts that way. `--vesa` is the game's own 1024 x 768 mode.
+- The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
+- Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
+  files are never changed.
+- **Not yet:** the MT-32 (Roland) can be chosen in Option Mode, but makes no sound.
 
 ## Game Files
 Put these in `gamefiles/`:
@@ -30,6 +48,24 @@ Put these in `gamefiles/`:
 
 `EXTRAS.SF2`, `SBDRIVER.DRV`, `CONFIG.SF2` and `HIGHSCOR.SF2` are part of the game too. Some copies
 also have `SF2.EX_`, an earlier build, which is built and checked as well when it is there.
+
+## Building the Port
+Needs a C compiler (GCC or Clang), CMake, Ninja, Python 3 and SDL2. On Windows, get them in
+[MSYS2](https://www.msys2.org)'s UCRT64 shell:
+```
+pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,SDL2}
+```
+On Debian or Ubuntu:
+```
+sudo apt install gcc cmake ninja-build python3 libsdl2-dev
+```
+Then:
+```
+cmake -B build/port -G Ninja
+cmake --build build/port
+build/port/sf2
+```
+`-DSF2_STATIC=ON` puts SDL2 inside the program.
 
 ## Building the Decomp
 Needs Python 3, [NASM](https://nasm.us) on the PATH, and capstone:

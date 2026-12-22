@@ -48,6 +48,7 @@ static inline void SET16(uint16_t s, uint16_t o, uint16_t v) { wb(LIN(s, o), v);
 
 /* a variable in the game's data segment, to read or set */
 #define GAME_DATA_PARA 0x0AA4
+#define ERRORS_PARA 0x12A4              /* the messages of fatal and game_exit */
 extern uint16_t game_dseg, lift_code_seg;
 typedef uint16_t __attribute__((may_alias, aligned(1))) u16a;
 #define V8(off) (eng_m.mem[LIN(game_dseg, (off))])

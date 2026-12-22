@@ -38,7 +38,9 @@ static void ignore_junk(const Lifted *l, const EngMachine *s)
 static int run_and_compare(const Lifted *l, int i, const char *how)
 {
     lift_verifying = 1;
+    const uint16_t back = sp + 6;
     lift_run_c(l);
+    if ((l->ret & 0xFF) == RET_IRET) while (sp != back) eng_step();     /* it went on to the BIOS's */
     lift_verifying = 0;
     ignore_junk(l, result);
     if (!eng_snap_diff(result, flag_mask, 0)) return 1;

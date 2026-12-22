@@ -117,6 +117,10 @@ for each of the 12).
 | Music | MIDI on an MPU-401 at 330h, or AdLib at 388h |
 | Effects | `SBDRIVER.DRV` by far call, or the PC speaker |
 
+## Timing
+The timer interrupts 192 times a second. The music goes by that, and every so often it makes one of the
+game's 50 ticks a second. `frame_wait` waits until 5 have passed, so a fight runs at 10 frames a second.
+
 ## Sound
 The card is at ds:4F4E, times 2:
 
@@ -134,7 +138,7 @@ The card is at ds:4F4E, times 2:
 - **AdLib music:** each song has tables from ds:5BCF of which voices play which channel, and with what
   sound. A note takes a free voice, or the one that has played longest. How hard it is hit is ignored.
 - **AdLib effects:** the driver is code in the data segment, at 1086h:0000. `052F` begins, `0555` ends,
-  `055F` is called every other tick and `0749` plays effect `ax`. It is not converted yet.
+  `055F` is called every other tick and `0749` plays effect `ax`. In C it is `game/adl.c`.
 - **MIDI:** tempo events are skipped. `A0E7` is for an MPU-401 that plays by itself, which this never
   asks it to do.
 

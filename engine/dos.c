@@ -23,7 +23,10 @@ FILE *eng_dos_trace;
 
 static void stub(uint32_t a, int n, uint8_t ret) { M.mem[a] = 0x0F; M.mem[a + 1] = n; M.mem[a + 2] = ret; }
 
-static char game_dir[512];
+static char game_dir[512], save_dir[512];
+void eng_dos_saves(const char *dir) { snprintf(save_dir, sizeof save_dir, "%s", dir ? dir : ""); }
+void (*eng_dos_on_written)(void), (*eng_dos_print)(char c);
+static void print(char c) { if (eng_dos_print) eng_dos_print(c); else putchar(c); }
 
 void eng_dos_init(const char *gamedir)
 {
@@ -87,12 +90,13 @@ static int block_free(uint16_t seg)
 }
 
 /* ---- the EXE ---- */
+static FILE *open_in(const char *dir, const char *name);
 static uint16_t w16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 int eng_dos_load(const char *path, const char *args)
 {
     static uint8_t buf[0x100000];
-    FILE *f = fopen(path, "rb");
+    FILE *f = path ? fopen(path, "rb") : open_in(game_dir, "SF2.EXE");
     if (!f) return 1;
     size_t n = fread(buf, 1, sizeof buf, f);
     fclose(f);
@@ -141,18 +145,24 @@ static int same_name(const char *a, const char *b)
     return !*a && !*b;
 }
 
-static FILE *open_any_case(const char *name)
+static FILE *open_in(const char *dir, const char *name)         /* in upper or lower case */
 {
     char path[1024];
-    snprintf(path, sizeof path, "%s/%s", game_dir, name);
+    snprintf(path, sizeof path, "%s/%s", dir, name);
     FILE *f = fopen(path, "rb");
 #ifndef _WIN32
-    DIR *d = f ? NULL : opendir(game_dir);
+    DIR *d = f ? NULL : opendir(dir);
     for (struct dirent *e; d && !f && (e = readdir(d));)
-        if (same_name(e->d_name, name)) { snprintf(path, sizeof path, "%s/%s", game_dir, e->d_name); f = fopen(path, "rb"); }
+        if (same_name(e->d_name, name)) { snprintf(path, sizeof path, "%s/%s", dir, e->d_name); f = fopen(path, "rb"); }
     if (d) closedir(d);
 #endif
     return f;
+}
+
+static FILE *open_any_case(const char *name)
+{
+    FILE *f = save_dir[0] ? open_in(save_dir, name) : NULL;
+    return f ? f : open_in(game_dir, name);
 }
 
 static int host_find(const char *name)
@@ -257,8 +267,8 @@ static void dos(void)
     if (eng_dos_trace) fprintf(eng_dos_trace, "[frame %llu] int 21h ax=%04X bx=%04X cx=%04X dx=%04X ds=%04X es=%04X\n",
         (unsigned long long)M.frame_no, cpu.r[AX], cpu.r[BX], cpu.r[CX], cpu.r[DX], cpu.s[DS], cpu.s[ES]);
     switch (AH) {
-    case 0x02: putchar(cpu.r[DX] & 0xFF); break;
-    case 0x09: while (rb(a) != '$') putchar(rb(a++)); break;
+    case 0x02: print(cpu.r[DX] & 0xFF); break;
+    case 0x09: while (rb(a) != '$') print(rb(a++)); break;
     case 0x19: AL = 2; break;                   /* drive C */
     case 0x25: ww(AL * 4, cpu.r[DX]); ww(AL * 4 + 2, cpu.s[DS]); break;
     case 0x30: cpu.r[AX] = 0x0005; cpu.r[BX] = cpu.r[CX] = 0; break;    /* DOS 5.0 */
@@ -272,6 +282,7 @@ static void dos(void)
         break; }
     case 0x3E:
         if (!(h = file_get(cpu.r[BX]))) { result(6, 0); break; }
+        if (h->kind == 2 && eng_dos_on_written) eng_dos_on_written();
         memset(h, 0, sizeof *h); caller_flag(F_CF, 0); break;
     case 0x3F: {
         if (!(h = file_get(cpu.r[BX]))) { result(6, 0); break; }
@@ -281,7 +292,7 @@ static void dos(void)
             wb(LIN(cpu.s[DS], cpu.r[DX] + i), h->kind == 1 ? host[h->file].data[h->pos] : written_get(h->file, h->pos));
         result(0, n); break; }
     case 0x40:
-        if (cpu.r[BX] == 1 || cpu.r[BX] == 2) { for (uint16_t i = 0; i < cpu.r[CX]; i++) putchar(rb(LIN(cpu.s[DS], cpu.r[DX] + i))); result(0, cpu.r[CX]); break; }
+        if (cpu.r[BX] == 1 || cpu.r[BX] == 2) { for (uint16_t i = 0; i < cpu.r[CX]; i++) print(rb(LIN(cpu.s[DS], cpu.r[DX] + i))); result(0, cpu.r[CX]); break; }
         if (!(h = file_get(cpu.r[BX]))) { result(6, 0); break; }
         if (h->kind != 2) { result(5, 0); break; }
         for (uint16_t i = 0; i < cpu.r[CX]; i++) written_put(h->file, h->pos++, rb(LIN(cpu.s[DS], cpu.r[DX] + i)));
@@ -371,6 +382,12 @@ void eng_step(void)
         exit(3);
     }
     if (eng_interpreter) { eng_interpreter(); return; }
+    /* Without one there are two things left that are not in C: routines that only return, and the
+       jumps to `fatal`, which stops with a message: push cs, call, and the message's number */
+    const uint32_t a = LIN(cpu.s[CS], cpu.ip);
+    M.icount++;
+    if (M.mem[a] == 0xC3) { cpu.ip = pop(); return; }
+    if (M.mem[a] == 0x0E && M.mem[a + 1] == 0xE8) { cpu.r[DX] = rw(a + 4); cpu.ip = 0x3E; return; }
     fprintf(stderr, "original code reached at %04X:%04X, and there is no interpreter\n", cpu.s[CS], cpu.ip);
     exit(3);
 }

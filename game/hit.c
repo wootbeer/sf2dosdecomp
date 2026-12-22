@@ -423,7 +423,8 @@ void hit_player(void)
                     if (p_flags2(di) & (P2_END_LEFT | P2_END_RIGHT)) {  /* he can't go back, so I do */
                         p_flags(si) |= P_PUSHED | P_HAS_HIT;
                         p_push(si) = 24;
-                    } else p_flags(si) |= P_REVERSED | P_HAS_HIT;
+                        ah = 0x10;
+                    } else { p_flags(si) |= P_REVERSED | P_HAS_HIT; ah = 8; }   /* ah: the AdLib's driver keeps it too */
                     p_flags(di) |= P_WAS_HIT;
                     p_hit_by(di) = V8(bx + OBJ_MOVE);
                     al = V8(0x1638 + p_hit_by(di));

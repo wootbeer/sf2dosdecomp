@@ -11,7 +11,8 @@ enum { RET_NEAR, RET_FAR, RET_IRET };           /* how a routine returns */
 /* what a routine leaves junk in, that no caller uses: a bit for each register in the 8086's order, and */
 enum { JUNK_ES = 0x100, JUNK_CF = 0x200, JUNK_ZF = 0x400, JUNK_AH = 0x800 };
 
-typedef struct Lifted { uint16_t off; void (*fn)(void); const char *name; int ret, junk; } Lifted;
+enum { SEG_CODE, SEG_FX, SEG_SB };             /* the game, the AdLib's effects driver, SBDRIVER.DRV */
+typedef struct Lifted { uint16_t off, seg; void (*fn)(void); const char *name; int ret, junk; } Lifted;
 extern const Lifted lifted[];
 extern const int nlifted;
 #endif

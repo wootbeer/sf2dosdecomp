@@ -4,9 +4,13 @@
 #include <stdio.h>
 
 void eng_dos_init(const char *gamedir);         /* the interrupt vectors, the drivers, the files' folder */
-/* the EXE at path into memory, ready to start with this command line; 0 done */
+/* the EXE at path (NULL: SF2.EXE in the game's folder) into memory, ready to start with this command line; 0 done */
 int eng_dos_load(const char *path, const char *args);
 /* save what the game has written (it stays in memory: the game's folder is never changed) */
 int eng_dos_save_written(const char *dir);
+/* look for files here first: what an earlier run saved. NULL: nowhere */
+void eng_dos_saves(const char *dir);
+extern void (*eng_dos_on_written)(void);        /* the game has closed a file it wrote */
+extern void (*eng_dos_print)(char c);           /* where text goes instead of stdout */
 extern FILE *eng_dos_trace;                     /* log every DOS call here, or NULL */
 #endif

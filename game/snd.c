@@ -27,11 +27,8 @@ enum { NO_SOUND = 0, MT32 = 2, ADLIB = 4, SOUND_BLASTER = 6, SPEAKER = 8, MT32_A
 #define SAMPLES 0x4F54                  /* resources */
 static void driver(uint16_t what) { bx = what; call_far(M16(lift_code_seg, DRIVER + 2), M16(lift_code_seg, DRIVER), 0); }
 
-/* the AdLib's effects: a driver of its own, in the data segment */
-#define ADLIB_FX 0x1086
-enum { FX_BEGIN = 0x52F, FX_END = 0x555, FX_PLAY = 0x749 };
-#define fx_driver_on V8(0x5040)         /* FFh: it gets the ticks */
-static void fx_driver(uint16_t what) { call_far(lift_code_seg + ADLIB_FX, what, 0); }
+#define fx_driver_on V8(0x5040)         /* FFh: the AdLib's effects (adl.c) get the ticks */
+void adlib_fx_begin(void), adlib_fx_end(void), adlib_fx_tick(void), adlib_fx_play(void);
 
 /* ---- the PC's speaker: words, a pitch (0 for none, FFFFh at the end) and how long ---- */
 #define speaker_at V16(0x4F26)          /* FFFFh: nothing */
@@ -1052,7 +1049,7 @@ void mt32_effects(void) { midi_effects_begin(); does_music = 0; }
 // @lift 9A10 near junk ax bx cx dx si di bp es flags
 void adlib_effects(void)
 {
-    fx_driver(FX_BEGIN);
+    adlib_fx_begin();
     fx_driver_on = 0xFF;
     does_music = 0;
 }
@@ -1085,7 +1082,7 @@ void mt32_effects_end(void)
 }
 
 // @lift 9A5A near junk ax cx dx si di bp es flags
-void adlib_effects_end(void) { fx_driver_on = 0; fx_driver(FX_END); }
+void adlib_effects_end(void) { fx_driver_on = 0; adlib_fx_end(); }
 
 // @lift 9A20 near junk ax cx dx si di bp es flags
 /* bx: the card, but after AdLib what its driver left there */
@@ -1118,7 +1115,7 @@ void sb_sound(void) { sample_play(0x9ACC); }
 void speaker_sound(void) { speaker_play(V16(0x4FEC + al * 2), 1); }
 
 // @lift 9B0E near junk ax bx cx dx si di bp es flags
-void adlib_sound(void) { if (!al) al = 5; fx_driver(FX_PLAY); }
+void adlib_sound(void) { if (!al) al = 5; adlib_fx_play(); }
 
 // @lift 9A66 near junk flags
 /* the effect al */
@@ -1149,7 +1146,7 @@ void sb_sound_test(void) { sample_play(0x9B7C); }
 void speaker_sound_test(void) { speaker_play(V16(0x5028 + al * 2), 1); }
 
 // @lift 9BBE near junk ax bx cx dx si di bp es flags
-void adlib_sound_test(void) { al++; fx_driver(FX_PLAY); }
+void adlib_sound_test(void) { al++; adlib_fx_play(); }
 
 // @lift 9B1A near junk flags
 void sound_test(void)

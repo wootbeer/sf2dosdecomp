@@ -730,13 +730,13 @@ void game_begin(void)
 {
     ax = 0x1900; dos_int(0x21);         /* the current drive */
     if (al < 2) game_exit(0x8BC);
-    call_asm(0x2FA2);                   /* memory */
-    call_asm(0x3575);                   /* _resIdxInit */
-    call_asm(0x0000);                   /* DOS errors */
-    call_asm(0x2DDA);                   /* keyboard */
-    call_asm(0x29EA);                   /* timer */
-    call_asm(0x2BFC);                   /* joysticks */
-    call_asm(0x1717);                   /* _gfxInit */
+    mem_begin();
+    res_begin();
+    errors_begin();
+    keyboard_begin();
+    timer_begin();
+    stick_begin();
+    gfx_begin();
     select_reset();
     rand_seed();
     config_load();
@@ -753,11 +753,11 @@ void game_end(void)
 {
     sound_end();
     obj_close();
-    call_asm(0x36AA);                   /* _resIdxClose */
-    call_asm(0x177A);                   /* the screen */
+    res_end();
+    gfx_end();
     stick_none();
-    call_asm(0x2A63);
-    call_asm(0x2E27);
-    call_asm(0x007C);
-    call_asm(0x2FE6);
+    timer_end();
+    keyboard_end();
+    errors_end();
+    mem_end();
 }

@@ -11,6 +11,10 @@ uint8_t eng_sound_in(uint16_t port);
 void eng_sound_out(uint16_t port, uint8_t v);
 void eng_sound_speaker(void);           /* the timer or port 61h changed */
 
+/* what the C version of the Sound Blaster's driver uses: len bytes at address a, with time constant tc */
+void eng_sound_play(uint32_t a, uint32_t len, uint8_t tc);
+void eng_sound_stop(void);
+
 /* kind 'm' a MIDI byte a; 'o' AdLib register a = b; 's' speaker on a, divisor b; 'd' a Sound Blaster
    block at address a, b bytes, rate c; 'x' the block is stopped. NULL: not wanted */
 extern void (*eng_sound_log)(int kind, uint32_t a, uint32_t b, uint32_t c);

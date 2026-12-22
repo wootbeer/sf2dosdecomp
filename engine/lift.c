@@ -13,7 +13,13 @@ int lift_mode, lift_busy, lift_verifying, lift_fast = 1;
 int (*lift_check)(const Lifted *l);
 void (*lift_original)(void);
 
-static const Lifted *at[0x10000];               /* by offset in the code segment */
+static const Lifted *at[3][0x10000];            /* by segment (SEG_...) and offset */
+static int seg_of(uint16_t cs)
+{
+    if (cs == lift_code_seg) return SEG_CODE;
+    if (cs == (uint16_t)(lift_code_seg + 0x1086)) return SEG_FX;
+    return cs && cs == M16(lift_code_seg, 0x9CD4) ? SEG_SB : -1;    /* where the game loaded it */
+}
 static int jumped;                              /* the routine left with jmp_far */
 static jmp_buf *exit_to;
 void lift_on_exit(jmp_buf *j) { exit_to = j; }
@@ -23,7 +29,7 @@ void lift_init(int mode)
     lift_code_seg = eng_load_seg;
     game_dseg = eng_load_seg + GAME_DATA_PARA;
     lift_mode = mode;
-    for (int i = 0; i < nlifted; i++) at[lifted[i].off] = &lifted[i];
+    for (int i = 0; i < nlifted; i++) at[lifted[i].seg][lifted[i].off] = &lifted[i];
     eng_clock_step_hook = lift_hook;
 }
 
@@ -44,8 +50,10 @@ int lift_hook(void)
 {
     const Lifted *l;
     for (int n = lift_fast;; eng_icount--) {
-        if (cpu.s[CS] != lift_code_seg) return 0;
-        if ((l = lift_mode && !lift_busy ? at[cpu.ip] : NULL)) break;
+        const int seg = seg_of(cpu.s[CS]);
+        if (seg < 0) return 0;
+        if ((l = lift_mode && !lift_busy ? at[seg][cpu.ip] : NULL) && (seg != SEG_SB || lift_mode == LIFT_C)) break;   /* only a stand-in: see sbd.c */
+        if (seg) return 0;
         if (lift_original) lift_original();
         if (--n <= 0) return 0;
         eng_step();

@@ -1,0 +1,344 @@
+/* main.c - the port: the game in a window, with sound, keyboard and gamepads, through SDL. The game is the C in
+ * game/ on the engine's virtual PC, and calls on_frame here at each frame the PC would show. */
+#include <SDL.h>
+#include <setjmp.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "audio.h"
+#include "../engine/clock.h"
+#include "../engine/dos.h"
+#include "../engine/lift.h"
+#include "../engine/machine.h"
+#include "../engine/ports.h"
+#include "../engine/vga.h"
+#include "../game/x86.h"
+
+#define TITLE "Street Fighter II"
+#define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
+
+static SDL_Window *window;
+static SDL_Renderer *renderer;
+static SDL_AudioDeviceID audio;
+static char *save_dir;
+static jmp_buf done;
+
+static void stop(const char *text)
+{
+    fprintf(stderr, "%s\n", text);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, text, window);
+    exit(1);
+}
+
+/* ---- the game's files ---- */
+/* the C works on this SF2.EXE only: its tables are the game's, by address */
+#define EXE_SIZE 79948
+#define EXE_HASH 0x438A6D60C34CB974ull
+
+static int right_exe(const char *dir)
+{
+    char path[1024];
+    static uint8_t b[EXE_SIZE + 1];
+    static const char *const names[] = { "SF2.EXE", "sf2.exe", "Sf2.exe" };
+    for (int i = 0; i < 3; i++) {
+        snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        const size_t n = fread(b, 1, sizeof b, f);
+        fclose(f);
+        uint64_t h = 14695981039346656037ull;
+        for (size_t k = 0; k < n; k++) h = (h ^ b[k]) * 1099511628211ull;
+        if (n == EXE_SIZE && h == EXE_HASH) return 1;
+        fprintf(stderr, "%s is another version of the game (%016llX)\n", path, (unsigned long long)h);
+    }
+    return 0;
+}
+
+static const char *find_game(const char *asked)
+{
+    static char dir[1024];
+    if (asked) return right_exe(asked) ? asked : NULL;
+    char *base = SDL_GetBasePath();
+    const char *const in[] = { base ? base : ".", "." }, *const sub[] = { "gamefiles", "." };
+    for (int i = 0; i < 4; i++) {
+        snprintf(dir, sizeof dir, "%s/%s", in[i / 2], sub[i % 2]);
+        if (right_exe(dir)) { SDL_free(base); return dir; }
+    }
+    SDL_free(base);
+    return NULL;
+}
+
+/* The game saves its options only when it is left by its menu. When the window is closed, save them here */
+#define IN_ATTRACT V8(0x3232)                   /* FFh from when the game is set up until a key is pressed */
+#define CONFIG 0x2F08
+#define CONFIG_SIZE 0x2F
+static int set_up;
+static void save_options(void)
+{
+    char path[1024];
+    if (!save_dir || !set_up) return;
+    snprintf(path, sizeof path, "%sCONFIG.SF2", save_dir);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    for (int i = 0; i < CONFIG_SIZE; i++) fputc(V8(CONFIG + i), f);
+    fclose(f);
+}
+static void save(void) { if (save_dir) eng_dos_save_written(save_dir); }
+
+/* what the game prints as it ends */
+static char said[512];
+static void print(char c) { const size_t n = strlen(said); if (n + 1 < sizeof said && c != '\r') said[n] = c; }
+
+/* ---- the picture ---- */
+static struct { SDL_Texture *pc, *sharp; int w, h, zoom; uint32_t hash; int again; } pic;
+
+/* The PC's 320 x 200 filled a 4:3 screen, so its pixels are a little tall. They are first made larger by a
+   whole number, then smoothly to the exact size, which keeps their edges sharp */
+static void show(void)
+{
+    int w, h, ow, oh;
+    const uint32_t hash = eng_vga_hash();
+    if (hash == pic.hash && !pic.again) return;
+    pic.hash = hash; pic.again = 0;
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    if (eng_vga_size(&w, &h) && ow > 0 && oh > 0) {
+        SDL_Rect to = { 0, 0, ow, oh };
+        if (ow * 3 > oh * 4) to.w = oh * 4 / 3; else to.h = ow * 3 / 4;
+        to.x = (ow - to.w) / 2; to.y = (oh - to.h) / 2;
+        int zoom = (to.h + h - 1) / h;
+        if (zoom < 1) zoom = 1;
+        if (zoom * w > 4096) zoom = 4096 / w;
+        if (!pic.pc || pic.w != w || pic.h != h || pic.zoom != zoom) {
+            if (pic.pc) SDL_DestroyTexture(pic.pc);
+            if (pic.sharp) SDL_DestroyTexture(pic.sharp);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+            pic.pc = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, w, h);
+            SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
+            pic.sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w * zoom, h * zoom);
+            pic.w = w; pic.h = h; pic.zoom = zoom;
+            if (!pic.pc) stop(SDL_GetError());
+        }
+        void *p; int pitch;
+        if (!SDL_LockTexture(pic.pc, NULL, &p, &pitch)) {
+            for (int y = 0; y < h; y++) eng_vga_row(y, (uint8_t *)p + y * pitch);
+            SDL_UnlockTexture(pic.pc);
+        }
+        if (pic.sharp && !SDL_SetRenderTarget(renderer, pic.sharp)) {
+            SDL_RenderCopy(renderer, pic.pc, NULL, NULL);
+            SDL_SetRenderTarget(renderer, NULL);
+            SDL_RenderCopy(renderer, pic.sharp, NULL, &to);
+        } else SDL_RenderCopy(renderer, pic.pc, NULL, &to);
+    }
+    SDL_RenderPresent(renderer);
+}
+
+static void full_screen(void)
+{
+    const int full = SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    SDL_ShowCursor(full ? SDL_ENABLE : SDL_DISABLE);
+}
+
+/* ---- the keyboard ---- */
+/* a key's code on a PC. The arrows have the number pad's */
+static uint8_t pc_key(SDL_Scancode k)
+{
+    static const struct { uint8_t sdl, n, pc; } runs[] = { { SDL_SCANCODE_1, 10, 2 }, { SDL_SCANCODE_F1, 10, 0x3B } };
+    static const struct { SDL_Scancode sdl; uint8_t pc; } keys[] = {
+        { SDL_SCANCODE_ESCAPE, 1 }, { SDL_SCANCODE_MINUS, 12 }, { SDL_SCANCODE_EQUALS, 13 }, { SDL_SCANCODE_BACKSPACE, 14 }, { SDL_SCANCODE_TAB, 15 },
+        { SDL_SCANCODE_LEFTBRACKET, 26 }, { SDL_SCANCODE_RIGHTBRACKET, 27 }, { SDL_SCANCODE_RETURN, 28 }, { SDL_SCANCODE_KP_ENTER, 28 },
+        { SDL_SCANCODE_LCTRL, 29 }, { SDL_SCANCODE_RCTRL, 29 }, { SDL_SCANCODE_SEMICOLON, 39 }, { SDL_SCANCODE_APOSTROPHE, 40 }, { SDL_SCANCODE_GRAVE, 41 },
+        { SDL_SCANCODE_LSHIFT, 42 }, { SDL_SCANCODE_BACKSLASH, 43 }, { SDL_SCANCODE_COMMA, 51 }, { SDL_SCANCODE_PERIOD, 52 }, { SDL_SCANCODE_SLASH, 53 },
+        { SDL_SCANCODE_KP_DIVIDE, 53 }, { SDL_SCANCODE_RSHIFT, 54 }, { SDL_SCANCODE_KP_MULTIPLY, 55 }, { SDL_SCANCODE_LALT, 56 }, { SDL_SCANCODE_RALT, 56 },
+        { SDL_SCANCODE_SPACE, 57 }, { SDL_SCANCODE_CAPSLOCK, 58 }, { SDL_SCANCODE_NUMLOCKCLEAR, 69 }, { SDL_SCANCODE_SCROLLLOCK, 70 },
+        { SDL_SCANCODE_HOME, 71 }, { SDL_SCANCODE_KP_7, 71 }, { SDL_SCANCODE_UP, 72 }, { SDL_SCANCODE_KP_8, 72 }, { SDL_SCANCODE_PAGEUP, 73 }, { SDL_SCANCODE_KP_9, 73 },
+        { SDL_SCANCODE_KP_MINUS, 74 }, { SDL_SCANCODE_LEFT, 75 }, { SDL_SCANCODE_KP_4, 75 }, { SDL_SCANCODE_KP_5, 76 }, { SDL_SCANCODE_RIGHT, 77 }, { SDL_SCANCODE_KP_6, 77 },
+        { SDL_SCANCODE_KP_PLUS, 78 }, { SDL_SCANCODE_END, 79 }, { SDL_SCANCODE_KP_1, 79 }, { SDL_SCANCODE_DOWN, 80 }, { SDL_SCANCODE_KP_2, 80 },
+        { SDL_SCANCODE_PAGEDOWN, 81 }, { SDL_SCANCODE_KP_3, 81 }, { SDL_SCANCODE_INSERT, 82 }, { SDL_SCANCODE_KP_0, 82 }, { SDL_SCANCODE_DELETE, 83 }, { SDL_SCANCODE_KP_PERIOD, 83 },
+    };
+    static const char letters[] = "\x1E\x30\x2E\x20\x12\x21\x22\x23\x17\x24\x25\x26\x32\x31\x18\x19\x10\x13\x1F\x14\x16\x2F\x11\x2D\x15\x2C";       /* A to Z */
+    if (k >= SDL_SCANCODE_A && k <= SDL_SCANCODE_Z) return letters[k - SDL_SCANCODE_A];
+    for (int i = 0; i < 2; i++) if (k >= runs[i].sdl && k < (unsigned)runs[i].sdl + runs[i].n) return runs[i].pc + (k - runs[i].sdl);
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) if (keys[i].sdl == k) return keys[i].pc;
+    return 0;
+}
+
+/* what holds each key down: a bit for the keyboard, and one for each gamepad */
+static uint8_t held[128];
+static uint8_t repeats; static int repeat_in;
+#define REPEAT_FIRST 35                         /* frames: a PC's half a second, then 11 a second */
+#define REPEAT_NEXT 6
+
+static void key(uint8_t pc, int who, int down)
+{
+    if (!pc) return;
+    const uint8_t was = held[pc];
+    held[pc] = down ? was | who : was & ~who;
+    if (!was == !held[pc]) return;
+    eng_input_key(down ? pc : pc | 0x80);
+    if (down) { repeats = pc; repeat_in = REPEAT_FIRST; }
+    else if (repeats == pc) repeats = 0;
+}
+
+static void key_repeat(void)
+{
+    if (!repeats || --repeat_in) return;
+    eng_input_key(repeats);
+    repeat_in = REPEAT_NEXT;
+}
+
+static void all_up(int who) { for (int i = 1; i < 128; i++) if (held[i] & who) key(i, who, 0); }
+
+/* ---- gamepads ---- */
+/* The first plays as player 1's keys, whatever they are set to in the game, and the second as player 2's */
+#define KEYS_1 0x2F1E                           /* six pairs: a key, and what it does */
+#define KEYS_2 0x2F2A
+enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, BUTTON_1 = 0x20, BUTTON_2 = 0x40 };
+#define QUESTION_ANSWERED V8(0x4E3E)
+
+static struct { SDL_GameController *c; uint8_t now[128]; } pad[2];
+
+static void pads_find(void)
+{
+    for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        if (!SDL_IsGameController(i) || SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i))) continue;
+        for (int n = 0; n < 2; n++) if (!pad[n].c) { pad[n].c = SDL_GameControllerOpen(i); break; }
+    }
+}
+
+static void pads_read(void)
+{
+    for (int n = 0; n < 2; n++) {
+        SDL_GameController *c = pad[n].c;
+        if (!c) continue;
+        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; all_up(2 << n); memset(pad[n].now, 0, 128); continue; }
+#define B(b) SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_##b)
+        const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
+        const int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) |
+            (B(DPAD_RIGHT) || x > far ? RIGHT : 0) | (B(X) || B(Y) ? BUTTON_1 : 0) | (B(A) || B(B) ? BUTTON_2 : 0);
+        uint8_t now[128] = { 0 };
+        for (int i = 0; i < 6; i++) {
+            const uint16_t k = (n ? KEYS_2 : KEYS_1) + i * 2;
+            if (what & V8(k + 1)) now[V8(k) & 0x7F] = 1;
+        }
+        if (B(START)) now[0x1C] = 1;            /* Enter */
+        if (B(BACK)) now[0x01] = 1;             /* Esc */
+#undef B
+        for (int i = 1; i < 128; i++) if (now[i] != pad[n].now[i]) key(i, 2 << n, now[i]);
+        memcpy(pad[n].now, now, sizeof now);
+        QUESTION_ANSWERED = 0xFF;               /* it wants a word typed, which a gamepad cannot */
+    }
+}
+
+/* ---- each frame ---- */
+static void events(void)
+{
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) switch (e.type) {
+    case SDL_QUIT: longjmp(done, 1);
+    case SDL_WINDOWEVENT:
+        pic.again = 1;
+        if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) all_up(1);
+        break;
+    case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: pic.again = 1; pic.w = 0; break;
+    case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: pads_read(); pads_find(); break;
+    case SDL_KEYDOWN:
+        if (e.key.repeat) break;
+        if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
+        if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
+        key(pc_key(e.key.keysym.scancode), 1, 1);
+        break;
+    case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); break;
+    }
+    pads_read();
+    key_repeat();
+}
+
+/* wait until the next frame is due */
+static void pace(void)
+{
+    static uint64_t due;
+    const uint64_t second = SDL_GetPerformanceFrequency();
+    uint64_t now = SDL_GetPerformanceCounter();
+    due += (uint64_t)(second / FRAME_RATE);
+    if (now > due + second / 10) due = now;     /* it was held up: do not hurry after it */
+    for (; now < due; now = SDL_GetPerformanceCounter()) {
+        const uint64_t ms = (due - now) * 1000 / second;
+        SDL_Delay(ms > 1 ? (Uint32)ms - 1 : 0);
+    }
+}
+
+#define AUDIO_AHEAD (AUDIO_RATE / 20)           /* samples waiting to be played */
+static void sound(void)
+{
+    static int16_t b[8192];
+    const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 2);
+    /* the sound card's clock is not the PC's, so make a very little more or less */
+    double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
+    off = off > 1 ? 1 : off < -1 ? -1 : off;
+    const int n = audio_take(b, 8192, 1 + off * 0.005);
+    if (!audio || waiting > AUDIO_AHEAD * 4) return;
+    if (!waiting) { static const int16_t none[AUDIO_AHEAD]; SDL_QueueAudio(audio, none, sizeof none / 2); }
+    SDL_QueueAudio(audio, b, n * 2);
+}
+
+static void on_frame(void)
+{
+    if (IN_ATTRACT == 0xFF) set_up = 1;
+    show();
+    sound();
+    pace();
+    events();
+}
+
+/* ---- the start ---- */
+int main(int argc, char **argv)
+{
+    const char *asked = NULL;
+    int full = 0, vesa = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--full")) full = 1;
+        else if (!strcmp(argv[i], "--vesa")) vesa = 1;
+        else if (argv[i][0] != '-' && !asked) asked = argv[i];
+        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full] [--vesa]\n"); return 2; }
+    }
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {
+        if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) stop(SDL_GetError());       /* with no sound, then */
+    }
+    const char *game = find_game(asked);
+    if (!game) stop("The game's files were not found.\n\nPut SF2.EXE and the .SF2 files of your copy of the game in a folder called gamefiles, next to this program.");
+    window = SDL_CreateWindow(TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+    if (!window) stop(SDL_GetError());
+    SDL_SetWindowMinimumSize(window, 320, 240);
+    renderer = SDL_CreateRenderer(window, -1, 0);
+    if (!renderer) stop(SDL_GetError());
+    if (full) SDL_ShowCursor(SDL_DISABLE);
+    const SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 1, .samples = 512 };
+    audio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
+    if (audio) SDL_PauseAudioDevice(audio, 0);
+    else fprintf(stderr, "no sound: %s\n", SDL_GetError());
+
+    save_dir = SDL_GetPrefPath("", "sf2dosdecomp");
+    eng_machine_init(game);
+    eng_m.no_ems = 1;
+    eng_dos_saves(save_dir);
+    eng_dos_on_written = save;
+    eng_dos_print = print;
+    if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
+    lift_init(LIFT_C);
+    if (vesa) V8(0x1551) = 0xFF;
+    audio_begin();
+    pads_find();
+    eng_clock_on_frame(on_frame);
+    lift_on_exit(&done);
+    if (!setjmp(done)) while (eng_clock_run_frame()) {}
+    save();
+    if (!eng_m.exited) save_options();
+    else if (!strstr(said, "Thank you for playing")) stop(said);
+    SDL_Quit();
+    return 0;
+}

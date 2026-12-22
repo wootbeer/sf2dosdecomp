@@ -135,14 +135,14 @@ static FILE *out(const char *path)
 
 static int usage(void)
 {
-    fprintf(stderr, "usage: rig GAMEDIR [-i SCRIPT] [-f FRAMES] [-c | -v | -vf] [options: rig/README.md]\n");
+    fprintf(stderr, "usage: rig GAMEDIR [-i SCRIPT] [-f FRAMES] [-c | -p | -v | -vf] [options: rig/README.md]\n");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
     const char *exe = NULL, *args = NULL, *cov = NULL, *mem = NULL;
-    int mode = LIFT_OFF, strict = 0, limit = 100, trace = 0;
+    int mode = LIFT_OFF, only_c = 0, strict = 0, limit = 100, trace = 0;
     long last = 0;
     FILE *volatile calls = NULL;
     if (argc < 2 || argv[1][0] == '-') return usage();
@@ -150,6 +150,7 @@ int main(int argc, char **argv)
     for (int i = 2; i < argc; i++) {
         const char *o = argv[i];
         if (!strcmp(o, "-c")) mode = LIFT_C;
+        else if (!strcmp(o, "-p")) { mode = LIFT_C; only_c = 1; }
         else if (!strcmp(o, "-j")) mode = LIFT_JUNK;
         else if (!strcmp(o, "-v")) mode = LIFT_VERIFY;
         else if (!strcmp(o, "-vf")) { mode = LIFT_VERIFY; strict = 1; }
@@ -176,7 +177,7 @@ int main(int argc, char **argv)
     if (!run.frames) run.frames = last + 280;
     char path[1024];
     if (!exe) { snprintf(path, sizeof path, "%s/SF2.EXE", argv[1]); exe = path; }
-    eng_interpreter = cpu_step;
+    if (!only_c) eng_interpreter = cpu_step;
     eng_machine_init(argv[1]);
     if (mem) {
         if (strcmp(mem, "ems") && strcmp(mem, "xms") && strcmp(mem, "none")) return usage();

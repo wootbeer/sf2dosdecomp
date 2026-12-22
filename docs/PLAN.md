@@ -9,23 +9,22 @@
 - **Test rig.** The original runs from input scripts on a small virtual PC, the same every time, and
   C routines are checked against it. The scripts in `tests/` run about two thirds of the code.
   They reach every screen, the fighters' special moves, the bonus stages and one of the endings.
+- **C version.** The whole game, 612 routines, checked call by call against the original in the rig. It
+  runs without any of the original's code. Only the command line is not read (`133D`).
+- **Port.** SDL2 on Windows and Linux: picture, AdLib, Sound Blaster and speaker, keyboard, gamepads, saving.
 
 ## Next
-1. **C version.** Every routine rewritten in plain C and checked call by call against the original
-   in the rig. Order: resources and unpacking, graphics and sprites, animations and collisions,
-   controls, the fighters, the computer player, the game's flow, sound. 577 are done: everything but
-   the AdLib's effects driver, what a port replaces (the keyboard, timer and joystick drivers, EMS
-   and XMS) and a few routines the game never calls.
-2. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
-3. **Extras**, all off by default.
+1. **Extras**, all off by default.
+2. **Steam Deck** and **Android**.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
-- **Picture:** full screen, integer scaling, screen filters, colour looks, widescreen (the stages
-  are already 640 wide), interpolation, upscaling, replacement packs
-- **Sound:** the MIDI music through a built-in synth or a SoundFont, AdLib, volumes, more effect
+- **Picture:** integer scaling, screen filters, colour looks, widescreen (the stages
+  are already 640 wide), interpolation (the original draws 10 times a second), upscaling, replacement packs
+- **Sound:** the MIDI music through a built-in synth or a SoundFont, volumes, more effect
   channels, stereo, reverb, custom music
-- **Controls:** gamepads, remapping, touch, six buttons (the original has two, punch and kick)
+- **Controls:** remapping, touch, six buttons (the original has one or two: which punch or kick it is
+  goes by the direction)
 - **Play:** save states, rewind, game speed, training mode, playing as the four bosses, cheats
 - **Effects:** screen shake, rumble, hit flash, hit stop
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the

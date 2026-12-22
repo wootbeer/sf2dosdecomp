@@ -1,0 +1,34 @@
+# two joysticks: a fight between two players with them
+0 stick 0 0 0 0 0
+0 stick 1 0 0 0 0
+620 tap enter
++140 tap enter
++140 tap down
++50 tap enter
++150 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 pokew 2F08 2
++0 pokew 2F0A 4
++300 stick 0 1 0 0 0
++20 stick 0 0 0 1 0
++0 stick 1 0 1 0 0
++20 stick 1 0 0 1 0
++0 stick 0 0 0 0 0
++20 stick 1 0 0 0 0
++100 stick 0 0 0 1 0
++0 stick 1 0 0 1 0
++20 stick 0 0 0 0 0
++0 stick 1 0 0 0 0
++700 stick 0 1 0 0 0
++0 stick 1 -1 0 0 0
++120 stick 0 0 0 1 0
++20 stick 0 0 0 0 1
++20 stick 0 0 1 0 0
++20 stick 1 -1 0 1 0
++40 stick 1 0 -1 0 1
++40 stick 1 0 0 0 0
++0 stick 0 0 0 0 0
++100 stick 1 -1 0 0 1

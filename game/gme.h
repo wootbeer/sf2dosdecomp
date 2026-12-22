@@ -74,6 +74,15 @@ void picture(uint16_t res, uint16_t palette);           /* the whole screen, out
 int line_read(int most, int first, void (*keep)(int at, uint8_t c));
 void file_open(void), file_close(void), file_read(void), file_seek(void), file_size(void), file_create(void), file_write(void);
 
+/* ---- the PC (sys.c) ---- */
+void errors_begin(void), mem_begin(void), res_begin(void), gfx_begin(void), timer_begin(void), keyboard_begin(void), stick_begin(void);
+void errors_end(void), mem_end(void), res_end(void), gfx_end(void), timer_end(void), keyboard_end(void);
+void stick_read(void), stick_tick(void), stick_bits(void);
+void game_begin(void), game_run(void), game_end(void);
+/* at each tick */
+void blink_tick(void), res_tick(void), clock_tick(void), countdown_tick(void), speaker_tick(void);
+void ctl_read_both(void), log_add(void), song_play(void), adlib_fx_tick(void);
+
 /* ---- sound (snd.c) ---- */
 void sound_begin(void);                 /* bl: the card, times 2 */
 void sound_end(void);

@@ -64,7 +64,7 @@ void ticks_start(void)
     V16(0x1698) = 0x7FFF;
 }
 
-#define frame_ticks V8(0x16A1)          /* timer interrupts since the last frame began */
+#define frame_ticks V8(0x16A1)          /* ticks since the last frame began */
 
 // @lift 2A9D near
 /* a new frame */
@@ -75,7 +75,7 @@ void frame_begin(void)
 }
 
 // @lift 2AA7 near nocheck
-/* wait until the frame has lasted 5 timer interrupts, so 38 frames a second at most */
+/* wait until the frame has lasted 5 ticks, 50 a second, so 10 frames a second at most */
 void frame_wait(void)
 {
     while (frame_ticks < 5) idle();
@@ -145,7 +145,7 @@ void clock_tick(void)
 }
 
 #define frame_average V16(0x1690)       /* halfway between the longest and the shortest */
-#define frame_time V16(0x1694)          /* how long the last took: 256ths of 358 timer interrupts */
+#define frame_time V16(0x1694)          /* how long the last took: in 70ths of a second */
 #define frame_longest V16(0x1696)
 #define frame_shortest V16(0x1698)
 

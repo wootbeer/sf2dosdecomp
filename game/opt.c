@@ -447,7 +447,7 @@ void card_screen(void)
 static void stick_measure(void)
 {
     gfx_wait_retrace();
-    call_asm(0x2C86);
+    stick_read();
 }
 
 // @lift 5B5B near junk ax bx cx dx di bp flags

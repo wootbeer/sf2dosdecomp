@@ -75,6 +75,21 @@ static void dsp_start(uint32_t len)
     log_it('d', (uint32_t)M.dma_page << 16 | M.dma_addr, len, 1000000 / (256 - M.dsp_tc));
 }
 
+static void dsp_stop(void)                      /* where it is */
+{
+    if (!M.dsp_due) return;
+    M.dsp_left = M.dsp_due > M.icount ? (uint32_t)(M.dsp_due - M.icount) : 1;
+    M.dsp_due = 0; M.dsp_paused = 1;
+    log_it('x', 0, 0, 0);
+}
+
+void eng_sound_play(uint32_t a, uint32_t len, uint8_t tc)
+{
+    M.dma_page = a >> 16; M.dma_addr = a; M.dsp_tc = tc;
+    dsp_start(len);
+}
+void eng_sound_stop(void) { dsp_stop(); }
+
 static int dsp_nargs(int c) { return c == 0x40 || c == 0x10 || c == 0xE0 ? 1 : c == 0x14 || c == 0x16 || c == 0x74 || c == 0x76 || c == 0x48 || c == 0x80 ? 2 : 0; }
 
 static void dsp_write(uint8_t v)
@@ -89,9 +104,7 @@ static void dsp_write(uint8_t v)
     switch (c) {
     case 0x40: M.dsp_tc = v; break;
     case 0x14: dsp_start((uint32_t)(M.dsp_arg0 | v << 8) + 1); break;
-    case 0xD0:                                  /* stop the block where it is */
-        if (M.dsp_due) { M.dsp_left = M.dsp_due > M.icount ? (uint32_t)(M.dsp_due - M.icount) : 1; M.dsp_due = 0; M.dsp_paused = 1; log_it('x', 0, 0, 0); }
-        break;
+    case 0xD0: dsp_stop(); break;
     case 0xD4:
         if (M.dsp_paused) { M.dsp_due = M.icount + M.dsp_left; M.dsp_paused = 0; eng_clock_at(M.dsp_due); }
         break;

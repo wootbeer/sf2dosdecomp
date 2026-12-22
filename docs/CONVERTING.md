@@ -12,6 +12,8 @@ void rand_next(void)
   `iret`. Add `nocheck` if it cannot be checked, for example because it waits for a key.
 - `game/x86.h` has the registers (`ax`, `bl`), the flags (`set_cf`, `set_zf`), variables at their
   addresses (`V8`, `V16`), memory (`M8`, `SET8`), ports, and `call_asm` for routines not in C yet.
+- `fx:` or `sb:` before the offset is for the AdLib's effects driver or `SBDRIVER.DRV`. The second is
+  only stood in for (`game/sbd.c`), so it is not checked.
 - `game/lifted.c` is made from the markers by the build. Do not edit it.
 
 ## What is Checked
@@ -48,7 +50,7 @@ Some routines drop their own return address and return to their caller's caller.
 and take the address off with `pop16()` before returning (see `fighter_dizzy` in `game/fgt.c`).
 
 ## Stopping With a Message
-`fatal(0x3029)` runs the original's own code at that address, which shows the message and ends the game.
+`fatal(0x3029)` stops the game with the message whose number the original has at that address.
 
 ## Not Done
 The C takes no emulated time, so a run with `-c` drifts from one without: the same script gives a

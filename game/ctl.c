@@ -194,6 +194,12 @@ static void read_keys(void)
     set_cf(0); set_zf(0);
 }
 
+// @lift 4F19 near
+void ctl_read_stick_1(void) { al = V8(0x16A7); }
+
+// @lift 4F1D near
+void ctl_read_stick_2(void) { al = V8(0x16BD); }
+
 // @lift 4F21 near
 void ctl_read_keys_1(void) { si = 0x2F1E; read_keys(); }
 
