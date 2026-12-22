@@ -5,6 +5,7 @@
 
 #define AUDIO_RATE 48000
 
+extern double audio_music, audio_effects;       /* loudness, 0 to 1 */
 void audio_begin(void);                 /* from now on, hear the engine's sound cards */
 /* the sound from the last call to now, as AUDIO_RATE * stretch samples a second: mono, 16 bits */
 int audio_take(int16_t *out, int most, double stretch);

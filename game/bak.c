@@ -1,5 +1,6 @@
 /* bak.c - the stage behind the fighters: strips 64 wide, a top one 176 high and a bottom one 56 high */
 #include "x86.h"
+#include "watch.h"
 
 #define back_x V16(0x25C6)              /* how far it is scrolled */
 #define back_y V16(0x25C8)
@@ -29,6 +30,7 @@ void back_draw(void)
 /* a frame of the stage, scrolled by ax and bx */
 void back_frame(void)
 {
+    WATCH(WATCH_STAGE, ax, bx, 0, 0);
     if (ax == back_x && bx == back_y) call_asm(0x40D2);
     else {
         back_y = bx;

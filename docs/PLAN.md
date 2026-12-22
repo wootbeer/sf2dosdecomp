@@ -13,15 +13,19 @@
   runs without any of the original's code. Only the command line is not read (`133D`).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, Sound Blaster and speaker, keyboard, gamepads, saving.
 
+- **Extras so far.** Smooth motion, whole pixels, scanlines, volumes. They are all in `port/`: the game in
+  `game/` only tells the port what it draws (`game/watch.h`), and stays checked against the original.
+- **For history.** The branch `original` has everything from before the extras.
+
 ## Next
 1. **Extras**, all off by default.
 2. **Steam Deck** and **Android**.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
-- **Picture:** integer scaling, screen filters, colour looks, widescreen (the stages
-  are already 640 wide), interpolation (the original draws 10 times a second), upscaling, replacement packs
-- **Sound:** the MIDI music through a built-in synth or a SoundFont, volumes, more effect
+- **Picture:** more screen filters, colour looks, widescreen (the stages
+  are already 640 wide), upscaling, replacement packs
+- **Sound:** the MIDI music through a built-in synth or a SoundFont, more effect
   channels, stereo, reverb, custom music
 - **Controls:** remapping, touch, six buttons (the original has one or two: which punch or kick it is
   goes by the direction)

@@ -1,5 +1,8 @@
 /* gfx.c - the screen: the picture, the palette, what has changed, lines and boxes */
 #include "x86.h"
+#include "watch.h"
+
+void (*game_watch)(int what, uint16_t a, uint16_t b, uint16_t c, uint16_t d);
 
 #define WIDTH 320
 #define HEIGHT 200
@@ -77,6 +80,7 @@ static void show_vesa(void)
 /* copy what has changed to the screen */
 void gfx_show(void)
 {
+    WATCH(WATCH_SHOW, 0, 0, 0, 0);
     Cpu keep = cpu;
     es = screen_vga;
     if (V8(0x1550) == 0xFF) show_vesa();
@@ -143,6 +147,7 @@ void gfx_box(void)
     uint16_t at = row_at(bx) + ax;
     uint16_t rows = dx, wide = cx;
     uint8_t even = (uint8_t)bp, odd = bp >> 8;
+    WATCH(WATCH_BOX, at, wide, rows, bp);
     do {
         for (uint16_t x = 0; x < wide; x++) SET8(screen_buf, at + x, x & 1 ? odd : even);
         at = flags_add(at, WIDTH);
@@ -392,6 +397,7 @@ static void draw(int clear)
     gfx_clip();
     if (get_cf()) return;
     gfx_mark();
+    WATCH(WATCH_PIXELS, dx, bx, bp, clear);
     for (uint16_t row = ax, rows = bx; rows; rows--, row += WIDTH, si += bp)
         for (uint16_t x = 0; x < dx; x++) {
             uint8_t c = M8(es, si++);

@@ -1,0 +1,21 @@
+/* extras.h - what the port adds to the game: its settings, and the menu for them (extras.c). As they
+ * start, the game is as the original */
+#ifndef PORT_EXTRAS_H
+#define PORT_EXTRAS_H
+#include <SDL.h>
+
+typedef struct {
+    int smooth;                         /* pictures in between the game's */
+    int whole;                          /* make the pixels larger by a whole number only, and square */
+    int lines;                          /* dark lines, as on a monitor of the time */
+    int music, effects;                 /* loudness, 0 to 10 */
+} Extras;
+extern Extras extras;
+
+void extras_load(const char *dir);      /* and save them there when they change */
+
+enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
+extern int menu_open;
+void menu_key(int what);
+void menu_draw_over(SDL_Renderer *r, SDL_Rect picture);
+#endif

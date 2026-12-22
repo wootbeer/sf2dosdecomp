@@ -16,6 +16,8 @@
 #define PIT_RATE 1193181.8
 #define SECOND (INS_PER_US * 1e6)       /* on the engine's clock */
 
+double audio_music = 1, audio_effects = 1;
+
 static struct {
     Opl opl;
     double opl_at, opl_before, opl_now;         /* between two of the chip's samples */
@@ -62,7 +64,7 @@ static void run(void)
     a.part += (double)(eng_icount - a.time) / SECOND * a.rate;
     a.time = eng_icount;
     for (; a.part >= 1; a.part--) {
-        const double in = opl_next() * OPL_GAIN + block_next() * SAMPLE_GAIN + beep_next() * SPEAKER_GAIN;
+        const double in = opl_next() * OPL_GAIN * audio_music + (block_next() * SAMPLE_GAIN + beep_next() * SPEAKER_GAIN) * audio_effects;
         a.dc_out = in - a.dc_in + 0.9985 * a.dc_out;    /* as the card's output does, only changes pass */
         a.dc_in = in;
         if (a.n < (int)(sizeof a.buf / sizeof *a.buf)) a.buf[a.n++] = (float)a.dc_out;

@@ -12,7 +12,11 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Next:** extras such as smooth motion, then the Steam Deck and Android. See [docs/PLAN.md](docs/PLAN.md).
+- **Extras:** smooth motion, scanlines, whole pixels and volumes, all off to begin with.
+- **Next:** more extras, then the Steam Deck and Android. See [docs/PLAN.md](docs/PLAN.md).
+
+The branch [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) is kept for history: the
+decomp that builds the exact bytes, and the game in C, without any extras. It is not to be changed.
 
 ## Playing
 Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
@@ -32,7 +36,18 @@ It takes another folder too: `sf2 path/to/game`.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
 - Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
   files are never changed.
+- F12, or pressing the right stick, opens the extras. The game stands still meanwhile.
 - **Not yet:** the MT-32 (Roland) can be chosen in Option Mode, but makes no sound.
+
+## Extras
+| | |
+|---|---|
+| Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
+| Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
+| Scanlines | Dark lines, as on a monitor of the time |
+| Music, effects | How loud |
+
+None of them changes what happens in the game.
 
 ## Game Files
 Put these in `gamefiles/`:

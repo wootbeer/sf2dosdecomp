@@ -1,5 +1,6 @@
 /* spr.c - sprites: the objects on the screen, sorted and drawn, and what is behind them */
 #include "x86.h"
+#include "watch.h"
 
 void extras_add(void);
 
@@ -312,6 +313,7 @@ static void draw_sprite(int flip_x, int flip_y)
     obj_unpack();
     if (flip_y) obj_flip_y();
     if (flip_x) obj_flip_x();
+    WATCH(WATCH_SPRITE, ax, bx, 0, 0);
     si = 0;
     gfx_draw();
     es = unpack_buffer;
@@ -332,8 +334,10 @@ void sprite_draw(void)
 /* draw those in the list */
 void obj_draw_all(void)
 {
+    WATCH(WATCH_OBJECTS, 0, 0, 0, 0);
     for (int i = 0; i < draw_count; i++) {
         const uint16_t o = draw_list(i);
+        WATCH(WATCH_OBJECT, o, 0, 0, 0);
         place(o);
         uint16_t x = cx, y = dx;
         bp = o_colours(o);
@@ -356,6 +360,7 @@ void obj_draw_all(void)
             call_asm(0x18A3);
         }
     }
+    WATCH(WATCH_OBJECTS_END, 0, 0, 0, 0);
 }
 
 // @lift 3B6C near junk flags

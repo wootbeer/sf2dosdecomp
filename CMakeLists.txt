@@ -12,12 +12,13 @@ find_package(SDL2 REQUIRED)
 # the table of the game's routines, from the markers in game/*.c
 file(GLOB GAME CONFIGURE_DEPENDS game/*.c)
 list(REMOVE_ITEM GAME ${CMAKE_SOURCE_DIR}/game/lifted.c)
+file(GLOB PORT CONFIGURE_DEPENDS port/*.c)
 file(GLOB ENGINE CONFIGURE_DEPENDS engine/*.c)
 add_custom_command(OUTPUT ${CMAKE_SOURCE_DIR}/game/lifted.c
   COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_lifted.py
   DEPENDS ${GAME} tools/gen_lifted.py)
 
-add_executable(sf2 WIN32 port/main.c port/audio.c port/opl.c ${ENGINE} ${GAME} game/lifted.c)
+add_executable(sf2 WIN32 ${PORT} ${ENGINE} ${GAME} game/lifted.c)
 if(TARGET SDL2::SDL2main)
   target_link_libraries(sf2 PRIVATE SDL2::SDL2main)
 endif()
