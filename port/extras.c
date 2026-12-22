@@ -16,6 +16,7 @@ static const struct { const char *label, *name; int *v, most, least, step; } ite
     { "SIX BUTTONS", "six", &extras.six, 1, 0, 1 },
     { "PLAY AS BOSSES", "bosses", &extras.bosses, 1, 0, 1 },
     { "TRAINING", "training", &extras.training, 1, 0, 1 },
+    { "REWIND", "rewind", &extras.rewind, 1, 0, 1 },
     { "GAME SPEED", "speed", &extras.speed, 150, 50, 10 },
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
     { "SHAKE", "shake", &extras.shake, 1, 0, 1 },

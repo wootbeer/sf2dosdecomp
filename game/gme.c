@@ -439,14 +439,15 @@ static void round_load(Match m)
     clock_go();
 }
 
-/* an extra: into a saved fight (resume.h). No key is down, and the music begins again: the sound cards are not saved */
+/* an extra: into a saved fight (resume.h). No key is down. The sound cards are not saved, so the music begins again,
+ * unless resume.same_song */
 Resume resume;
 static void fight_go_on(void)
 {
     resume.now = 0;
     key_clear_all();
     ctl_stop();
-    music_play(music_now);
+    if (!resume.same_song) music_play(music_now);
 }
 
 /* a frame of the demo is over. 1: go on. If not, in_demo is what was pressed */

@@ -11,6 +11,7 @@ typedef struct {
     int six;                            /* six buttons: a button for each strength of punch and kick */
     int bosses;                         /* the four bosses can be chosen */
     int training;                       /* health comes back, and the clock stands still */
+    int rewind;                         /* going back in a fight (rewind.h) */
     int speed;                          /* of the game, in hundredths: 50 to 150 */
     int rumble, shake;                  /* hits are felt in the gamepad, and hard ones shake the picture */
     int music, effects;                 /* loudness, 0 to 10 */

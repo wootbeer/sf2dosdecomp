@@ -3,7 +3,7 @@
 #define PORT_TOUCH_H
 #include <SDL.h>
 
-enum { TOUCH_UP = 1, TOUCH_DOWN = 2, TOUCH_LEFT = 4, TOUCH_RIGHT = 8, TOUCH_BUTTON_1 = 0x20, TOUCH_BUTTON_2 = 0x40, TOUCH_START = 0x100, TOUCH_BACK = 0x200 };
+enum { TOUCH_UP = 1, TOUCH_DOWN = 2, TOUCH_LEFT = 4, TOUCH_RIGHT = 8, TOUCH_BUTTON_1 = 0x20, TOUCH_BUTTON_2 = 0x40, TOUCH_START = 0x100, TOUCH_BACK = 0x200, TOUCH_REWIND = 0x400 };
 typedef struct { int what, six; } Touch;        /* what is touched now: the bits above, and six buttons as in game/six.h */
 
 extern int touch_shown;                 /* from the first touch until a key or gamepad is used */

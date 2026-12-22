@@ -11,6 +11,6 @@ extern void (*state_saved)(int good);   /* told then */
 /* put the PC back as it was in state n. 0: there is none that can be used, and nothing has changed. Otherwise leave
  * whatever C runs (longjmp), and call state_go_on */
 int state_load(int n);
-void state_go_on(void);
+void state_go_on(int same_song);         /* 1: the music goes on, and does not begin again */
 int state_text(int n, char *text, size_t most);         /* who fights whom. 0: there is none */
 #endif

@@ -103,11 +103,11 @@ void audio_begin(void)
     eng_sound_log = event;
 }
 
-void audio_again(void)
+void audio_again(int same_song)
 {
     opl_reset(&a.opl);
     for (int r = 0; r < 256; r++) opl_write_reg(&a.opl, (uint8_t)r, (r & 0xF0) == 0xB0 ? eng_m.opl[r] & (r == 0xBD ? 0xC0 : 0x1F) : eng_m.opl[r]);  /* no key on */
-    midi_again();
+    if (same_song) midi_quiet(); else midi_again();
     a.left = 0;
     a.beep = 0;
     a.time = eng_icount;

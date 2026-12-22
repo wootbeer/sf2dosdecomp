@@ -2,6 +2,7 @@
  * A file: the head, the PC without the memory outside its first megabyte, then the pages of that which are in
  * use, each after its number. */
 #include "state.h"
+#include "rewind.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +90,7 @@ static int write_state(int n)
 static void frame(void)
 {
     fight_at = eng_m.frame_no;
+    rewind_frame();
     if (wanted < 0) return;
     const int n = wanted;
     wanted = -1;
@@ -166,14 +168,16 @@ int state_load(int n)
         boss.on = h.boss_on;
         memcpy(boss_results, h.results, sizeof h.results);
         wanted = -1;
+        rewind_forget();
     }
     eng_ext_drop(m->ext);
     free(m);
     return good;
 }
 
-void state_go_on(void)
+void state_go_on(int same_song)
 {
     resume.now = 1;
+    resume.same_song = (uint8_t)same_song;
     game_run();
 }

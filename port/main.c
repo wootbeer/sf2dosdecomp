@@ -9,6 +9,7 @@
 #include "extras.h"
 #include "midi.h"
 #include "smooth.h"
+#include "rewind.h"
 #include "state.h"
 #include "touch.h"
 #include "../engine/clock.h"
@@ -137,10 +138,11 @@ static void row(const uint8_t *p, int y, uint8_t *rgb)
 /* The PC's 320 x 200 filled a 4:3 screen, so its pixels are a little tall. They are first made larger by a
    whole number, then smoothly to the exact size, which keeps their edges sharp */
 static int shakes;                              /* display frames left */
+static int rewinding;
 static void show(void)
 {
     int w, h, ow, oh;
-    const uint8_t *p = extras.smooth ? smooth_picture() : NULL;
+    const uint8_t *p = extras.smooth && !rewinding ? smooth_picture() : NULL;
     const uint32_t hash = p ? hash_of(p) : eng_vga_hash();
     if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
     pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
@@ -381,6 +383,7 @@ static int menu_event(const SDL_Event *e)
 }
 
 /* ---- saved fights ---- */
+static int same_song;                           /* when going on */
 static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); pic.again = 1; }
 
 static void fights(void)
@@ -396,14 +399,22 @@ static void fights(void)
     all_up(1);
     for (int n = 0; n < 3; n++) source_up(n);
     if (!set_up || !state_load(fight_slot)) { menu_say(set_up ? "NOTHING TO LOAD" : "NOT YET"); return; }
-    audio_again();
+    audio_again(0);
     repeats = 0;
     shakes = 0;
     menu_say("LOADED");
+    same_song = 0;
     longjmp(done, 3);                           /* out of whatever the game was doing */
 }
 
 /* ---- each frame ---- */
+static int wants_rewind(void)
+{
+    int held_now = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_BACKSPACE] || (touch_shown && touch_now().what & TOUCH_REWIND);
+    for (int n = 0; n < 2; n++) if (pad[n].c) held_now |= SDL_GameControllerGetButton(pad[n].c, SDL_CONTROLLER_BUTTON_LEFTSTICK);
+    return held_now && extras.rewind && !menu_open && !game_typing && rewind_can();
+}
+
 static void events(void)
 {
     SDL_Event e;
@@ -430,6 +441,7 @@ static void events(void)
             if (e.key.repeat) break;
             if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
             if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
+            if (e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE && wants_rewind()) break;
             if (!menu_open) { key(pc_key(e.key.keysym.scancode), 1, 1); six_key(e.key.keysym.scancode, 1); }
             break;
         case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); six_key(e.key.keysym.scancode, 0); break;
@@ -443,6 +455,7 @@ static void events(void)
     six.on = extras.six;
     training = (uint8_t)extras.training;
     boss.wanted = (uint8_t)extras.bosses;
+    rewind_on = extras.rewind;
     for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }
 
@@ -480,6 +493,52 @@ static void sound(void)
     SDL_QueueAudio(audio, b, n * 4);
 }
 
+/* While it is held, the fight goes back, about twice as fast as it went. Then it is played on from there */
+#define REWIND_EACH 3                           /* display frames for each of the game's */
+static int keys_again;                          /* the game has forgotten what is held */
+static void go_back(void)
+{
+    if (!wants_rewind()) return;
+    const uint8_t song = music_now;
+    all_up(1);
+    for (int n = 0; n < 3; n++) source_up(n);
+    if (audio) SDL_ClearQueuedAudio(audio);
+    rewinding = 1;
+    shakes = 0;
+    rewind_to(0);
+    for (int n = 1; wants_rewind(); n++) {
+        if (n % REWIND_EACH == 0) rewind_to(1);
+        menu_say("<< REWIND");
+        pic.again = 1;
+        show();
+        pace();
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) longjmp(done, 1);
+            if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) pic.w = 0;
+            touch_event(&e);
+        }
+    }
+    menu_say("");
+    rewinding = 0;
+    same_song = music_now == song;
+    audio_again(same_song);
+    repeats = 0;
+    keys_again = 1;
+    longjmp(done, 3);
+}
+
+static void press_again(void)
+{
+    if (!keys_again) return;
+    keys_again = 0;
+    const Uint8 *const now = SDL_GetKeyboardState(NULL);
+    for (int k = 0; k < SDL_NUM_SCANCODES; k++) if (now[k] && k != SDL_SCANCODE_BACKSPACE) {
+        key(pc_key(k), 1, 1);
+        six_key(k, 1);
+    }
+}
+
 static void on_frame(void)
 {
     if (in_attract == 0xFF) set_up = 1;
@@ -488,10 +547,12 @@ static void on_frame(void)
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
     sound();
     pace();
+    press_again();
     events();
     while (menu_open) { show(); pace(); events(); }     /* the game stands still */
     if (menu_said()) pic.again = 1;
     fights();
+    go_back();
 }
 
 /* ---- the start ---- */
@@ -549,7 +610,7 @@ int main(int argc, char **argv)
     state_saved = saved;
     switch (setjmp(done)) {
     case 0: while (eng_clock_run_frame()) {} break;
-    case 3: state_go_on(); break;               /* it leaves by the others */
+    case 3: state_go_on(same_song); break;               /* it leaves by the others */
     }
     save();
     if (!eng_m.exited) save_options();

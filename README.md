@@ -12,12 +12,14 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons and saved fights, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons, saved fights and rewind, all off to begin with.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
-The branch [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) is kept for history: the
-decomp that builds the exact bytes, and the game in C, without any extras. It is not to be changed.
+Two branches are kept without any extras, and are not to be changed:
+- [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original), for history: the decomp that builds the exact
+  bytes, and the first C, which passes values in the original's registers.
+- [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable): the same game in the readable C.
 
 ## Playing
 Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
@@ -74,6 +76,7 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 | Rumble | The gamepad shakes when you are hit, and a little when you hit |
 | Shake | The picture shakes at hard hits |
 | Music, effects | How loud |
+| Rewind | Go back in a fight, below |
 | Saved fights | Below |
 | Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
 
@@ -110,6 +113,13 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 - The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
 - A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
   directions, as it can be in the original.
+
+### Rewind
+With this on, hold Backspace, the left stick pressed in, or REWIND on a touch screen: the fight goes back, about twice as
+fast as it went. Let go, and it is played on from there.
+
+- It goes back 30 seconds at most, and also after a round is over, until 10 seconds later.
+- Not in the bonus stages, nor after a name was typed for the high scores.
 
 ### Saved Fights
 F7 saves the fight and F8 goes back to it, from anywhere in the game and after a restart too. "Saved Fights" in the

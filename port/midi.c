@@ -91,6 +91,12 @@ void midi_again(void)
     at_rest();
 }
 
+void midi_quiet(void)
+{
+    m.n = m.length = 0;
+    for (int c = 0; m.synth && c < 16; c++) tsf_channel_sounds_off_all(m.synth, c);
+}
+
 void midi_begin(int rate)
 {
     tsf_close(m.synth);

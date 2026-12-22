@@ -15,8 +15,8 @@ make -C rig
 rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
 python3 tools/verify.py
 ```
-The second checks every routine in C over every script in `tests/`. `tools/six.py`, `tools/bosses.py` and `tools/states.py`
-check three of the extras. A script's first line can give
+The second checks every routine in C over every script in `tests/`. `tools/six.py`, `tools/bosses.py`, `tools/states.py`
+and `tools/rewind.py` check four of the extras. A script's first line can give
 options for the rig: `#! -m xms`.
 
 | Option | |
@@ -54,6 +54,7 @@ One action a line, at a frame, or `+N` frames after the line before. There are 7
 +10 train 1             # the training extra on, or 0 off (game/train.h)
 +10 save 1              # save the fight in slot 1, and go on with it (port/state.h)
 +90 load 1
++90 rewind 20           # go back 20 of the game's frames, and on from there (port/rewind.h). Needs -S too
 +10 bosses 1            # the bosses can be chosen, from the next choice on (game/boss.h)
 +10 show 1B97           # print a byte in the data segment
 +10 poke 3BE0 0         # a byte in the data segment; pokew for a word

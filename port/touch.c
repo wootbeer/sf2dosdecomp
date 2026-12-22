@@ -15,6 +15,7 @@ static const Button six[] = {
     { "LK", .45f, .87f, .076f, 0, 8 }, { "MK", .27f, .79f, .076f, 0, 16 }, { "HK", .09f, .74f, .076f, 0, 32 } };
 static const Button top[] = { { "START", .13f, .09f, .06f, TOUCH_START, 0 }, { "BACK", .30f, .09f, .06f, TOUCH_BACK, 0 } };
 static const Button menu = { "EXTRAS", -.13f, .09f, .06f, 0, 0 };
+static const Button rewind_button = { "REWIND", -.30f, .09f, .06f, TOUCH_REWIND, 0 };
 #define PAD_X .26f
 #define PAD_Y .70f
 #define PAD_R .22f
@@ -66,6 +67,7 @@ Touch touch_now(void)
         const float x = finger[i].x, y = finger[i].y;
         if (finger[i].on_pad) { t.what |= pad_ways(x, y); continue; }
         for (int k = 0; k < 2; k++) if (on(&top[k], x, y)) t.what |= top[k].what;
+        if (extras.rewind && on(&rewind_button, x, y)) t.what |= TOUCH_REWIND;
         /* the nearest, as they are close together */
         const Button *best = NULL; float near = 0;
         for (int k = 0; k < (extras.six ? 6 : 2); k++) {
@@ -114,6 +116,7 @@ void touch_draw(SDL_Renderer *r)
         SDL_SetRenderDrawColor(r, 255, 255, 255, t.what & ways[i].way ? 190 : 70);
         disc(r, (PAD_X + ways[i].x * PAD_R * .65f) * h, (PAD_Y + ways[i].y * PAD_R * .65f) * h, PAD_R * .22f * h);
     }
+    if (extras.rewind) button(r, &rewind_button, t.what & TOUCH_REWIND);
     for (int k = 0; k < 2; k++) button(r, &top[k], t.what & top[k].what);
     if (extras.six) for (int k = 0; k < 6; k++) button(r, &six[k], t.six & six[k].six);
     else for (int k = 0; k < 2; k++) button(r, &two[k], t.what & two[k].what);
