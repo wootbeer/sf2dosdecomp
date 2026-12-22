@@ -11,7 +11,7 @@ There is nothing to play yet.
 - **Done:** the source assembly, made from your copy of the game, builds back to the exact bytes of
   the original `SF2.EXE`. Every resource in the game's data files can be listed and extracted. A test
   rig runs the original from scripts and checks C routines against it.
-- **Now:** the conversion to C. 295 routines are done, of about 670.
+- **Now:** the conversion to C. 486 routines are done: the whole game but its sound.
 - **Next:** the port that runs on it. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Game Files

@@ -26,13 +26,22 @@ all memory, every register, the carry and zero flags, and what was sent to the p
 - Only calls that the scripts make are checked. `verify.py` lists the routines that are never called.
 
 ## Junk
-Many routines leave junk in registers or flags that no caller uses. Say so in the marker, and it is not
-compared:
+Many routines leave junk in registers or flags that no caller uses. Say so in the marker (`ah` alone
+too), and it is not compared:
 ```c
 // @lift 1EFE near junk ax bx cx dx si di bp es flags
 ```
 `python3 tools/verify.py --junk` tests that. It changes the junk each time the original returns from
 such a routine, and the pictures and sounds of the whole run must stay the same.
+
+## Routines That Wait
+A routine that waits for the clock or the player cannot be checked call by call. Mark it `nocheck`, and
+put `idle()` in every loop that waits: under `-c` the C takes no time, so without it the loop never ends.
+```
+python3 tools/calls.py options lose ending
+```
+This runs the script with the original and with the C, and compares what they draw, load and play, in
+order. So far `attract`, `ending`, `joystick`, `lose`, `options`, `quit`, `time` and `versus` are the same.
 
 ## Returning Early
 Some routines drop their own return address and return to their caller's caller. Mark them `skips`,

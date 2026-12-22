@@ -2,6 +2,7 @@
 #include "x86.h"
 
 #define unpacked_size V16(0x43BE)
+#define dec_ready V8(0x43C0)
 #define in_buffer V16(0x43BC)           /* segment */
 
 /* variables in the code segment */
@@ -25,6 +26,38 @@ static uint16_t bits(int n)
     in.bit &= 7;
     set_cs_var(cs_in, in.at);
     return v;
+}
+
+// @lift 874A near junk flags
+/* memory for the strings and for what is read (_decInit) */
+void dec_init(void)
+{
+    if (dec_ready == 0xFF) return;
+    const uint16_t a = ax, d = dx;
+    dx = 0; ax = 0x4000;
+    mem_alloc();
+    if (get_cf()) fatal(0x875D);
+    mem_lock_ax();
+    set_cs_var(cs_table_base, ax);
+    mem_unlock_ax();
+    dx = 0; ax = 0x8000;
+    mem_alloc();
+    if (get_cf()) fatal(0x8777);
+    in_buffer = ax;
+    dx = d; ax = a;
+    dec_ready = 0xFF;
+}
+
+// @lift 8788 near junk flags
+/* (_decClose) */
+void dec_close(void)
+{
+    if (dec_ready != 0xFF) return;
+    const uint16_t e = es;
+    es = cs_var(cs_table_base); mem_free(); if (get_cf()) fatal(0x879A);
+    es = in_buffer; mem_free(); if (get_cf()) fatal(0x87A9);
+    es = e;
+    dec_ready = 0;
 }
 
 // @lift 8850 near junk ax bx cx dx si bp flags

@@ -121,6 +121,7 @@ void ctl_buttons_pressed(void)
     if (take_key(KEY_ESC)) { key_clear_all(); al = 0x80; }
     ah = 1; di = CTL_1; ctl_button();
     ah = 2; di = CTL_2; ctl_button();
+    flags_al();
 }
 
 // @lift 4CCA near
@@ -130,7 +131,7 @@ void ctl_buttons_or_enter(void)
     ctl_buttons_pressed();
     if (al) return;
     if (take_key(KEY_ENTER)) al = 1;
-    flags_logic(al);
+    flags_al();
 }
 
 // @lift 4DD5 near
@@ -415,4 +416,47 @@ void ctl_find_special(void)
         }
     }
     set_cf(0);
+}
+
+// @lift 4B65 near junk ax bx cx dx flags
+/* which controls the players have. Carry: they were loaded. If those have a joystick that is not
+ * there, the joysticks there are, and keys */
+void ctl_defaults(void)
+{
+    const int loaded = get_cf(), one = V8(0x16D1) & 1, two = V8(0x16D1) & 2;
+    V8(0x302B) = 0xC | (one ? 1 : 0) | (two ? 2 : 0);
+    if (loaded) {
+        ax = V16(0x2F08); ctl_missing();
+        if (!get_cf()) { ax = V16(0x2F0A); ctl_missing(); }
+        if (!get_cf()) return;
+    }
+    uint16_t kind_1 = 6, kind_2 = 8;
+    uint8_t two_buttons_1 = 0, two_buttons_2 = 0;       /* a joystick with two */
+    if (one && two) { kind_1 = 2; kind_2 = 4; two_buttons_1 = two_buttons_2 = 4; }
+    else if (one) { kind_1 = 2; two_buttons_1 = 4; }
+    else if (two) { kind_1 = 4; two_buttons_2 = 4; }    /* the original's mistake: it is player 1's */
+    V16(0x2F08) = kind_1;
+    V16(0x2F0A) = kind_2;
+    V8(0x2F12) |= two_buttons_1; V16(0x2F0E) = kind_1;
+    V8(0x2F1B) |= two_buttons_2; V16(0x2F17) = kind_2;
+}
+
+#define KEY_CTRL 0x1D
+#define KEY_R 0x13
+
+// @lift 4C64 near junk flags
+/* Ctrl and R: the keys of both players as they were. The screen turns green for a moment */
+void ctl_reset_keys(void)
+{
+    if (!(key_state(KEY_CTRL) & 2) || !take_key(KEY_R)) return;
+    Cpu keep = cpu;
+    for (int i = 0; i < 12; i++) { V8(0x2F1E + i) = V8(0x300F + i); V8(0x2F2A + i) = V8(0x301B + i); }
+    const uint8_t green = V8(0xF47);
+    V8(0xF47) = 0x3F;
+    bx = 0; cx = 1; pal_show();
+    for (int i = 0; i < 10; i++) gfx_wait_retrace();
+    V8(0xF47) = green;
+    bx = 0; cx = 1; pal_show();
+    cpu = keep;
+    key_clear_all();
 }

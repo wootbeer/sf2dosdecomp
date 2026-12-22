@@ -86,7 +86,7 @@ static void shot_ends(int hit, uint8_t move, uint8_t move_2)
 /* a frame of the shot si, whose `count` sprites are at `sprites` */
 static void shot_flies(uint16_t sprites, int count, uint8_t move, uint8_t move_2)
 {
-    if (is_demo == 0xFF) return;
+    if (is_paused == 0xFF) return;
     al = obj8(0x29);
     ax = (int8_t)al;
     cx = V16(si) + ax;

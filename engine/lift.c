@@ -9,7 +9,7 @@
 #include "../game/x86.h"
 
 uint16_t game_dseg, lift_code_seg;
-int lift_mode, lift_busy, lift_verifying;
+int lift_mode, lift_busy, lift_verifying, lift_fast = 1;
 int (*lift_check)(const Lifted *l);
 void (*lift_original)(void);
 
@@ -42,9 +42,15 @@ void lift_run_c(const Lifted *l)
 
 int lift_hook(void)
 {
-    if (cpu.s[CS] != lift_code_seg) return 0;
-    const Lifted *l = lift_mode && !lift_busy ? at[cpu.ip] : NULL;
-    if (!l) { if (lift_original) lift_original(); return 0; }
+    const Lifted *l;
+    for (int n = lift_fast;; eng_icount--) {
+        if (cpu.s[CS] != lift_code_seg) return 0;
+        if ((l = lift_mode && !lift_busy ? at[cpu.ip] : NULL)) break;
+        if (lift_original) lift_original();
+        if (--n <= 0) return 0;
+        eng_step();
+        if (cpu.ip == LIFT_SENTINEL) return 1;
+    }
     if (lift_check) {
         int done = lift_check(l);
         if (done > 0) return 1;

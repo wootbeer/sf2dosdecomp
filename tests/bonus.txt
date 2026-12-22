@@ -79,6 +79,7 @@
 2978 down space
 2985 up space
 2994 down right
+3000 poke 375E F       # the car is wrecked
 3012 down enter
 3019 up enter
 3026 down space
@@ -452,6 +453,7 @@
 6846 down enter
 6853 up enter
 6860 down space
+6860 poke 3762 0       # no drums left
 6867 up space
 6868 up right
 6874 down space

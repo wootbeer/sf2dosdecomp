@@ -25,7 +25,7 @@ void back_draw(void)
     cpu = keep;
 }
 
-// @lift 3FAB near junk flags
+// @lift 3FAB near junk bx flags
 /* a frame of the stage, scrolled by ax and bx */
 void back_frame(void)
 {
@@ -64,7 +64,7 @@ void back_close(void)
     call_asm(V16(0x2608 + bx));
 }
 
-// @lift 3F28 near junk flags
+// @lift 3F28 near junk bx cx dx si di bp es flags
 /* load stage ax */
 void back_load(void)
 {

@@ -35,6 +35,8 @@ static inline void set_zf(int on) { if (on) cpu.flags |= F_ZF; else cpu.flags &=
 
 /* the flags as an instruction leaves them: after and/or/test/xor, cmp, add */
 static inline void flags_logic(uint16_t v) { set_cf(0); set_zf(v == 0); }
+/* the same for al, with the sign too: some callers look at that first */
+static inline void flags_al(void) { flags_logic(al); if (al & 0x80) cpu.flags |= F_SF; else cpu.flags &= ~F_SF; }
 static inline void flags_cmp(uint16_t a, uint16_t b) { set_cf(a < b); set_zf(a == b); }
 static inline uint16_t flags_add(uint16_t a, uint16_t b) { uint16_t r = a + b; set_cf(r < a); set_zf(r == 0); return r; }
 

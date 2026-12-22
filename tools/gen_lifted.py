@@ -12,7 +12,7 @@ import glob, os, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARK = re.compile(r'\s*//\s*@lift\s+([0-9A-Fa-f]{4})\s+(near|far|iret)(\s+nocheck)?(\s+skips)?(?:\s+junk((?:\s+\w+)+))?\s*$')
-JUNK = {'ax': 1, 'cx': 2, 'dx': 4, 'bx': 8, 'bp': 0x20, 'si': 0x40, 'di': 0x80, 'es': 0x100, 'cf': 0x200, 'zf': 0x400, 'flags': 0x600}
+JUNK = {'ax': 1, 'ah': 0x800, 'cx': 2, 'dx': 4, 'bx': 8, 'bp': 0x20, 'si': 0x40, 'di': 0x80, 'es': 0x100, 'cf': 0x200, 'zf': 0x400, 'flags': 0x600}
 FUNC = re.compile(r'\s*void\s+(\w+)\s*\(\s*void\s*\)')
 
 

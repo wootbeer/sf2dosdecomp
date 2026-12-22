@@ -15,5 +15,5 @@
 +100 stick 0 0 1 0 0
 +6 stick 0 0 0 0 0
 +60 tap esc
-+200 tap down
++190 tap down
 +60 stick 0 0 0 0 0

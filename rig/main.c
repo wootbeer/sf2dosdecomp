@@ -144,6 +144,7 @@ int main(int argc, char **argv)
     const char *exe = NULL, *args = NULL, *cov = NULL, *mem = NULL;
     int mode = LIFT_OFF, strict = 0, limit = 100, trace = 0;
     long last = 0;
+    FILE *volatile calls = NULL;
     if (argc < 2 || argv[1][0] == '-') return usage();
     run.every = 70;
     for (int i = 2; i < argc; i++) {
@@ -161,6 +162,7 @@ int main(int argc, char **argv)
         else if (!strcmp(o, "-e")) run.every = atol(argv[++i]);
         else if (!strcmp(o, "-H")) run.hash = out(argv[++i]);
         else if (!strcmp(o, "-A")) run.sound = out(argv[++i]);
+        else if (!strcmp(o, "-C")) calls = out(argv[++i]);
         else if (!strcmp(o, "-n")) limit = atoi(argv[++i]);
         else if (!strcmp(o, "-w")) run.save = argv[++i];
         else if (!strcmp(o, "-d")) run.dump = argv[++i];
@@ -187,12 +189,14 @@ int main(int argc, char **argv)
     if (run.sound) eng_sound_log = sound;
     lift_init(mode);
     verify_init(strict, limit, cov);
+    if (calls) calls_init(calls);
     apply_events(0);
     eng_clock_on_frame(on_frame);
     lift_on_exit(&run.done);
     if (!setjmp(run.done)) while (eng_clock_run_frame()) {}
     if (run.hash) fflush(run.hash);
     if (run.sound) fflush(run.sound);
+    if (calls) fflush(calls);
     if (run.save) printf("%d files written to %s\n", eng_dos_save_written(run.save), run.save);
     if (run.dump) {
         FILE *f = fopen(run.dump, "wb");

@@ -18,8 +18,8 @@
 +50 tap enter
 +50 tap right
 +50 tap enter
-+50 tap esc
-+50 tap right
++51 tap esc
++49 tap right
 +50 tap enter
 +50 tap up
 +50 tap enter

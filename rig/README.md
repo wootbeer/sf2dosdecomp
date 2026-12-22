@@ -27,6 +27,7 @@ options for the rig: `#! -m xms`.
 | `-vf` | the same, comparing the sign, overflow and parity flags too |
 | `-n N` | check N calls of each routine (100), then one in 20, up to 4N in all |
 | `-j` | run the original, but change what the markers say is junk |
+| `-C FILE` | what the game draws, loads and plays, in order (`tools/calls.py`; `-c` needs `make calls`) |
 | `-l` | with `-v`, list each routine and its checks |
 | `-s DIR`, `-e N` | save the screen every N frames, as BMP |
 | `-H FILE` | a hash of the screen for each frame |

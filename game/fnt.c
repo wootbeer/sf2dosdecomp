@@ -1,6 +1,8 @@
 /* fnt.c - text: characters, and strings that stay on the screen */
 #include "x86.h"
 
+void extras_add(void), str_close(void);
+
 /* a font: 8 bytes each from ds:60Ah. bp holds which font, and how to draw it */
 #define font_res(f) V16(f)
 #define font_char_size(f) V16((f) + 2)  /* bytes from one character to the next */
@@ -114,6 +116,20 @@ void str_free(void)
     mem_free();
     str_flags(di) = 0;
     es = e;
+}
+
+// @lift 1584 near junk flags
+/* no strings (_strInit) */
+void str_init(void)
+{
+    if (V8(0x63A) == 0xFF) str_close();
+    const uint16_t a = ax;
+    for (int i = 0; i < STRING_COUNT * 16; i++) V8(STRINGS + i) = 0;
+    ax = 0x586;
+    extras_add();
+    if (get_cf()) fatal(0x15A8);
+    ax = a;
+    V8(0x63A) = 0xFF;
 }
 
 // @lift 161F near junk flags

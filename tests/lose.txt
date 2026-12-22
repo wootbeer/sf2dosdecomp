@@ -1,0 +1,28 @@
+# losing: he goes on, with another fighter, and then does not. The high scores
+620 tap enter
++140 tap enter
++140 tap enter
++200 poke 2F0A 0   # player 2's controls off: they can swallow the X
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++210 tap enter
+2500 poke 3BBD 0
+2800 poke 3BBD 0
+3450 tap enter
+3500 tap enter
+3800 tap right
+3900 tap enter
+5000 poke 3BBD 0
+5300 poke 3BBD 0
+5310 pokew 3BB1 2
+6960 tap k
+7000 tap e
+7040 tap n
+7080 tap backspace
+7120 tap n
+7160 tap enter

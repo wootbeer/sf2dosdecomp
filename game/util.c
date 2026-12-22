@@ -100,3 +100,69 @@ void text_copy(void)
     } while (c);
     flags_logic(0);
 }
+
+// @lift 7F3C near junk ax cx dx flags
+/* start the random numbers from the clock */
+void rand_seed(void)
+{
+    ax = 0; dos_int(0x1A);
+    rand_a = dx;
+    rand_b = cx;
+}
+
+/* ---- angles, 10000h to the circle: 0 up, 4000h right ---- */
+#define arc_tangent(n) V16(0x3CEE + (n) * 2)    /* by 128ths */
+
+// @lift 8044 near junk bx cx dx flags
+/* 0 <= cx < dx: up to an eighth */
+void angle_eighth(void)
+{
+    if (!dx) return;
+    const int odd = cx & 1;
+    const uint16_t part = ((uint32_t)cx << 15) / dx;
+    ax = part; dx = 0;
+    if (odd) { ax = 0x2000; return; }
+    ax = (uint16_t)(((uint32_t)part << 8) / arc_tangent(part >> 8)) << 4;
+}
+
+/* less than a quarter */
+static void angle_quarter(void)
+{
+    if (cx == dx) ax = 0x2000;
+    else if ((int16_t)cx < (int16_t)dx) angle_eighth();
+    else {
+        const uint16_t x = cx;
+        cx = dx; dx = x;
+        angle_eighth();
+        ax = 0x4000 - ax;
+    }
+}
+
+// @lift 8018 near junk bx cx dx flags
+/* ax: the direction cx to the right and dx up */
+void angle(void)
+{
+    const int left = (int16_t)cx < 0, down = (int16_t)dx < 0;
+    if (left) cx = -cx;
+    if (down) dx = -dx;
+    angle_quarter();
+    if (down) ax = 0x8000 - ax;
+    if (left) ax = -ax;
+}
+
+static int16_t sine_of(uint16_t a)
+{
+    const int below = a & 0x8000;
+    if (below) a = -a;
+    if (a >= 0x4000) a = 0x8000 - a;
+    const uint16_t at = 0x3DEE + ((a >> 4) & ~1), v = V16(at);
+    const int16_t r = v + ((int16_t)((V16(at + 2) - v) * (a & 31)) >> 5);
+    return below ? -r : r;
+}
+
+// @lift 8075 near junk flags
+/* ax: the sine of the angle bx */
+void sine(void) { ax = sine_of(bx); }
+
+// @lift 80D8 near junk flags
+void cosine(void) { ax = sine_of(bx + 0x4000); }

@@ -29,6 +29,7 @@ static int returned(const Return *r) { return cpu.ip == r->ip && cpu.s[CS] == r-
 static void ignore_junk(const Lifted *l, const EngMachine *s)
 {
     for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] = s->cpu.r[r];
+    if (l->junk & JUNK_AH) ((uint8_t *)&cpu.r[AX])[1] = s->cpu.r[AX] >> 8;
     if (l->junk & JUNK_ES) es = s->cpu.s[ES];
     uint16_t f = (l->junk & JUNK_CF ? F_CF : 0) | (l->junk & JUNK_ZF ? F_ZF : 0);
     cpu.flags = (cpu.flags & ~f) | (s->cpu.flags & f);
@@ -119,6 +120,7 @@ static void leave(void)
         const Lifted *l = inside[--ninside].l;
         if (!returned(&inside[ninside].ret)) continue;
         for (int r = 0; r < 8; r++) if (l->junk >> r & 1) cpu.r[r] ^= 0xFFFF;
+        if (l->junk & JUNK_AH) cpu.r[AX] ^= 0xFF00;
         if (l->junk & JUNK_ES) es ^= 0xFFFF;
         if (l->junk & JUNK_CF) cpu.flags ^= F_CF;
         if (l->junk & JUNK_ZF) cpu.flags ^= F_ZF;

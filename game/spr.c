@@ -1,6 +1,8 @@
 /* spr.c - sprites: the objects on the screen, sorted and drawn, and what is behind them */
 #include "x86.h"
 
+void extras_add(void);
+
 #define OBJECTS 0x1B5A
 #define OBJECT_COUNT 32
 #define OBJECT_SIZE 0x48
@@ -38,6 +40,26 @@ static void free_behind(uint16_t o)
     o_behind(o) = 0;
 }
 
+// @lift 3A32 near junk flags
+/* no objects, and memory for one unpacked sprite (_sprInit) */
+void obj_init(void)
+{
+    if (spr_ready) return;
+    const uint16_t a = ax;
+    for (uint16_t o = OBJECTS; o < END; o++) V8(o) = 0;
+    for (int i = 0; i < 0x40; i++) V8(0x245A + i) = 0;
+    dx = 0; ax = UNPACK_SIZE;
+    mem_alloc();
+    if (get_cf()) fatal(0x3A5D);
+    unpack_buffer = ax;
+    ax = 0x1B52;
+    extras_add();
+    if (get_cf()) fatal(0x3A6E);
+    V16(0x1B50) = ax;
+    spr_ready = 0xFF;
+    ax = a;
+}
+
 // @lift 3A81 near junk flags
 /* remove them all, and the buffer */
 void obj_close(void)
@@ -60,7 +82,7 @@ void obj_close(void)
 void obj_restart(void)
 {
     obj_close();
-    call_asm(0x3A32);                   /* _sprInit */
+    obj_init();
 }
 
 static void add(int with_memory)
@@ -126,7 +148,7 @@ void obj_forget_behind(void)
 
 /* ---- each frame ---- */
 
-// @lift 3C07 near junk bx dx flags
+// @lift 3C07 near junk ax bx dx flags
 /* run each object's routine, and list those to draw */
 void obj_run_all(void)
 {

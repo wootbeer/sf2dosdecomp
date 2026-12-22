@@ -1,0 +1,20 @@
+# M. Bison is beaten, on a level that shows the ending
+620 tap enter
++140 tap enter
++140 tap enter
++200 poke 2F0A 0   # player 2's controls off: they can swallow the X
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++100 poke 3236 16
++100 poke 2A30 5
++10 tap enter
+2500 poke 3BE0 0
+3250 poke 2A32 16
+3300 poke 3BE0 0
+3310 pokew 3BB1 2
+6500 tap enter

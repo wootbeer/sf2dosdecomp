@@ -1,0 +1,21 @@
+# the time runs out: a draw, a win, a loss, and a double knock-out
+620 tap enter
++140 tap enter
++140 tap enter
++200 poke 2F0A 0   # player 2's controls off: they can swallow the X
++10 tap k
++20 tap i
++20 tap x
++20 tap x
++20 tap enter
++10 poke 2F0A 8
++270 tap enter
++1 poke 3235 FF
++209 tap enter
+2500 poke 37A9 1        # the clock
+2900 poke 3BE0 20
+2901 poke 37A9 1
+3300 poke 3BBD 20
+3301 poke 37A9 1
+3700 poke 3BBD 0
+3700 poke 3BE0 0

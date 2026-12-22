@@ -537,7 +537,7 @@ void fighter_think(void)
 /* the fighter si's routine, each frame */
 void fighter_run(void)
 {
-    if (is_demo == 0xFF) return;
+    if (is_paused == 0xFF) return;
     di = PLAYER_1; bx = PLAYER_2; bp = 0x2F0C;
     if (obj8(OBJ_PLAYER)) { di = PLAYER_2; bx = PLAYER_1; bp = 0x2F15; }
     if (p_flags(di) & P_ABSENT) return;

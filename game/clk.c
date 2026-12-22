@@ -84,21 +84,21 @@ void frame_wait(void)
 }
 
 /* ---- the round's clock ---- */
-#define clock_stopped V8(0x37AB)
+#define clock_runs V8(0x37AB)          /* FFh */
 #define clock_out V8(0x37AC)            /* FFh: time is up */
 #define clock_seconds V8(0x37A9)
 
 // @lift 7185 near
-void clock_go(void) { clock_stopped = 0; }
+void clock_stop(void) { clock_runs = 0; }
 
 // @lift 717F near
-void clock_stop(void) { clock_stopped = 0xFF; }
+void clock_go(void) { clock_runs = 0xFF; }
 
 // @lift 70F8 near junk flags
 /* set it to ah seconds of al ticks. When there is no limit it stays as it was */
 void clock_set(void)
 {
-    clock_go();
+    clock_stop();
     clock_out = 0;
     V8(0x37AD) = 0;
     if (V8(0x3235) != 0xFF) ah = 0;
@@ -124,5 +124,41 @@ void clock_show(void)
 // @lift 718B near junk flags
 void clock_check(void)
 {
-    if (clock_stopped != 0xFF && !clock_seconds) clock_out = 0xFF;
+    if (clock_runs == 0xFF && !clock_seconds) clock_out = 0xFF;
+}
+
+// @lift 7140 near junk ax flags
+/* a tick of it. At 0 it stays (_clkInitDraw shows the two digits) */
+void clock_tick(void)
+{
+    if (is_paused == 0xFF || clock_runs != 0xFF) return;
+    al = V8(0x37A8) - 1;                /* ticks left in this second */
+    if (!al) {
+        al = V8(0x37AA);
+        if (clock_seconds) clock_seconds--;
+    }
+    V8(0x37A8) = al;
+    ah = clock_seconds / 10; al = clock_seconds % 10;
+    ax += 0x3030;
+    V8(0x37AE) = ah;
+    V8(0x37AF) = al;
+}
+
+#define frame_average V16(0x1690)       /* halfway between the longest and the shortest */
+#define frame_time V16(0x1694)          /* how long the last took: 256ths of 358 timer interrupts */
+#define frame_longest V16(0x1696)
+#define frame_shortest V16(0x1698)
+
+// @lift 2AAF near junk flags
+/* the end of a frame: how long it took */
+void frame_end(void)
+{
+    uint16_t t;
+    V16(0x1692) = (int8_t)frame_ticks;
+    t = ((uint32_t)V16(0x1692) * 358) >> 8;
+    frame_time = t;
+    if (!--V8(0x16A2)) ticks_start();
+    if (t > frame_longest) frame_longest = t;
+    if (t < frame_shortest) frame_shortest = t;
+    frame_average = (uint16_t)(frame_longest + frame_shortest) >> 1;
 }

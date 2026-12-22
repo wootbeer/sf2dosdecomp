@@ -76,7 +76,7 @@ enum { MOVE_THROW = 0x28, MOVE_HOLD_FIRST = 0x2C, MOVE_HOLD_LAST = 0x33, MOVE_SP
 #define camera_moved V8(0x3C62)
 #define camera_max V16(0x25CA)
 #define back_scroll_y V16(0x25C8)
-#define is_demo V8(0x322F)
+#define is_paused V8(0x322F)
 #define range V16(0x4E)                 /* how far apart the fighters are, 0 (near) to 8 */
 #define fighter_ai(f) V16(0x60 + (f))   /* resources */
 #define fighter_poses(f) V16(0x266 + (f))
@@ -91,5 +91,5 @@ void dizzy_stars(void), damage(void), score_hit(void);
 void ai_idle(void), ai_block(void), ai_answer(void), ai_choose(void), ai_set_wait(void), ai_load(void), ctl_move(void), ctl_find_special(void);
 void ani_move(void), ani_get_flags(void), ani_step(void), ani_frame(void), ani_byte_3(void), face_other_unless_2(void);
 void fighter_step(void), fighter_throw(void), fighter_car_side(void);
-void car_reset(void), str_add(void);
+void car_reset(void), str_add(void), res_remove_list(void), clock_go(void), clock_stop(void), clock_set(void), piece_frame(void);
 #endif

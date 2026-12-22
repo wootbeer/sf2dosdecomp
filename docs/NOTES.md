@@ -134,6 +134,12 @@ first page. To use one it is copied to one of two buffers in DOS memory (`3118`)
   pressed" bit (`4F29`), and the typing prompts look at the same bit (`2F84`). A letter that is also a
   player's key, such as X or Z, is lost when the clock gets there first. This can make the KIXX
   question fail.
+- **A key can be missed.** `4CE7` and others read a key's "newly pressed" bit and clear it a few
+  instructions later. A key that comes in between is lost.
+- **The demo can hang.** The random numbers start from the PC's clock (`7F3C`). At 0, in the first
+  moment after midnight, they stay 0, and the demo looks for two different fighters for ever (`5329`).
+- **Quitting a bonus stage with Esc** leaves the time limit on for the rounds after it.
+- **Joystick 2 alone** (`4B65`): player 1 gets the joystick, but player 2 the setting for its two buttons.
 
 ## Code that needs care in C
 - Code that patches itself: the timer handler (`2B41`, `2B4C`, `2B54`).

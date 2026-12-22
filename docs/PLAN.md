@@ -8,14 +8,13 @@
   Music is MIDI and the effects are VOC files.
 - **Test rig.** The original runs from input scripts on a small virtual PC, the same every time, and
   C routines are checked against it. The scripts in `tests/` run about two thirds of the code.
-  Not reached yet: most fighters' special moves, the four bosses, the endings, the other bonus stages.
+  They reach every screen, the fighters' special moves, the bonus stages and one of the endings.
 
 ## Next
 1. **C version.** Every routine rewritten in plain C and checked call by call against the original
    in the rig. Order: resources and unpacking, graphics and sprites, animations and collisions,
-   controls, the fighters, the computer player, the game's flow, sound. 295 are done: files, memory,
-   resources and unpacking, text, the screen, sprites, the stage, controls, scores, and the fights:
-   animation, collisions, damage, moves and the computer player.
+   controls, the fighters, the computer player, the game's flow, sound. 486 are done: everything but
+   the sound and what a port replaces (the keyboard, timer and joystick drivers, EMS and XMS).
 2. **Port.** SDL2 on Windows, Linux, Steam Deck and Android. By default it plays as the original.
 3. **Extras**, all off by default.
 

@@ -13,6 +13,7 @@ extern int lift_verifying;              /* the C runs for a check: no interrupts
 extern uint16_t lift_code_seg;
 
 void lift_init(int mode);               /* after eng_dos_load */
+extern int lift_fast;                   /* the original's instructions in the time of one (1) */
 int lift_hook(void);                    /* at each step: 1 if a C routine ran */
 void lift_run_c(const Lifted *l);       /* run l's C and do its return */
 void lift_on_exit(jmp_buf *j);          /* where to go when the game exits to DOS from inside C */
