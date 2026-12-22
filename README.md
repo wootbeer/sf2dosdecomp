@@ -1,7 +1,13 @@
 # Street Fighter II DOS Decomp
 
 A decomp of Street Fighter II for DOS (1992, U.S. Gold / Creative Materials), and a port of it to
-Windows, Linux, the Steam Deck and Android.
+Windows and Linux.
+
+**This branch is the readable C without any extras**: the game as it was, for reading and for history. It does not
+change. The branches:
+- `main`: the same code with extras, all off by default, and the Steam Deck and Android. Play that one.
+- `original-readable`: this one.
+- `original`: the first version of the C, which passes values in the original's registers.
 
 Unofficial fan project, not affiliated with Capcom or U.S. Gold. **No game files are included.**
 You need your own copy of the game.
@@ -9,15 +15,10 @@ You need your own copy of the game.
 ## Status
 - **Decomp:** the source assembly, made from your copy of the game, builds back to the exact bytes of
   the original `SF2.EXE`.
-- **C version:** the whole game, 612 routines, each checked against the original.
-- **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
+- **C version:** the whole game, 612 routines, each checked against the original. Plain functions with names,
+  parameters and results.
+- **Port:** the full game in a window, with AdLib music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons and saved fights, all off to begin with.
-- **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
-- **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
-
-The branch [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) is kept for history: the
-decomp that builds the exact bytes, and the game in C, without any extras. It is not to be changed.
 
 ## Playing
 Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
@@ -37,88 +38,7 @@ It takes another folder too: `sf2 path/to/game`.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
 - Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
   files are never changed.
-- F12, or pressing the right stick, opens the extras. The game stands still meanwhile.
-
-### MT-32 Music
-The game has a second version of its music, for the Roland MT-32. In Option Mode, choose the sound card at the
-bottom left, then "Roland and SoundBlaster": Roland music with the Sound Blaster's voices. "Roland" alone has
-its own effects, and as on the original card plays music or effects, not both.
-
-It is played with a SoundFont, `soundfont.sf2` next to `sf2`. The packages have GeneralUser GS; any other
-General MIDI one can take its place. It is not an exact MT-32: each of its instruments is played by the
-nearest in the SoundFont.
-
-### Steam Deck
-1. In Desktop Mode, unpack `sf2-linux.tar.gz` and put your game files in its `gamefiles` folder.
-2. In Steam: Games, Add a Non-Steam Game, and browse to `sf2`.
-
-It starts in full screen, and the Deck's controls are those of a gamepad. The extra Whole Pixels fills its
-screen exactly.
-
-### Android
-Android 8 or later, 64-bit. At the first start, choose the folder or the zip with your game files: they are
-copied into the app. Android does not let an app have the whole Download folder: choose the zip, or a folder
-inside it. Play with a gamepad, a handheld's own controls, or on the screen. The touch controls hide
-when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the extras.
-
-## Extras
-| | |
-|---|---|
-| Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
-| Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
-| Scanlines | Dark lines, as on a monitor of the time |
-| Six buttons | A button for each strength, below |
-| Play as bosses | Balrog, Vega, Sagat and M. Bison can be chosen, below |
-| Training | Nobody is beaten: health comes back a second after the last hit, and the clock stands still. In a V.S. battle an opponent nobody plays just stands there. Esc ends the fight |
-| Game speed | 50 to 150 hundredths of the original's. The music goes with it and keeps its pitch |
-| Rumble | The gamepad shakes when you are hit, and a little when you hit |
-| Shake | The picture shakes at hard hits |
-| Music, effects | How loud |
-| Saved fights | Below |
-| Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
-
-Only the six buttons, the bosses, training and the speed change how the game plays.
-
-### Playing as the Bosses
-From the next choice of fighters on, for one player or two. Alone, a boss has the other eight to beat and then the
-other bosses. M. Bison is last, also for himself.
-
-The game has the bosses only for the computer. Which button does what, how much a hit takes and the special moves
-are this port's. They have fewer moves than the others, so some buttons do the same. Facing right:
-
-| | Special moves |
-|---|---|
-| Balrog | Dash: hold back, then forwards and any button |
-| Vega | Climb and dive: hold down, then up and kick |
-| Sagat | High shot: down, down-forwards, forwards and punch. Low shot: the same and kick. Uppercut: forwards, down, down-forwards and punch |
-| M. Bison | Burning dive: hold back, then forwards and punch. Somersault kick: the same and kick |
-
-Vega and M. Bison throw as the others do. Balrog has no kicks.
-
-### Six Buttons
-The original has every light, medium and heavy punch and kick, but one or two buttons for them: down gives
-the light one, sideways the medium and up the heavy. With this extra each has a button:
-
-| | Light, medium, heavy punch | Light, medium, heavy kick |
-|---|---|---|
-| Gamepad (Xbox names) | X, Y, RB | A, B, RT |
-| Player 1's keys | U I O | J K L |
-| Player 2's keys | R T Y | F G H |
-
-- Hold down to crouch, as usual. Throws: up close, hold left or right with a medium or heavy button.
-- For a special move, any punch button or any kick button will do. The game has one strength of each.
-- The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
-- A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
-  directions, as it can be in the original.
-
-### Saved Fights
-F7 saves the fight and F8 goes back to it, from anywhere in the game and after a restart too. "Saved Fights" in the
-extras does the same, and has five slots.
-
-- It works from FIGHT! to the end of a round, against the computer or in V.S., not in the bonus stages.
-- The music begins again. High scores and the keys chosen in Option Mode stay as they are now; the other options
-  are those of the saved fight.
-- They are next to the options, as `fight1.sav` to `fight5.sav`. A later version may not take them.
+- **Not yet:** the MT-32 (Roland) can be chosen in Option Mode, but makes no sound.
 
 ## Game Files
 Put these in `gamefiles/`:
@@ -153,20 +73,6 @@ build/port/sf2
 ```
 `-DSF2_STATIC=ON` puts SDL2 inside the program.
 
-For the MT-32's music, `python3 tools/get_soundfont.py build/port` downloads GeneralUser GS (31 MB).
-
-**Steam Deck:** `tools/package_linux.sh` makes `dist/sf2-linux.tar.gz`. It says how to run it in Valve's Steam
-Runtime.
-
-**Android:** open the `android` folder in Android Studio, and press Run with the device connected. Or, with the
-Android SDK and Python 3:
-```
-cd android
-./gradlew assembleDebug
-```
-The app is `android/app/build/outputs/apk/debug/app-debug.apk`. The build downloads SDL2 and the SoundFont, and has none of the
-game's files in it.
-
 ## Building the Decomp
 Needs Python 3, [NASM](https://nasm.us) on the PATH, and capstone:
 ```
@@ -193,7 +99,6 @@ python3 tools/verify.py
 See [rig/README.md](rig/README.md).
 
 ## Docs
-- [docs/PLAN.md](docs/PLAN.md): what is done and what is next
 - [docs/NOTES.md](docs/NOTES.md): how the original works
 - [docs/CONVERTING.md](docs/CONVERTING.md): how routines are written in C and checked
 - [docs/FORMATS.md](docs/FORMATS.md): the game's files
@@ -203,8 +108,6 @@ See [rig/README.md](rig/README.md).
 - U.S. Gold and Creative Materials, for the DOS game: James E. Fisher (code), Gordon Fong (original
   logic), Dave Lowe (music and sound), Martin H. Smith (disk compression)
 - The tools, the rig and its virtual PC began as those of [mmdos-duo](https://github.com/wootbeer/mmdos-duo)
-- [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard Schelling (MIT), and
-  [GeneralUser GS](https://www.schristiancollins.com/generaluser) by S. Christian Collins, for the MT-32's music
 
 ## License
 The project's own code is MIT; see [LICENSE](LICENSE). Street Fighter is a trademark of Capcom. The

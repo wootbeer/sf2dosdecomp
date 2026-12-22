@@ -4,7 +4,6 @@
 #include "memory.h"
 #include "fight.h"
 #include "gme.h"
-#include "train.h"
 
 /* ---- blinking ---- */
 
@@ -116,7 +115,6 @@ void clock_check(void)
 void clock_tick(void)
 {
     if (is_paused == 0xFF || clock_runs != 0xFF) return;
-    if (training && !round_over && stage < CARS) return;        /* in a round of a fight */
     if (!--clock_ticks) {
         clock_ticks = clock_second;
         if (clock_seconds) clock_seconds--;     /* at 0 it stays */

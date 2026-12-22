@@ -3,7 +3,6 @@
  * Everything is drawn into a picture in memory (screen_buf). What changes is marked, and gfx_show copies only
  * that to the screen. Pictures are cut to a window (clip_x0 and so on); lines and boxes are not */
 #include "x86.h"
-#include "watch.h"
 
 void (*game_watch)(int what, const uint16_t *v);
 
@@ -67,7 +66,6 @@ static void show_vesa(void)
 // @lift 1BBA near junk flags
 void gfx_show(void)
 {
-    WATCH(WATCH_SHOW, 0);
     if (has_vesa == 0xFF) show_vesa();
     else if (dirty_all) for (int i = 0; i < WIDTH * HEIGHT; i++) SET8(screen_vga, i, M8(screen_buf, i));
     else for (int y = 0; y < HEIGHT; y++) for (int n = 0; n < 2; n++) {
@@ -84,7 +82,6 @@ void gfx_box(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint16_t colours)
 {
     gfx_mark(x, y, w, h);
     uint16_t at = row_at(y) + x;
-    WATCH(WATCH_BOX, at, w, h, colours);
     do {
         for (uint16_t i = 0; i < w; i++) SET8(screen_buf, at + i, i & 1 ? colours >> 8 : colours);
         at += WIDTH;
@@ -288,7 +285,6 @@ static void draw(uint16_t seg, uint16_t from, int16_t x, int16_t y, uint16_t w, 
     Part p;
     if (!gfx_clip(x, y, w, h, from, &p)) return;
     gfx_mark(p.x, p.y, p.w, p.h);
-    WATCH(WATCH_PIXELS, p.at, seg, p.from, p.w, p.h, p.skip, clear);
     for (; p.h; p.h--, p.at += WIDTH, p.from += p.skip)
         for (uint16_t i = 0; i < p.w; i++) {
             const uint8_t c = M8(seg, p.from++);

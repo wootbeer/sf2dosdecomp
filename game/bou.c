@@ -2,9 +2,6 @@
  * shown after each */
 #include "memory.h"
 #include "gme.h"
-#include "boss.h"
-#include "resume.h"
-#include <string.h>
 
 #define winner_side V16(0x291E)
 #define points_to_add V32(0x2920)
@@ -361,8 +358,7 @@ static void open_bosses(uint8_t face)
 {
     int beaten = 0;
     for (int i = 0; i < 12; i++) if (i != face && opponent_beaten(i) == 0xFF) beaten++;
-    if (boss.on && face >= 8 && beaten == 7) return;            /* a boss has all of the eight to beat */
-    if (beaten >= 7) faces_open = beaten >= 10 ? 12 : 11;
+    if (beaten >= 7) faces_open = beaten == 10 ? 12 : 11;
 }
 
 /* the player won the bout. 0: it is over */
@@ -396,11 +392,9 @@ static int computer_won(const Side *lost)
 static int bout(void)
 {
     do {
-        if (!resume.now) {
-            round_number++;
-            battle++;
-            levels_against_computer();
-        }
+        round_number++;
+        battle++;
+        levels_against_computer();
         if (!round_and_result(match_now())) return 0;
         decide();
     } while (side_1->wins != 2 && side_2->wins != 2);
@@ -409,14 +403,12 @@ static int bout(void)
 
 static void all_opponents(Match m)
 {
-    if (!resume.now) {
-        battle = 0;
-        credits = 3;
-        he_goes_on = 0;
-        side_1->beaten = side_2->beaten = 0;
-    }
+    battle = 0;
+    credits = 3;
+    he_goes_on = 0;
+    side_1->beaten = side_2->beaten = 0;
     for (;;) {
-        if (!resume.now) bout_begin(m);
+        bout_begin(m);
         if (!bout()) return;
         const int first = side_1->wins == 2;
         Side *won = first ? side_1 : side_2, *lost = first ? side_2 : side_1;
@@ -458,13 +450,10 @@ enum { WON, LOST, DRAWN, RESULTS };
 #define total_of(i) V16(0x29D4 + (i) * 2)
 #define last_fighters V16(0x291C)       /* of the last match, the first in the high byte */
 
-/* with the bosses (boss.h) there are 12 rows. The game has room for eight fighters, so theirs are here */
-uint16_t boss_results[2][4 * 4];
-static int rows(void) { return boss.on ? 12 : 8; }
-static int row_y(int row) { return boss.on ? 20 + row * 13 + (row == 12 ? 6 : 0) : 32 + row * 16 + (row == 8 ? 10 : 0); }
+enum { ROWS = 8 };                      /* the bosses cannot be chosen */
+static int row_y(int row) { return 32 + row * 16 + (row == ROWS ? 10 : 0); }
 static uint16_t *result_at(int side, int row, int i)
 {
-    if (row >= 8) return &boss_results[side][(row - 8) * 4 + i];
     return (uint16_t *)&V16((side ? RESULTS_2 : RESULTS_1) + row * 8 + i * 2);
 }
 
@@ -472,7 +461,7 @@ void versus_names(void)
 {
     pal_keep_and_dim(0x30, 16, 50);
     pal_keep_and_dim(0x40, 16, 50);
-    for (int f = 0; f < rows() * 2; f += 2)
+    for (int f = 0; f < ROWS * 2; f += 2)
         font_text(fighter_name(f), 160 - name_length(f) * 5, row_y(f >> 1), CLEAR | FONT_LARGE);
 }
 
@@ -486,14 +475,13 @@ void number_draw(uint32_t n, int digits, uint16_t x, uint16_t y)
 void versus_table(int side, const Side *won, uint16_t x)
 {
     const Side *s = side ? side_2 : side_1;
-    const int total = rows();
     ++*result_at(side, s->fighter >> 1, !won ? DRAWN : won == s ? WON : LOST);
     for (int i = 0; i < RESULTS; i++) {
         font_char("WLD"[i], x + 20 + i * 33, 0, CLEAR | FONT_LARGE);
         total_of(i) = 0;
     }
-    for (int row = 0; row <= total; row++) for (int i = 0; i < RESULTS; i++) {
-        const uint16_t n = row == total ? total_of(i) : *result_at(side, row, i);
+    for (int row = 0; row <= ROWS; row++) for (int i = 0; i < RESULTS; i++) {
+        const uint16_t n = row == ROWS ? total_of(i) : *result_at(side, row, i);
         total_of(i) += n;
         number_draw(n, 3, x + i * 33, row_y(row));
     }
@@ -503,11 +491,9 @@ void versus_table(int side, const Side *won, uint16_t x)
 static int versus_bout(const Side **won)
 {
     for (;;) {
-        if (!resume.now) {
-            round_number++;
-            battle++;
-            levels_versus();
-        }
+        round_number++;
+        battle++;
+        levels_versus();
         if (!round_and_result(match_now())) return 0;
         *won = round_number == 4 ? NULL : side_1->wins == 2 ? side_1 : side_2;
         if (round_number == 4 || (*won)->wins == 2) return 1;
@@ -517,27 +503,22 @@ static int versus_bout(const Side **won)
 /* choose, fight, and the table, until Esc. 0: that was when choosing */
 static int versus_matches(void)
 {
-    if (!resume.now) {
-        for_two = 0xFF;
-        for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
-        memset(boss_results, 0, sizeof boss_results);
-        player_1->score = player_2->score = 0;
-        last_fighters = NOBODY << 8 | NOBODY;
-    }
+    for_two = 0xFF;
+    for (int i = 0; i < 64; i += 2) { V16(RESULTS_1 + i) = 0; V16(RESULTS_2 + i) = 0; }
+    player_1->score = player_2->score = 0;
+    last_fighters = NOBODY << 8 | NOBODY;
     for (;;) {
-        if (!resume.now) {
-            Match m = { last_fighters >> 8, last_fighters & 0xFF, 0, PLAYER_ONE | PLAYER_TWO };
-            any_face = 0xFF;
-            manual_check();
-            const int chosen = select_screen(&m);
-            any_face = 0;
-            if (!chosen) return 0;
-            last_fighters = m.fighter_1 << 8 | m.fighter_2;
-            versus_screen(&m);
-            battle = 0;
-            side_1->beaten = side_2->beaten = 0;
-            bout_begin(m);
-        }
+        Match m = { last_fighters >> 8, last_fighters & 0xFF, 0, PLAYER_ONE | PLAYER_TWO };
+        any_face = 0xFF;
+        manual_check();
+        const int chosen = select_screen(&m);
+        any_face = 0;
+        if (!chosen) return 0;
+        last_fighters = m.fighter_1 << 8 | m.fighter_2;
+        versus_screen(&m);
+        battle = 0;
+        side_1->beaten = side_2->beaten = 0;
+        bout_begin(m);
         const Side *won;
         if (!versus_bout(&won)) return 1;
         both_faces();

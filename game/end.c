@@ -1,8 +1,6 @@
 /* end.c - pictures with a text typed under them: the endings, and the question from the manual */
 #include "memory.h"
-#include "watch.h"
 #include "gme.h"
-#include "boss.h"
 
 /* ---- texts in lines ---- */
 /* set, but not used */
@@ -91,7 +89,6 @@ void ending(const Side *winner)
         pause_for(20);
         return;
     }
-    if (IS_BOSS(winner->fighter)) { boss_ending(winner->fighter); return; }
     music_back();
     music_play(5);
     picture_now = 0;
@@ -107,11 +104,10 @@ void ending(const Side *winner)
 int line_read(uint16_t x, uint16_t y, uint16_t font, int most, int first, void (*keep)(int at, uint8_t c))
 {
     int n = 0;
-    WATCH(WATCH_TYPING, 1);
     for (;;) {
         idle();
         const uint8_t c = key_char();
-        if (c == '\r') { WATCH(WATCH_TYPING, 0); return n; }
+        if (c == '\r') return n;
         if (c == '\b' && n) {
             x = font_char(' ', x, y, font) - 20;
             keep(--n, 0);

@@ -4,11 +4,8 @@
 #include <stdint.h>
 
 #define AUDIO_RATE 48000
-#define AUDIO_MOST 8192                 /* samples kept at once */
 
-extern double audio_music, audio_effects;       /* loudness, 0 to 1 */
 void audio_begin(void);                 /* from now on, hear the engine's sound cards */
-void audio_again(void);                 /* the engine was put back to another time: quiet, until the game plays something */
-/* the sound from the last call to now, as AUDIO_RATE * stretch samples a second: left and right, 16 bits */
+/* the sound from the last call to now, as AUDIO_RATE * stretch samples a second: mono, 16 bits */
 int audio_take(int16_t *out, int most, double stretch);
 #endif

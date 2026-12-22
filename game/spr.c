@@ -1,7 +1,6 @@
 /* spr.c - objects and their sprites. Each frame every object's routine runs, and says whether it is shown. Those
  * that are get sorted, what is behind them is kept to put back before the next frame, and they are drawn */
 #include "objects.h"
-#include "watch.h"
 
 #define OBJECT_COUNT 32
 #define for_each_object(o) for (Object *o = object(OBJECTS); o < object(OBJECTS) + OBJECT_COUNT; o++)
@@ -222,7 +221,6 @@ static void draw_sprite(uint16_t sprite, int16_t x, int16_t y, uint16_t colours,
     obj_unpack(sprite, picture, colours, w, h);
     if (flip & OBJ_FLIP_Y) obj_flip_y(picture, *w, *h);
     if (flip & OBJ_FLIP_X) obj_flip_x(picture, *w, *h);
-    WATCH(WATCH_SPRITE, *w, *h, x, y, picture);
     gfx_draw(picture, 0, x, y, *w, *h);
     mem_unlock(unpack_buffer, CHANGED);
 }
@@ -236,12 +234,10 @@ void sprite_draw(uint16_t sprite, int16_t x, int16_t y, uint16_t colours, int fl
 /* those in the list */
 void obj_draw_all(void)
 {
-    WATCH(WATCH_OBJECTS, 0);
     for (int i = 0; i < draw_count; i++) {
         const Object *o = listed(i);
         int16_t x, y;
         uint16_t w, h;
-        WATCH(WATCH_OBJECT, draw_list(i));
         place(o, &x, &y);
         draw_sprite(o->sprite, x, y, o->colours, o->flags, &w, &h);
         if (sprites_marked == 0xFF) {    /* a box around each, and a mark at its corner */
@@ -249,7 +245,6 @@ void obj_draw_all(void)
             test_box(x, y, 3, 3);
         }
     }
-    WATCH(WATCH_OBJECTS_END, 0);
 }
 
 void obj_frame(void)

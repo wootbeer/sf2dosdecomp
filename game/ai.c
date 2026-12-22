@@ -7,8 +7,6 @@
 #include "memory.h"
 #include "controls.h"
 #include "fight_own.h"
-#include "six.h"
-#include "boss.h"
 
 enum { INFO_GROUPS = 0, INFO_ANSWERS = 4, INFO_ATTACKS = 6,
        INFO_NEUTRAL = 0xE, INFO_BUTTON = 0x10, INFO_PUNCHES = 0x12, INFO_KICKS = 0x14 };
@@ -164,67 +162,11 @@ uint8_t ai_action_back(const Player *me) { return object_of(me)->facing & TO_LEF
 
 /* ---- the moves of the controls ---- */
 
-/* an extra: a boss (boss.h) near enough to throw the other */
-static int can_throw(const Player *me, uint8_t held)
-{
-    const Player *him = other_of(me);
-    return held & (CTL_LEFT | CTL_RIGHT) && range < 2 && !(him->flags & P_ABSENT) && state_of(him) != IN_AIR;
-}
-
-/* The move of a boss for a button. The strengths are by direction, as the others' */
-static uint8_t boss_controls(const Player *me, uint8_t pressed, int two_buttons)
-{
-    const uint8_t held = pressed & CTL_DIRECTIONS;
-    int kick = two_buttons && !(pressed & CTL_PUNCH), strength;
-    if (held & CTL_UP) strength = BOSS_HEAVY;
-    else if (held & CTL_DOWN) { strength = BOSS_LIGHT; if (!two_buttons) kick = 1; }
-    else if (held) strength = BOSS_MEDIUM;
-    else strength = state_of(me) == (kick ? STANDS : CROUCHES) ? BOSS_MEDIUM : BOSS_LIGHT;
-    return boss_move(his(me)->fighter, state_of(me), kick, strength, can_throw(me, held));
-}
-
-/* An extra, six buttons (six.h): the tables have the strengths by direction, so use the direction of the one pressed.
- * NO_MOVE: it was one of the game's own buttons */
-static int six_move(Player *me, uint8_t pressed)
-{
-    Fighter *f = his(me);
-    const int kicks = !(pressed & CTL_PUNCH), n = f->player;
-    const uint8_t buttons = kicks ? six.pressed[n] >> 3 : six.pressed[n] & SIX_PUNCHES;
-    six.pressed[n] = 0;
-    if (!buttons) return NO_MOVE;
-    /* do not lose it while he crouches down or gets up */
-    if (f->move == MOVE_RISE || f->move == MOVE_GO_DOWN) f->state |= ANI_FREE;
-    /* as if he faced left */
-    const uint8_t held = object_of(me)->facing & TO_LEFT ? six.way[n] : other_way(six.way[n]);
-    const uint8_t across = held & (CTL_LEFT | CTL_RIGHT);
-    const uint8_t way = buttons & SIX_HP ? CTL_UP | across : buttons & SIX_MP ? CTL_LEFT : CTL_DOWN | across;
-    int state = state_of(me);
-    if (state != IN_AIR) state = held & CTL_DOWN ? CROUCHES : STANDS;   /* what he wants to do now */
-    if (boss.on && IS_BOSS(f->fighter)) {
-        const int strength = buttons & SIX_HP ? BOSS_HEAVY : buttons & SIX_MP ? BOSS_MEDIUM : BOSS_LIGHT;
-        return boss_move(f->fighter, state, kicks, strength, can_throw(me, held));
-    }
-    const uint16_t info = fighter_ai(f->fighter), seg = res_open(info);
-    const uint16_t row = M16(seg, kicks ? INFO_KICKS : INFO_PUNCHES) + direction(way) * 8 + state * 64;
-    uint8_t move = M8(seg, row + range);
-    const int does_nothing = move == PRESSES_HEAD && f->fighter == DHALSIM && bodies_touch != 0xFF;
-    const int is_throw = move >= MOVE_THROW && move <= MOVE_HOLD_LAST;
-    if (does_nothing || (is_throw && !across)) move = M8(seg, row + 7);         /* a throw needs a direction */
-    res_close(info);
-    return move;
-}
-
 /* a special move he just did, or NO_MOVE */
-static int special_done(const Player *me, const Controls *c)
+static int special_done(const Player *me)
 {
     const Fighter *f = his(me);
-    /* the log is a tick behind: the button would be missing */
-    if (six.on && six.pressed[f->player]) log_add(f->player, c->last);
     mirror_steps = object_of(me)->facing & TO_LEFT ? 0 : 0xFF;
-    if (boss.on && IS_BOSS(f->fighter)) {
-        const uint8_t move = boss_special(f->fighter, f->player);
-        return move ? move : NO_MOVE;
-    }
     const int n = ctl_find_special(f->player, specials_of(f->fighter));
     if (n < 0) return NO_MOVE;
     return f->fighter == ZANGIEF && n == 1 ? MOVE_HOLD_LAST : MOVE_SPECIAL_FIRST + n;
@@ -254,10 +196,8 @@ static uint8_t move_of_controls(Player *me, uint8_t pressed)
         way = direction(pressed & CTL_DIRECTIONS);
         if (way == 0xFF) way = 0;
     }
-    int move = special_done(me, c);
+    const int move = special_done(me);
     if (move != NO_MOVE) return move;
-    if (six.on && (move = six_move(me, pressed)) != NO_MOVE) return move;
-    if (boss.on && IS_BOSS(f->fighter)) return boss_controls(me, pressed, two_buttons);
 
     const int punch = pressed & CTL_PUNCH;
     uint16_t table, entry;

@@ -2,8 +2,6 @@
  * down (sys.c). On each tick the controls of both players are read, and what they do is logged, so that special
  * moves can be found in it */
 #include "controls.h"
-#include "six.h"
-#include "boss.h"
 
 #define shift_state V8(0x1752)          /* as key_state: either Shift */
 /* from the 4 direction bits to those the special moves are written with */
@@ -57,7 +55,6 @@ void ctl_clear(int player)
     Controls *c = controls_of(player);
     c->state &= ~(CTL_IS_PRESSED | CTL_IS_HELD);
     c->last = c->buttons = c->now = 0;
-    six.pressed[player] = 0;
 }
 
 void ctl_stop(void)
@@ -100,24 +97,6 @@ uint8_t ctl_buttons_or_enter(void)
     return !who && key_pressed(SCAN_ENTER) ? PLAYER_ONE : who;
 }
 
-Six six;
-
-/* six buttons (six.h): add what is held to `pressed`, as the game's two buttons */
-static uint8_t six_read(int player, uint8_t pressed)
-{
-    Controls *c = controls_of(player);
-    const uint8_t now = six.now[player], new = now & ~six.last[player];
-    six.last[player] = now;
-    six.pressed[player] |= new;
-    if (new) six.way[player] = pressed & CTL_DIRECTIONS;
-    if (now & SIX_PUNCHES) pressed |= CTL_BUTTON | CTL_PUNCH;
-    if (now & SIX_KICKS) pressed |= CTL_BUTTON | CTL_KICK;
-    /* pressed again, even if another punch is held */
-    if (new & SIX_PUNCHES) c->last &= ~(CTL_BUTTON | CTL_PUNCH);
-    if (new & SIX_KICKS) c->last &= ~(CTL_BUTTON | CTL_KICK);
-    return pressed;
-}
-
 uint8_t ctl_read_stick(int player) { return stick_of(player)->now; }
 
 /* keys: 6 pairs, a scan code and its bits */
@@ -150,8 +129,7 @@ void ctl_read(int player)
 {
     Controls *c = controls_of(player);
     const uint16_t kind = player ? controls_2 : controls_1;
-    uint8_t held = read_kind(kind);
-    if (six.on && kind) held = six_read(player, held);
+    const uint8_t held = read_kind(kind);
     if (held & CTL_BUTTON) c->state |= CTL_IS_HELD;
     else if (c->state & CTL_IS_HELD) c->state = (c->state & ~CTL_IS_HELD) | CTL_IS_PRESSED;     /* let go: it counts now */
     const uint8_t now = (held & CTL_DIRECTIONS) | (held & ~c->last & CTL_BUTTONS);

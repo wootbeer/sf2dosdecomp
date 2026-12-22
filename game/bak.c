@@ -1,7 +1,6 @@
 /* bak.c - the stage behind the fighters. It is made of strips 64 wide, side by side: a top one 176 high and a bottom
  * one 56 high. Each stage has a routine of its own that draws what moves in it */
 #include "objects.h"
-#include "watch.h"
 
 #define back_x V16(0x25C6)              /* how far it is scrolled */
 #define back_y back_scroll_y
@@ -27,7 +26,6 @@ void back_draw(uint16_t scroll_x, uint16_t y)
 
 void back_frame(uint16_t scroll_x, uint16_t scroll_y)
 {
-    WATCH(WATCH_STAGE, scroll_x, scroll_y);
     if (scroll_x == back_x && scroll_y == back_y) extras_restore();     /* it only needs what was drawn over it */
     else {
         back_x = scroll_x;

@@ -139,8 +139,6 @@ The card is at ds:4F4E, times 2:
   sound. A note takes a free voice, or the one that has played longest. How hard it is hit is ignored.
 - **AdLib effects:** the driver is code in the data segment, at 1086h:0000. `052F` begins, `0555` ends,
   `055F` is called every other tick and `0749` plays effect `ax`. In C it is `game/adl.c`.
-- **The MIDI files are for an MT-32**, not General MIDI: its instrument numbers (`port/midi.c` has a list), bends of 12
-  semitones, and drums and noises of its successor, the CM-32L, above key 75. Key 78 is its punch.
 - **MIDI:** tempo events are skipped. `A0E7` is for an MPU-401 that plays by itself, which this never
   asks it to do.
 

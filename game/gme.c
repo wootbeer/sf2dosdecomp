@@ -2,7 +2,6 @@
  * frame */
 #include "x86.h"
 #include "gme.h"
-#include "resume.h"
 
 #define CONFIG_NAME 0x33B0              /* CONFIG.SF2 */
 #define MENU_TEXTS 0x43DE               /* the addresses of the texts, 0 ends them */
@@ -439,16 +438,6 @@ static void round_load(Match m)
     clock_go();
 }
 
-/* an extra: into a saved fight (resume.h). No key is down, and the music begins again: the sound cards are not saved */
-Resume resume;
-static void fight_go_on(void)
-{
-    resume.now = 0;
-    key_clear_all();
-    ctl_stop();
-    music_play(music_now);
-}
-
 /* a frame of the demo is over. 1: go on. If not, in_demo is what was pressed */
 static int demo_goes_on(void)
 {
@@ -475,18 +464,14 @@ static void health_keys(void)
 int round_play(Match m, int *out_of_time)
 {
     *out_of_time = 0;
-    if (resume.now) fight_go_on();
-    else {
-        round_over = 0;
-        is_paused = 0;
-        if (next_stage != 0xFF) {
-            m.arena = next_stage;
-            m.fighter_2 = next_stage >= CARS ? m.fighter_2 | NOT_THERE : next_stage;
-        }
-        round_load(m);
+    round_over = 0;
+    is_paused = 0;
+    if (next_stage != 0xFF) {
+        m.arena = next_stage;
+        m.fighter_2 = next_stage >= CARS ? m.fighter_2 | NOT_THERE : next_stage;
     }
+    round_load(m);
     for (;;) {
-        if (resume.frame && in_demo != 0xFF && stage < CARS) resume.frame();
         frame_run();
         ctl_paused = 0;
         if (is_paused == 0xFF) {
@@ -584,14 +569,12 @@ uint8_t menu_move(int *at)
 static void play_against_computer(uint8_t who)
 {
     Match m = { .fighter_1 = NOBODY, .fighter_2 = NOBODY, .players = who };
-    if (!resume.now) {
-        for_two = 0;
-        player_1->score = player_2->score = 0;
-        manual_check();
-        if (!select_screen(&m)) return;
-        music_now = 0xFF;
-        versus_screen(&m);
-    }
+    for_two = 0;
+    player_1->score = player_2->score = 0;
+    manual_check();
+    if (!select_screen(&m)) return;
+    music_now = 0xFF;
+    versus_screen(&m);
     tournament(m);
     str_close();
     music_stop();
@@ -647,7 +630,6 @@ static void attract(void)
 // @lift 4FB9 near nocheck
 void game_run(void)
 {
-    if (resume.now) { if (for_two == 0xFF) versus(); else play_against_computer(0); }    /* then the title */
     for (;;) {
         attract();
         menu();

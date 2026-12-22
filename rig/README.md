@@ -15,8 +15,7 @@ make -C rig
 rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
 python3 tools/verify.py
 ```
-The second checks every routine in C over every script in `tests/`. `tools/six.py`, `tools/bosses.py` and `tools/states.py`
-check three of the extras. A script's first line can give
+The second checks every routine in C over every script in `tests/`. A script's first line can give
 options for the rig: `#! -m xms`.
 
 | Option | |
@@ -36,7 +35,6 @@ options for the rig: `#! -m xms`.
 | `-A FILE` | what is sent to the sound hardware, with times in ms |
 | `-d FILE` | save the data segment at the end |
 | `-cov FILE` | which code ran: a byte for each offset |
-| `-S DIR/` | keep saved fights there, for `save` and `load` |
 | `-w DIR` | save the files the game wrote |
 | `-t` | show DOS calls |
 | `-m ems`, `xms`, `none` | the memory it finds (both) |
@@ -50,12 +48,6 @@ One action a line, at a frame, or `+N` frames after the line before. There are 7
 620 tap enter
 +140 down right         # until "up right"
 +10 stick 0 -1 0 1 0    # joystick 0: x, y (-1 to 1), buttons
-+10 six 1 4             # the six buttons extra: player 1 holds heavy punch (game/six.h)
-+10 train 1             # the training extra on, or 0 off (game/train.h)
-+10 save 1              # save the fight in slot 1, and go on with it (port/state.h)
-+90 load 1
-+10 bosses 1            # the bosses can be chosen, from the next choice on (game/boss.h)
-+10 show 1B97           # print a byte in the data segment
 +10 poke 3BE0 0         # a byte in the data segment; pokew for a word
 ```
 

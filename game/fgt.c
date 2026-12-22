@@ -5,9 +5,6 @@
 #include "memory.h"
 #include "controls.h"
 #include "fight_own.h"
-#include "train.h"
-#include "boss.h"
-#include "watch.h"
 
 #define fighter_colours_of(f) V16(0x3C11 + (f))         /* resources */
 #define fighter_colours_2(f) V16(0x3C29 + (f))
@@ -485,22 +482,11 @@ int fighter_think(Player *me)
     return move == NO_MOVE ? GOES_ON : fighter_try_move(me, move);
 }
 
-/* an extra: training (train.h) */
-uint8_t training;
-static uint8_t since_hit[2];            /* frames */
-static void train(Player *me)
-{
-    uint8_t *since = &since_hit[his(me)->player];
-    if (*since < 10) ++*since;
-    else if (stage < CARS) me->health = 100;
-}
-
 /* his object's routine, each frame */
 void fighter_run(Object *o)
 {
     Player *me = player_of(o), *him = other_of(me);
     if (is_paused == 0xFF || me->flags & P_ABSENT) return;
-    if (training) train(me);
     /* the one who throws goes first */
     if (me->flags2 & P2_THROWN && !(him->flags2 & P2_DONE)) fighter_run(object_of(him));
     if (me->flags2 & P2_DONE) return;
@@ -555,7 +541,6 @@ void damage(Player *by, Player *hit)
     const uint8_t move = hit->hit_by, f = his(by)->fighter;
     hit_move = move;
     uint8_t strength = fighter_info(f, INFO_DAMAGE, move);
-    if (boss.on && IS_BOSS(f) && is_human(by)) strength = boss_damage(f, move);
     hit->stun_next = (strength / 5) | 1;
     strength *= 2;
     if (!is_human(hit)) strength = strength * 0xD9 >> 8;        /* the computer is hurt less */
@@ -569,8 +554,6 @@ void damage(Player *by, Player *hit)
     if (!(hit->flags2 & P2_DIZZY)) hit->dizzy += dizzies_less ? points >> 1 : points;
     int8_t health = hit->health - points;
     if (health < 0) health = 0;
-    if (training) { since_hit[his(hit)->player] = 0; if (health < NEARLY_OUT) health = NEARLY_OUT; }
     hit->health = health;
-    WATCH(WATCH_HIT, his(hit)->player, points, health, 0);
     if (health < NEARLY_OUT) low_health = 0xFF;
 }

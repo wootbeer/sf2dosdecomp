@@ -6,11 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "audio.h"
-#include "extras.h"
-#include "midi.h"
-#include "smooth.h"
-#include "state.h"
-#include "touch.h"
 #include "../engine/clock.h"
 #include "../engine/dos.h"
 #include "../engine/lift.h"
@@ -18,9 +13,6 @@
 #include "../engine/ports.h"
 #include "../engine/vga.h"
 #include "../game/x86.h"
-#include "../game/six.h"
-#include "../game/train.h"
-#include "../game/boss.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -65,10 +57,6 @@ static int right_exe(const char *dir)
 static const char *find_game(const char *asked)
 {
     static char dir[1024];
-#ifdef __ANDROID__
-    snprintf(dir, sizeof dir, "%s/gamefiles", SDL_AndroidGetInternalStoragePath());    /* StartActivity put them there */
-    return right_exe(dir) ? dir : NULL;
-#endif
     if (asked) return right_exe(asked) ? asked : NULL;
     char *base = SDL_GetBasePath();
     const char *const in[] = { base ? base : ".", "." }, *const sub[] = { "gamefiles", "." };
@@ -80,22 +68,9 @@ static const char *find_game(const char *asked)
     return NULL;
 }
 
-/* soundfont.sf2, for the MT-32: next to this program, here, or with the saves. On Android it is in the app */
-static void find_soundfont(void)
-{
-    char path[1024];
-    char *base = SDL_GetBasePath();
-    const char *const in[] = { base, "", save_dir };
-    for (int i = 0; i < 3; i++) {
-        if (!in[i]) continue;
-        snprintf(path, sizeof path, "%ssoundfont.sf2", in[i]);
-        SDL_RWops *f = SDL_RWFromFile(path, "rb");
-        if (f) { SDL_RWclose(f); midi_font(path); break; }
-    }
-    SDL_free(base);
-}
-
 /* The game saves its options only when it is left by its menu. When the window is closed, save them here */
+#define IN_ATTRACT V8(0x3232)                   /* FFh from when the game is set up until a key is pressed */
+#define CONFIG 0x2F08
 #define CONFIG_SIZE 0x2F
 static int set_up;
 static void save_options(void)
@@ -117,48 +92,21 @@ static void print(char c) { const size_t n = strlen(said); if (n + 1 < sizeof sa
 /* ---- the picture ---- */
 static struct { SDL_Texture *pc, *sharp; int w, h, zoom; uint32_t hash; int again; } pic;
 
-static uint32_t hash_of(const uint8_t *p)
-{
-    uint32_t h = 2166136261u;
-    for (int i = 0; i < 768; i++) h = (h ^ eng_m.dac[i]) * 16777619u;
-    for (int i = 0; i < 320 * 200; i++) h = (h ^ p[i]) * 16777619u;
-    return h;
-}
-
-static void row(const uint8_t *p, int y, uint8_t *rgb)
-{
-    if (!p) { eng_vga_row(y, rgb); return; }
-    for (int x = 0; x < 320; x++) {
-        const uint8_t *c = &eng_m.dac[p[y * 320 + x] * 3];
-        for (int i = 0; i < 3; i++) *rgb++ = c[i] << 2 | c[i] >> 4;
-    }
-}
-
 /* The PC's 320 x 200 filled a 4:3 screen, so its pixels are a little tall. They are first made larger by a
    whole number, then smoothly to the exact size, which keeps their edges sharp */
-static int shakes;                              /* display frames left */
 static void show(void)
 {
     int w, h, ow, oh;
-    const uint8_t *p = extras.smooth ? smooth_picture() : NULL;
-    const uint32_t hash = p ? hash_of(p) : eng_vga_hash();
-    if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
-    pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
+    const uint32_t hash = eng_vga_hash();
+    if (hash == pic.hash && !pic.again) return;
+    pic.hash = hash; pic.again = 0;
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_GetRendererOutputSize(renderer, &ow, &oh);
-    SDL_Rect to = { 0, 0, ow, oh };
     if (eng_vga_size(&w, &h) && ow > 0 && oh > 0) {
-        const int times = ow / w < oh / h ? ow / w : oh / h;
-        if (extras.whole && times) { to.w = w * times; to.h = h * times; }
-        else if (ow * 3 > oh * 4) to.w = oh * 4 / 3;
-        else to.h = ow * 3 / 4;
+        SDL_Rect to = { 0, 0, ow, oh };
+        if (ow * 3 > oh * 4) to.w = oh * 4 / 3; else to.h = ow * 3 / 4;
         to.x = (ow - to.w) / 2; to.y = (oh - to.h) / 2;
-        if (shakes && !menu_open) {             /* less and less, up to 3 of the game's pixels */
-            const int far = (shakes * to.h / 200 + 3) / 4;
-            to.x += shakes & 2 ? far : -far;
-            to.y += shakes & 1 ? far / 2 : -far / 2;
-        }
         int zoom = (to.h + h - 1) / h;
         if (zoom < 1) zoom = 1;
         if (zoom * w > 4096) zoom = 4096 / w;
@@ -172,9 +120,9 @@ static void show(void)
             pic.w = w; pic.h = h; pic.zoom = zoom;
             if (!pic.pc) stop(SDL_GetError());
         }
-        void *q; int pitch;
-        if (!SDL_LockTexture(pic.pc, NULL, &q, &pitch)) {
-            for (int y = 0; y < h; y++) row(p, y, (uint8_t *)q + y * pitch);
+        void *p; int pitch;
+        if (!SDL_LockTexture(pic.pc, NULL, &p, &pitch)) {
+            for (int y = 0; y < h; y++) eng_vga_row(y, (uint8_t *)p + y * pitch);
             SDL_UnlockTexture(pic.pc);
         }
         if (pic.sharp && !SDL_SetRenderTarget(renderer, pic.sharp)) {
@@ -182,17 +130,7 @@ static void show(void)
             SDL_SetRenderTarget(renderer, NULL);
             SDL_RenderCopy(renderer, pic.sharp, NULL, &to);
         } else SDL_RenderCopy(renderer, pic.pc, NULL, &to);
-        if (extras.lines && to.h >= h * 2) {
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 90);
-            for (int y = 0; y < h; y++) {       /* the lower half of each row */
-                const int y0 = to.y + (y * 2 + 1) * to.h / (h * 2), y1 = to.y + (y + 1) * to.h / h;
-                SDL_RenderFillRect(renderer, &(SDL_Rect){ to.x, y0, to.w, y1 - y0 });
-            }
-        }
     }
-    menu_draw_over(renderer, to);
-    touch_draw(renderer);
     SDL_RenderPresent(renderer);
 }
 
@@ -209,7 +147,7 @@ static uint8_t pc_key(SDL_Scancode k)
 {
     static const struct { uint8_t sdl, n, pc; } runs[] = { { SDL_SCANCODE_1, 10, 2 }, { SDL_SCANCODE_F1, 10, 0x3B } };
     static const struct { SDL_Scancode sdl; uint8_t pc; } keys[] = {
-        { SDL_SCANCODE_ESCAPE, 1 }, { SDL_SCANCODE_AC_BACK, 1 }, { SDL_SCANCODE_MINUS, 12 }, { SDL_SCANCODE_EQUALS, 13 }, { SDL_SCANCODE_BACKSPACE, 14 }, { SDL_SCANCODE_TAB, 15 },
+        { SDL_SCANCODE_ESCAPE, 1 }, { SDL_SCANCODE_MINUS, 12 }, { SDL_SCANCODE_EQUALS, 13 }, { SDL_SCANCODE_BACKSPACE, 14 }, { SDL_SCANCODE_TAB, 15 },
         { SDL_SCANCODE_LEFTBRACKET, 26 }, { SDL_SCANCODE_RIGHTBRACKET, 27 }, { SDL_SCANCODE_RETURN, 28 }, { SDL_SCANCODE_KP_ENTER, 28 },
         { SDL_SCANCODE_LCTRL, 29 }, { SDL_SCANCODE_RCTRL, 29 }, { SDL_SCANCODE_SEMICOLON, 39 }, { SDL_SCANCODE_APOSTROPHE, 40 }, { SDL_SCANCODE_GRAVE, 41 },
         { SDL_SCANCODE_LSHIFT, 42 }, { SDL_SCANCODE_BACKSLASH, 43 }, { SDL_SCANCODE_COMMA, 51 }, { SDL_SCANCODE_PERIOD, 52 }, { SDL_SCANCODE_SLASH, 53 },
@@ -225,20 +163,6 @@ static uint8_t pc_key(SDL_Scancode k)
     for (int i = 0; i < 2; i++) if (k >= runs[i].sdl && k < (unsigned)runs[i].sdl + runs[i].n) return runs[i].pc + (k - runs[i].sdl);
     for (size_t i = 0; i < sizeof keys / sizeof *keys; i++) if (keys[i].sdl == k) return keys[i].pc;
     return 0;
-}
-
-/* six buttons on the keyboard, if the key is not one that is chosen in the game: U I O and J K L for player 1,
-   R T Y and F G H for player 2 */
-static uint8_t six_keys[2];
-static void six_key(SDL_Scancode k, int down)
-{
-    static const SDL_Scancode keys[2][6] = {
-        { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L },
-        { SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H } };
-    for (int i = 0; i < 6; i++) if (down && (V8(KEYS_1 + i * 2) == pc_key(k) || V8(KEYS_2 + i * 2) == pc_key(k))) return;
-    for (int n = 0; n < 2; n++) for (int i = 0; i < 6; i++) if (keys[n][i] == k) {
-        if (down) six_keys[n] |= 1 << i; else six_keys[n] &= ~(1 << i);
-    }
 }
 
 /* what holds each key down: a bit for the keyboard, and one for each gamepad */
@@ -265,36 +189,16 @@ static void key_repeat(void)
     repeat_in = REPEAT_NEXT;
 }
 
-static void all_up(int who) { if (who & 1) six_keys[0] = six_keys[1] = 0; for (int i = 1; i < 128; i++) if (held[i] & who) key(i, who, 0); }
+static void all_up(int who) { for (int i = 1; i < 128; i++) if (held[i] & who) key(i, who, 0); }
 
 /* ---- gamepads ---- */
 /* The first plays as player 1's keys, whatever they are set to in the game, and the second as player 2's */
+#define KEYS_1 0x2F1E                           /* six pairs: a key, and what it does */
+#define KEYS_2 0x2F2A
 enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, BUTTON_1 = 0x20, BUTTON_2 = 0x40 };
+#define QUESTION_ANSWERED V8(0x4E3E)
 
-static struct { SDL_GameController *c; } pad[2];
-/* what plays with a player's keys: the gamepads and the touch screen. let_go: what closed the menu is not for the
-   game */
-static struct { uint8_t now[128], six; int let_go; } source[3];
-#define TOUCH_SCREEN 2
-
-static void source_up(int n) { all_up(2 << n); memset(source[n].now, 0, sizeof source[n].now); source[n].six = 0; }
-
-/* source n does this for the player */
-static void play(int n, int player, int what, int six_now, int start, int back)
-{
-    uint8_t now[128] = { 0 };
-    for (int i = 0; i < 6; i++) {
-        const uint16_t k = (player ? KEYS_2 : KEYS_1) + i * 2;
-        if (what & V8(k + 1)) now[V8(k) & 0x7F] = 1;
-    }
-    if (source[n].let_go) { if (what || six_now || start || back) return; source[n].let_go = 0; }
-    source[n].six = six_now;
-    if (start) now[0x1C] = 1;                   /* Enter */
-    if (back) now[0x01] = 1;                    /* Esc */
-    for (int i = 1; i < 128; i++) if (now[i] != source[n].now[i]) key(i, 2 << n, now[i]);
-    memcpy(source[n].now, now, sizeof now);
-    question_answered = 0xFF;                   /* it wants a word typed, which these cannot */
-}
+static struct { SDL_GameController *c; uint8_t now[128]; } pad[2];
 
 static void pads_find(void)
 {
@@ -309,144 +213,48 @@ static void pads_read(void)
     for (int n = 0; n < 2; n++) {
         SDL_GameController *c = pad[n].c;
         if (!c) continue;
-        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; source_up(n); continue; }
+        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; all_up(2 << n); memset(pad[n].now, 0, 128); continue; }
 #define B(b) SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_##b)
         const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
-        int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) | (B(DPAD_RIGHT) || x > far ? RIGHT : 0);
-        int six_now = 0;
-        const uint8_t down[PAD_BUTTONS] = { [PAD_BX] = B(X), [PAD_BY] = B(Y), [PAD_BA] = B(A), [PAD_BB] = B(B), [PAD_LB] = B(LEFTSHOULDER), [PAD_RB] = B(RIGHTSHOULDER),
-            [PAD_LT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > far, [PAD_RT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far };
-        for (int i = 0; i < PAD_BUTTONS; i++) {
-            const int does = pad_does[n][!!extras.six][i];
-            if (!down[i] || !does) continue;
-            if (extras.six) six_now |= 1 << (does - 1); else what |= does == 1 ? BUTTON_1 : BUTTON_2;
+        const int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) |
+            (B(DPAD_RIGHT) || x > far ? RIGHT : 0) | (B(X) || B(Y) ? BUTTON_1 : 0) | (B(A) || B(B) ? BUTTON_2 : 0);
+        uint8_t now[128] = { 0 };
+        for (int i = 0; i < 6; i++) {
+            const uint16_t k = (n ? KEYS_2 : KEYS_1) + i * 2;
+            if (what & V8(k + 1)) now[V8(k) & 0x7F] = 1;
         }
-        play(n, n, what, six_now, B(START), B(BACK));
+        if (B(START)) now[0x1C] = 1;            /* Enter */
+        if (B(BACK)) now[0x01] = 1;             /* Esc */
 #undef B
+        for (int i = 1; i < 128; i++) if (now[i] != pad[n].now[i]) key(i, 2 << n, now[i]);
+        memcpy(pad[n].now, now, sizeof now);
+        QUESTION_ANSWERED = 0xFF;               /* it wants a word typed, which a gamepad cannot */
     }
-    if (touch_shown) {
-        const Touch t = touch_now();
-        play(TOUCH_SCREEN, 0, t.what & 0xFF, t.six, t.what & TOUCH_START, t.what & TOUCH_BACK);
-    }
-}
-
-/* a hit: the one hit feels it, the one who did it a little, and a hard one shakes the picture */
-#define SHAKE_FRAMES 12
-#define HARD 17                                 /* health: a light one takes 8, a heavy one 17, and more at the higher levels */
-static void hit(int player, int points, int left)
-{
-    if (extras.shake && (points >= HARD || !left)) shakes = SHAKE_FRAMES;
-    if (extras.rumble) for (int n = 0; n < 2; n++) {
-        int force = 0x3000 + points * 0x0900;
-        if (!left) force = 0xFFFF;
-        if (n != player) force /= 3;
-        if (force > 0xFFFF) force = 0xFFFF;
-        if (pad[n].c) SDL_GameControllerRumble(pad[n].c, (Uint16)force, (Uint16)(force / 2), left ? 100 + points * 10 : 500);
-    }
-}
-
-/* ---- the extras' menu ---- */
-static void menu_switch(void)
-{
-    menu_open = !menu_open;
-    all_up(1);
-    touch_none();
-    for (int n = 0; n < 3; n++) { source_up(n); source[n].let_go = 1; }
-    pic.again = 1;
-}
-
-static int menu_event(const SDL_Event *e)
-{
-    int what = 0;
-    if (e->type == SDL_KEYDOWN) switch (e->key.keysym.scancode) {
-        case SDL_SCANCODE_UP: what = MENU_UP; break;
-        case SDL_SCANCODE_DOWN: what = MENU_DOWN; break;
-        case SDL_SCANCODE_LEFT: what = MENU_LEFT; break;
-        case SDL_SCANCODE_RIGHT: what = MENU_RIGHT; break;
-        case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE: what = MENU_OK; break;
-        case SDL_SCANCODE_ESCAPE: what = MENU_BACK; break;
-        default: break;
-    }
-    if (e->type == SDL_CONTROLLERBUTTONDOWN) switch (e->cbutton.button) {
-        case SDL_CONTROLLER_BUTTON_DPAD_UP: what = MENU_UP; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: what = MENU_DOWN; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: what = MENU_LEFT; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: what = MENU_RIGHT; break;
-        case SDL_CONTROLLER_BUTTON_A: what = MENU_OK; break;
-        case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: what = MENU_BACK; break;
-        default: break;
-    }
-    if (what) { menu_key(what); pic.again = 1; }
-    return what;
-}
-
-/* ---- saved fights ---- */
-static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); pic.again = 1; }
-
-static void fights(void)
-{
-    const int asked = menu_asks;
-    menu_asks = 0;
-    if (!asked) return;
-    pic.again = 1;
-    if (asked == ASK_SAVE) {
-        if (state_can_save()) state_save(fight_slot); else menu_say("ONLY IN A FIGHT");
-        return;
-    }
-    all_up(1);
-    for (int n = 0; n < 3; n++) source_up(n);
-    if (!set_up || !state_load(fight_slot)) { menu_say(set_up ? "NOTHING TO LOAD" : "NOT YET"); return; }
-    audio_again();
-    repeats = 0;
-    shakes = 0;
-    menu_say("LOADED");
-    longjmp(done, 3);                           /* out of whatever the game was doing */
 }
 
 /* ---- each frame ---- */
 static void events(void)
 {
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if ((e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode == SDL_SCANCODE_F12) ||
-            (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) { menu_switch(); continue; }
-        if (touch_event(&e)) { menu_switch(); continue; }
-        if (touch_shown && !game_typing && ((e.type == SDL_KEYDOWN && e.key.keysym.scancode != SDL_SCANCODE_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)) { touch_shown = 0; touch_none(); source_up(TOUCH_SCREEN); pic.again = 1; }
-        if (menu_open && menu_event(&e)) continue;
-        if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F7 || e.key.keysym.scancode == SDL_SCANCODE_F8)) {
-            if (!e.key.repeat && !menu_open) menu_asks = e.key.keysym.scancode == SDL_SCANCODE_F7 ? ASK_SAVE : ASK_LOAD;
-            continue;
-        }
-        switch (e.type) {
-        case SDL_QUIT: longjmp(done, 1);
-        case SDL_APP_WILLENTERBACKGROUND: save(); save_options(); break;    /* Android may end it there */
-        case SDL_WINDOWEVENT:
-            pic.again = 1;
-            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) all_up(1);
-            break;
-        case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: pic.again = 1; pic.w = 0; break;
-        case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: pads_read(); pads_find(); break;
-        case SDL_KEYDOWN:
-            if (e.key.repeat) break;
-            if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
-            if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
-            if (!menu_open) { key(pc_key(e.key.keysym.scancode), 1, 1); six_key(e.key.keysym.scancode, 1); }
-            break;
-        case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); six_key(e.key.keysym.scancode, 0); break;
-        }
+    while (SDL_PollEvent(&e)) switch (e.type) {
+    case SDL_QUIT: longjmp(done, 1);
+    case SDL_WINDOWEVENT:
+        pic.again = 1;
+        if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) all_up(1);
+        break;
+    case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: pic.again = 1; pic.w = 0; break;
+    case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: pads_read(); pads_find(); break;
+    case SDL_KEYDOWN:
+        if (e.key.repeat) break;
+        if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
+        if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
+        key(pc_key(e.key.keysym.scancode), 1, 1);
+        break;
+    case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); break;
     }
-    if (menu_open) return;
     pads_read();
     key_repeat();
-    if (game_typing && touch_shown && !SDL_IsTextInputActive()) SDL_StartTextInput();       /* the screen's keyboard */
-    else if (!game_typing && SDL_IsTextInputActive()) SDL_StopTextInput();
-    six.on = extras.six;
-    training = (uint8_t)extras.training;
-    boss.wanted = (uint8_t)extras.bosses;
-    for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }
-
-static int late;                                /* by more than a frame: a screen of 60 Hz can hold each picture back */
 
 /* wait until the next frame is due */
 static void pace(void)
@@ -454,9 +262,7 @@ static void pace(void)
     static uint64_t due;
     const uint64_t second = SDL_GetPerformanceFrequency();
     uint64_t now = SDL_GetPerformanceCounter();
-    const uint64_t frame = (uint64_t)(second / FRAME_RATE * 100 / extras.speed);
-    due += frame;
-    late = now > due + frame;
+    due += (uint64_t)(second / FRAME_RATE);
     if (now > due + second / 10) due = now;     /* it was held up: do not hurry after it */
     for (; now < due; now = SDL_GetPerformanceCounter()) {
         const uint64_t ms = (due - now) * 1000 / second;
@@ -467,45 +273,31 @@ static void pace(void)
 #define AUDIO_AHEAD (AUDIO_RATE / 20)           /* samples waiting to be played */
 static void sound(void)
 {
-    static int16_t b[AUDIO_MOST * 2];
-    audio_music = extras.music / 10.0;
-    audio_effects = extras.effects / 10.0;
-    const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 4);
+    static int16_t b[8192];
+    const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 2);
     /* the sound card's clock is not the PC's, so make a very little more or less */
     double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
     off = off > 1 ? 1 : off < -1 ? -1 : off;
-    const int n = audio_take(b, AUDIO_MOST, (1 + off * 0.005) * 100 / extras.speed);      /* the notes keep their pitch */
+    const int n = audio_take(b, 8192, 1 + off * 0.005);
     if (!audio || waiting > AUDIO_AHEAD * 4) return;
-    if (!waiting) { static const int16_t none[AUDIO_AHEAD * 2]; SDL_QueueAudio(audio, none, sizeof none / 2); }
-    SDL_QueueAudio(audio, b, n * 4);
+    if (!waiting) { static const int16_t none[AUDIO_AHEAD]; SDL_QueueAudio(audio, none, sizeof none / 2); }
+    SDL_QueueAudio(audio, b, n * 2);
 }
 
 static void on_frame(void)
 {
-    if (in_attract == 0xFF) set_up = 1;
-    static int left_out;
-    if (shakes) shakes--;
-    if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
+    if (IN_ATTRACT == 0xFF) set_up = 1;
+    show();
     sound();
     pace();
     events();
-    while (menu_open) { show(); pace(); events(); }     /* the game stands still */
-    if (menu_said()) pic.again = 1;
-    fights();
 }
 
 /* ---- the start ---- */
 int main(int argc, char **argv)
 {
     const char *asked = NULL;
-    const char *deck = SDL_getenv("SteamDeck");         /* 1 on one */
-    int full = deck && !strcmp(deck, "1");
-#ifdef __ANDROID__
-    full = 1;
-    touch_shown = 1;
-    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
-#endif
+    int full = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--full")) full = 1;
         else if (argv[i][0] != '-' && !asked) asked = argv[i];
@@ -524,13 +316,12 @@ int main(int argc, char **argv)
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!renderer) stop(SDL_GetError());
     if (full) SDL_ShowCursor(SDL_DISABLE);
-    const SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 2, .samples = 512 };
+    const SDL_AudioSpec want = { .freq = AUDIO_RATE, .format = AUDIO_S16SYS, .channels = 1, .samples = 512 };
     audio = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (audio) SDL_PauseAudioDevice(audio, 0);
     else fprintf(stderr, "no sound: %s\n", SDL_GetError());
 
     save_dir = SDL_GetPrefPath("", "sf2dosdecomp");
-    extras_load(save_dir);
     eng_machine_init(game);
     eng_m.no_ems = 1;
     eng_dos_saves(save_dir);
@@ -538,19 +329,11 @@ int main(int argc, char **argv)
     eng_dos_print = print;
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
     lift_init(LIFT_C);
-    find_soundfont();
     audio_begin();
-    smooth_begin();
-    on_hit = hit;
     pads_find();
     eng_clock_on_frame(on_frame);
     lift_on_exit(&done);
-    if (save_dir) state_begin(save_dir);
-    state_saved = saved;
-    switch (setjmp(done)) {
-    case 0: while (eng_clock_run_frame()) {} break;
-    case 3: state_go_on(); break;               /* it leaves by the others */
-    }
+    if (!setjmp(done)) while (eng_clock_run_frame()) {}
     save();
     if (!eng_m.exited) save_options();
     else if (!strstr(said, "Thank you for playing")) stop(said);
