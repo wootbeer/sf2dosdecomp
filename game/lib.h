@@ -69,6 +69,7 @@ void gfx_wait_retrace(void);
 
 /* the palette: count colours from first on */
 void pal_load(uint16_t res, uint16_t first, uint16_t count);
+void pal_load_once(uint16_t res, uint16_t first, uint16_t count);         /* and let go of it */
 void pal_show(uint8_t first, uint16_t count), pal_show_all(void);
 void pal_grey(uint16_t first, uint16_t count);
 void pal_dim(uint16_t first, uint16_t count, uint8_t percent);          /* of the kept ones' brightness */

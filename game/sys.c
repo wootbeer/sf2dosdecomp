@@ -513,7 +513,7 @@ static uint16_t stick_count(void)
 
 // @lift 2C86 near junk ax bx cx dx bp zf
 /* measure where the stick si is. Carry: it is not there */
-void stick_read(void)
+void regs_stick_read(void)
 {
     const uint16_t f = cpu.flags;
     const uint8_t lines = V8(si) & 0xF, line_x = V8(si + 1), line_y = V8(si + 2);
@@ -553,7 +553,7 @@ void stick_begin(void)
     for (int i = 0; i < 2; i++) {
         si = i ? STICK_2 : STICK_1;
         gfx_wait_retrace();
-        stick_read();
+        regs_stick_read();
         if (get_cf()) continue;
         joysticks |= 1 << i;
         regs_stick_centre();
@@ -567,7 +567,7 @@ void stick_tick(void)
     const int i = stick_turn & 1;
     if (joysticks & 3 && sticks_on == 0xFF && joysticks & 1 << i) {
         si = i ? STICK_2 : STICK_1;
-        stick_read();
+        regs_stick_read();
         regs_stick_place();
         regs_stick_bits();
     }
@@ -609,3 +609,5 @@ void game_start(void)
     game_end();
     ax = 0x4C00; dos_int(0x21);
 }
+
+int stick_read(Stick *s) { const Cpu keep = cpu; si = address_of(s); regs_stick_read(); const int there = !get_cf(); cpu = keep; return there; }

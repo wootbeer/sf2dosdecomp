@@ -29,14 +29,13 @@ void ai_range(void)
 
 // @lift 08D8 near junk flags
 /* al: entry bx of table ax/2 in the information on the object si's fighter (_aiGetInfo) */
-void ai_info(void)
+void ai_info(void) { const Cpu keep = cpu; const uint8_t v = fighter_info(obj8(OBJ_FIGHTER), ax, bx); cpu = keep; al = v; }
+
+uint8_t fighter_info(uint8_t fighter, uint16_t table, uint8_t n)
 {
-    uint16_t s = si, e = es;
-    si = fighter_ai(obj8(OBJ_FIGHTER));
-    regs_res_open();
-    al = M8(es, bx + M16(es, ax));
-    regs_res_close();
-    si = s; es = e;
+    const uint16_t info = res_open(fighter_ai(fighter)), v = M8(info, M16(info, table) + n);
+    res_close(fighter_ai(fighter));
+    return v;
 }
 
 // @lift 073A near

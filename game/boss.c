@@ -1,6 +1,4 @@
 /* boss.c - an extra: what the four bosses need to be played (boss.h) */
-#include "x86.h"
-#include "fight.h"
 #include "gme.h"
 #include "boss.h"
 #include <string.h>
@@ -21,7 +19,7 @@ static const uint8_t MOVES[4][3][6] = {
 };
 #define BOSS_THROW 0x2C                 /* Vega and M. Bison have one */
 
-static int number(uint8_t f) { return (f - 0x10) >> 1; }
+static int number(uint8_t f) { return (f - BALROG) >> 1; }
 
 uint8_t boss_move(uint8_t f, int state, int kick, int strength, int near)
 {
@@ -45,13 +43,13 @@ static const uint8_t
     RISE_PUNCH_2[] = { 0, 0, UP_TO(FORWARDS), UP_TO(DOWN), UP_TO(FORWARDS), UP_TO(PUNCH), 0, 0 };
 
 static const struct { uint8_t f, move; const uint8_t *steps; } SPECIALS[] = {
-    { 0x10, 0x34, CHARGE_ANY },         /* the dash */
-    { 0x12, 0x34, CHARGE_UP_KICK },     /* the climb and dive */
-    { 0x14, 0x34, ROLL_PUNCH },         /* the high shot */
-    { 0x14, 0x36, ROLL_KICK },          /* the low one */
-    { 0x14, 0x35, RISE_PUNCH }, { 0x14, 0x35, RISE_PUNCH_2 },
-    { 0x16, 0x34, CHARGE_PUNCH },       /* the burning dive */
-    { 0x16, 0x35, CHARGE_KICK },        /* the somersault kick */
+    { BALROG, 0x34, CHARGE_ANY },         /* the dash */
+    { VEGA, 0x34, CHARGE_UP_KICK },     /* the climb and dive */
+    { SAGAT, 0x34, ROLL_PUNCH },         /* the high shot */
+    { SAGAT, 0x36, ROLL_KICK },          /* the low one */
+    { SAGAT, 0x35, RISE_PUNCH }, { SAGAT, 0x35, RISE_PUNCH_2 },
+    { M_BISON, 0x34, CHARGE_PUNCH },       /* the burning dive */
+    { M_BISON, 0x35, CHARGE_KICK },        /* the somersault kick */
 };
 
 uint8_t boss_special(uint8_t f, int n)
@@ -65,11 +63,11 @@ uint8_t boss_special(uint8_t f, int n)
 uint8_t boss_damage(uint8_t f, uint8_t move)
 {
     static const struct { uint8_t f, move, points; } DAMAGE[] = {
-        { 0x10, 0x03, 0x08 }, { 0x10, 0x0B, 0x08 }, { 0x10, 0x02, 0x11 }, { 0x10, 0x08, 0x11 }, { 0x10, 0x0A, 0x11 }, { 0x10, 0x34, 0x11 },
-        { 0x12, 0x05, 0x08 }, { 0x12, 0x21, 0x0A }, { 0x12, 0x10, 0x11 }, { 0x12, 0x34, 0x11 },
-        { 0x14, 0x00, 0x0A }, { 0x14, 0x09, 0x0A }, { 0x14, 0x12, 0x08 }, { 0x14, 0x21, 0x0A }, { 0x14, 0x08, 0x11 }, { 0x14, 0x10, 0x11 },
-        { 0x14, 0x20, 0x11 }, { 0x14, 0x34, 0x08 }, { 0x14, 0x36, 0x08 }, { 0x14, 0x35, 0x13 },
-        { 0x16, 0x00, 0x0A }, { 0x16, 0x08, 0x0A }, { 0x16, 0x21, 0x0A }, { 0x16, 0x09, 0x11 }, { 0x16, 0x20, 0x11 }, { 0x16, 0x34, 0x11 },
+        { BALROG, 0x03, 0x08 }, { BALROG, 0x0B, 0x08 }, { BALROG, 0x02, 0x11 }, { BALROG, 0x08, 0x11 }, { BALROG, 0x0A, 0x11 }, { BALROG, 0x34, 0x11 },
+        { VEGA, 0x05, 0x08 }, { VEGA, 0x21, 0x0A }, { VEGA, 0x10, 0x11 }, { VEGA, 0x34, 0x11 },
+        { SAGAT, 0x00, 0x0A }, { SAGAT, 0x09, 0x0A }, { SAGAT, 0x12, 0x08 }, { SAGAT, 0x21, 0x0A }, { SAGAT, 0x08, 0x11 }, { SAGAT, 0x10, 0x11 },
+        { SAGAT, 0x20, 0x11 }, { SAGAT, 0x34, 0x08 }, { SAGAT, 0x36, 0x08 }, { SAGAT, 0x35, 0x13 },
+        { M_BISON, 0x00, 0x0A }, { M_BISON, 0x08, 0x0A }, { M_BISON, 0x21, 0x0A }, { M_BISON, 0x09, 0x11 }, { M_BISON, 0x20, 0x11 }, { M_BISON, 0x34, 0x11 },
     };
     if (move == BOSS_THROW) return 0x19;
     for (unsigned i = 0; i < sizeof DAMAGE / sizeof *DAMAGE; i++) if (DAMAGE[i].f == f && DAMAGE[i].move == move) return DAMAGE[i].points;
@@ -100,20 +98,25 @@ static void face_make(uint8_t f, int x, int y, int size)
 {
     static uint8_t pixels[LARGE * LARGE];
     uint8_t own[48], map[432];
-    si = PAL_SELECMAP; regs_res_open(); for (int i = 0; i < 432; i++) map[i] = M8(es, i); si = PAL_SELECMAP; regs_res_close();
-    si = V16(FACE_PALETTES + f); regs_res_open(); for (int i = 0; i < 48; i++) own[i] = M8(es, i); si = V16(FACE_PALETTES + f); regs_res_close();
-    si = V16(LARGE_FACES + f);
-    regs_res_open();
-    const int wide = M8(es, 0), high = M8(es, 1);
+    uint16_t seg = res_open(PAL_SELECMAP);
+    for (int i = 0; i < 432; i++) map[i] = M8(seg, i);
+    res_close(PAL_SELECMAP);
+    seg = res_open(V16(FACE_PALETTES + f));
+    for (int i = 0; i < 48; i++) own[i] = M8(seg, i);
+    res_close(V16(FACE_PALETTES + f));
+    seg = res_open(V16(LARGE_FACES + f));
+    const int wide = M8(seg, 0), high = M8(seg, 1);
     memset(pixels, 0, sizeof pixels);
-    for (int at = 0, from = 2; at < wide * high;) {
-        const uint8_t two = M8(es, from++);
-        if (!two) { at += M8(es, from++) * 2; continue; }
-        if (at / wide < LARGE && at % wide + 1 < LARGE) { uint8_t *p = pixels + at / wide * LARGE + at % wide; p[0] = two >> 4; p[1] = two & 15; }
+    for (int at = 0, from = 2; at < wide * high;) {     /* as obj_unpack in spr.c */
+        const uint8_t two = M8(seg, from++);
+        if (!two) { at += M8(seg, from++) * 2; continue; }
+        if (at / wide < LARGE && at % wide + 1 < LARGE) {
+            uint8_t *p = pixels + at / wide * LARGE + at % wide;
+            p[0] = two >> 4; p[1] = two & 15;
+        }
         at += 2;
     }
-    si = V16(LARGE_FACES + f);
-    regs_res_close();
+    res_close(V16(LARGE_FACES + f));
     uint8_t *to = faces[number(f)][0], *grey = faces[number(f)][1];
     for (int v = 0; v < FACE; v++) for (int u = 0; u < FACE; u++, to++, grey++) {
         if (!u || !v || u == FACE - 1 || v == FACE - 1) { *to = *grey = FRAME_COLOUR; continue; }
@@ -133,31 +136,22 @@ void boss_faces_make(void)
 {
     static int made;
     if (made) return;
-    Cpu keep = cpu;
-    face_make(0x10, 28, 18, 76);
-    face_make(0x12, 6, 26, 72);
-    face_make(0x14, 14, 22, 80);
-    face_make(0x16, 20, 24, 88);
-    cpu = keep;
+    face_make(BALROG, 28, 18, 76);
+    face_make(VEGA, 6, 26, 72);
+    face_make(SAGAT, 14, 22, 80);
+    face_make(M_BISON, 20, 24, 88);
     made = 1;
 }
 
 void boss_face_draw(uint8_t f, int grey, int x, int y)
 {
-    Cpu keep = cpu;
-    dx = 0; ax = FACE * FACE;
-    regs_mem_alloc_evict();
-    if (!get_cf()) {
-        const uint16_t block = ax;
-        es = block; regs_mem_lock();
-        const uint16_t at = es;
-        for (int i = 0; i < FACE * FACE; i++) SET8(at, i, faces[number(f)][grey][i]);
-        es = at; si = 0; ax = FACE; bx = FACE; cx = x; dx = y;
-        regs_gfx_draw_solid();
-        es = block; regs_mem_unlock();
-        es = block; regs_mem_free();
-    }
-    cpu = keep;
+    const uint16_t block = mem_alloc_evict(FACE * FACE);
+    if (!block) return;
+    const uint16_t seg = mem_lock(block);
+    for (int i = 0; i < FACE * FACE; i++) SET8(seg, i, faces[number(f)][grey][i]);
+    gfx_draw_solid(seg, 0, x, y, FACE, FACE);
+    mem_unlock(block, CHANGED);
+    mem_free(block);
 }
 
 /* ---- the ending ---- */
@@ -166,20 +160,14 @@ void boss_face_draw(uint8_t f, int grey, int x, int y)
 void boss_ending(uint8_t f)
 {
     music_back();
-    al = 5;
-    music_play();
+    music_play(5);
     for (int i = 0; i < 2; i++) {
         fade_out();
         screen_clear();
-        bl = f; di = LARGE_FACES; ax = 4; bp = 0x3030; cx = 96; dx = 8;
-        set_cf(0);
-        select_face();
+        select_face(f, LARGE_FACES, 96, 8, 0x3030, OBJ_FLIP_X, 0);
         gfx_show();
         fade_in();
-        si = winner_text(f, i);
-        bx = 26; cx = 1; dx = 144;
-        type_text();
-        ax = 5;
-        pause_for();
+        type_text(winner_text(f, i), 1, 144, 26);
+        pause_for(5);
     }
 }

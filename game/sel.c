@@ -1,7 +1,9 @@
-/* sel.c - choosing the fighters: the map, the faces and the plane, and the picture before a bout */
-#include "x86.h"
-#include "fight.h"
-#include "gme.h"
+/* sel.c - choosing the fighters: the map, the faces and the plane, and the picture before a bout.
+ *
+ * One player chooses on a map, and the opponent is found. Two choose on a list, and then the stage and how good
+ * each is. A place is one of the small faces: 0 to 7 the fighters, 8 to 11 the bosses */
+#include "memory.h"
+#include "sel.h"
 #include "boss.h"
 
 #define picks_stage V8(0x4516)          /* FFh: now the stage is chosen */
@@ -10,54 +12,43 @@
 #define before_2 V8(0x4518)
 #define choosers V8(0x451B)             /* who may choose: 1, 2 or both */
 #define marked V8(0x451C)
-#define opponent V8(0x451F)             /* the computer's place among the faces */
-#define stage_picked V16(0x4520)        /* times 2 */
-#define stage_picked_low V8(0x4520)
-#define before_both V16(0x4518)
-#define BEHIND_1 0x43C2                 /* where behind_1 and behind_2 are */
-#define BEHIND_2 0x43C4
-#define CURSOR_MOVES 0x4494             /* a routine for each direction */
-#define plane_sprite(way) V16(0x43CE + (way) * 2)       /* 8 */
+#define opponent V8(0x451F)             /* the computer's place */
+#define stage_picked V8(0x4520)         /* times 2 */
+#define fighter_at(place) V8(0x44B4 + (place))
+#define is_beaten(place) (V8(OPPONENTS_BEATEN + (place)) == 0xFF)
+#define on_list (for_two == 0xFF)       /* two choose */
+#define flag_sprite(f) V16(0x4448 + (f))
+#define FLAG_FILES 0x4448
+#define small_face(f) V16(0x4464 + (f)) /* resources */
+#define small_face_grey(f) V16(0x447C + (f))
+#define large_face_sprite(f) V16(LARGE_FACES + (f))
+#define face_palette(f) V16(FACE_PALETTES + (f))
+/* texts */
 #define TEXT_1UP 0x4537
 #define TEXT_2UP 0x453A
 #define TEXT_SELECT 0x453D              /* PLAYER SELECT */
 #define TEXT_STAGE 0x459A
 /* routines of objects */
 #define CURSOR_RUN 0x9185
-#define MARK_RUN 0x8D9C
+#define MARK_RUN 0x8D9C                 /* it does nothing */
 #define PLANE_RUN 0x8D20
-/* a cursor on the faces */
-#define CURSOR_1 0x4523
-#define CURSOR_2 0x4527
-#define c_fighter(c) V8(c)
-#define c_at(c) V8((c) + 1)             /* FFh: not there */
-#define c_drawn(c) V8((c) + 2)          /* the large face there now */
-#define c_picks(c) V8((c) + 3)          /* FFh, then 0: chosen */
-#define fighter_at(place) V8(0x44B4 + (place))  /* times 2 */
-#define is_beaten(place) (V8(OPPONENTS_BEATEN + (place)) == 0xFF)
-#define FLAG_FILES 0x4448
-#define SMALL_FACES 0x4464
-#define SMALL_FACES_GREY 0x447C
-#define map_place(f) (0x44E4 + (f) * 2) /* 4 bytes: x, y, and what to add to each */
-#define small_face_x(place) V8(0x44CC + (place) * 2)
-#define small_face_y(place) V8(0x44CD + (place) * 2)
-#define behind_1 V16(0x43C2)            /* segments: what is behind the large faces */
-#define behind_2 V16(0x43C4)
+
+enum { FACE = 32, LARGE_WIDE = 88, LARGE_HIGH = 112 };
+enum { COLOURS_1 = 0x30, COLOURS_2 = 0x40, COLOURS_PLANE = 0x50, COLOURS_FLAG = 0x60, COLOURS_FLAG_GREY = 0x70 };
 
 // @lift 893F near junk ax cx di es flags
-/* nobody is beaten yet */
 void select_reset(void)
 {
     for (int i = 0; i < 12; i++) V8(OPPONENTS_BEATEN + i) = 0;
     faces_open = 8;
 }
 
-/* ---- the small faces ---- */
+/* ---- where the small faces are ---- */
 
 /* with the bosses (boss.h) there are 12: in a third row, or, where the map leaves no room below, in two more
  * columns on the side of the other player's large face. The column and row of a place, and back */
-static int bosses_beside(void) { return for_two != 0xFF; }
-static int left_of_faces(void) { return bosses_beside() && c_at(CURSOR_1) == 0xFF ? 2 : 0; }
+static int bosses_beside(void) { return !on_list; }
+static int left_of_faces(void) { return bosses_beside() && cursor_1->at == NOWHERE ? 2 : 0; }
 static void place_to_grid(int place, int *column, int *row)
 {
     *column = place % 4 + left_of_faces();
@@ -68,650 +59,518 @@ static void place_to_grid(int place, int *column, int *row)
 }
 static int grid_to_place(int column, int row)
 {
-    for (int i = 0; i < 12; i++) { int c, r; place_to_grid(i, &c, &r); if (c == column && r == row) return i; }
+    for (int i = 0; i < 12; i++) {
+        int c, r;
+        place_to_grid(i, &c, &r);
+        if (c == column && r == row) return i;
+    }
     return -1;
 }
-static int face_x(int place) { int c, r; if (!boss.on) return small_face_x(place); place_to_grid(place, &c, &r); return c * 32 - (left_of_faces() ? 64 : 0); }
-static int face_y(int place) { int c, r; if (!boss.on) return small_face_y(place); place_to_grid(place, &c, &r); return r * 32 - (bosses_beside() ? 0 : 8); }
 
-/* al: the place next to al. It steps over the other player's cursor, if they may not have the same fighter */
-static void cursor_step(uint8_t way, uint8_t others)
+uint16_t small_faces_x(void) { return 96; }
+uint16_t small_faces_y(void) { return on_list ? 32 : 132; }
+
+static uint16_t face_x(int place)
 {
     int c, r;
-    place_to_grid(al, &c, &r);
-    const int dc = way == 4 ? -1 : way == 8, dr = way == 1 ? -1 : way == 2;
-    int to = grid_to_place(c + dc, r + dr);
-    if (to == others && same_fighters != 0xFF) to = grid_to_place(c + dc * 2, r + dr * 2);
-    if (to >= 0) al = to;
+    if (!boss.on) return small_faces_x() + V8(0x44CC + place * 2);
+    place_to_grid(place, &c, &r);
+    return small_faces_x() + (c - left_of_faces()) * FACE;
 }
 
-// @lift 90E9 near junk flags
-/* where the first is: cx, dx, and al: how many there are */
-void small_faces_place(void)
+static uint16_t face_y(int place)
 {
-    ax = 8;
-    cx = 96;
-    dx = for_two == 0xFF ? 32 : 132;
+    int c, r;
+    if (!boss.on) return small_faces_y() + V8(0x44CD + place * 2);
+    place_to_grid(place, &c, &r);
+    return small_faces_y() + r * FACE - (bosses_beside() ? 0 : 8);
 }
 
-// @lift 8EC0 near junk ax bx cx dx si di bp flags
+/* ---- the small faces ---- */
+
+static void draw_face(int place, int grey)
+{
+    const uint8_t f = fighter_at(place);
+    if (boss.on && IS_BOSS(f)) boss_face_draw(f, grey, face_x(place), face_y(place));
+    else gfx_draw_res(grey ? small_face_grey(f) : small_face(f), face_x(place), face_y(place), FACE, FACE);
+}
+
 void small_faces_draw(void)
 {
-    small_faces_place();
-    const uint16_t x = cx, y = dx;
-    for (int i = 0; i < (boss.on ? 12 : 8); i++) {
-        const uint8_t f = fighter_at(i);
-        const int grey = goes_on == 0xFF && i == marked ? i != c_at(CURSOR_1) && i != c_at(CURSOR_2) : is_beaten(i);
-        if (IS_BOSS(f)) { boss_face_draw(f, grey, x + face_x(i), y + face_y(i)); continue; }
-        si = V16((grey ? SMALL_FACES_GREY : SMALL_FACES) + f);
-        ax = 32; bx = 32; cx = x + face_x(i); dx = y + face_y(i);
-        regs_gfx_draw_res();
-    }
+    for (int i = 0; i < (boss.on ? 12 : 8); i++)
+        draw_face(i, goes_on == 0xFF && i == marked ? i != cursor_1->at && i != cursor_2->at : is_beaten(i));
 }
 
-// @lift 8F1E near junk flags
-/* one of them, the place bl, with its colours if carry is set */
-void small_face_draw(void)
+/* one of them again. It is grey if he is beaten, but not where a cursor is */
+void small_face_draw(uint8_t place, int coloured)
 {
-    if (bl == 0xFF) { bl = 0; return; }
-    Cpu keep = cpu;
-    const int colours = get_cf();
-    const uint8_t place = bl, f = fighter_at(place);
-    small_faces_place();
-    if (boss.on && IS_BOSS(f)) boss_face_draw(f, !colours && is_beaten(place), cx + face_x(place), dx + face_y(place));
-    else {
-        si = V16((!colours && is_beaten(place) ? SMALL_FACES_GREY : SMALL_FACES) + f);
-        ax = 32; bx = 32; cx += face_x(place); dx += face_y(place);
-        regs_gfx_draw_res();
-    }
-    cpu = keep;
+    if (place != NOWHERE) draw_face(place, !coloured && is_beaten(place));
 }
 
 /* ---- the cursors ---- */
 
-// @lift 9184 near
-/* the other directions */
-void cursor_stays(void) { }
-
-// @lift 920E near junk flags
-void cursor_up(void) { if (al >= 4) al -= 4; }
-
-// @lift 9215 near junk flags
-void cursor_down(void) { if (al < 4) al += 4; }
-
-// @lift 921C near junk flags
-void cursor_left(void) { if (al & 3) al--; }
-
-// @lift 9223 near junk ah flags
-void cursor_right(void) { if ((al & 3) != 3) al++; }
-
-// @lift 9185 near junk ax bx cx dx di bp flags
-/* a cursor's object */
-void cursor_run(void)
+/* the place next to one, in two rows of four */
+uint8_t cursor_moved(uint8_t place, uint8_t directions)
 {
-    const uint16_t c = obj16(0x20), other = c == CURSOR_1 ? CURSOR_2 : CURSOR_1;
-    const uint16_t controls = c == CURSOR_1 ? CONTROLS_1 : CONTROLS_2;
-    if (c_at(c) == 0xFF) { obj_x = -320; obj_y = -200; return; }
-    if (opponent_chosen == 0xFF && c_picks(c) == 0xFF) {
-        const uint8_t now = V8(controls + 4);
-        V8(controls + 6) &= ~8;
-        if (now != V8(controls + 5)) {
-            V8(controls + 5) = now;
-            if (now & 0xF && !(now & 0x10)) {
-                al = c_at(c);
-                bx = (now & 0x1F) * 2;
-                if (boss.on) cursor_step(now & 0xF, c_at(other));
-                else call_asm(V16(CURSOR_MOVES + bx));
-                if (same_fighters == 0xFF || al != c_at(other)) c_at(c) = al;
+    switch (directions) {
+    case CTL_UP: return place >= 4 ? place - 4 : place;
+    case CTL_DOWN: return place < 4 ? place + 4 : place;
+    case CTL_LEFT: return place & 3 ? place - 1 : place;
+    case CTL_RIGHT: return (place & 3) != 3 ? place + 1 : place;
+    default: return place;
+    }
+}
+
+/* the same with the bosses. It steps over the other player's cursor, if they may not have the same fighter */
+static uint8_t cursor_moved_12(uint8_t place, uint8_t way, uint8_t others)
+{
+    int c, r;
+    place_to_grid(place, &c, &r);
+    const int dc = way == CTL_LEFT ? -1 : way == CTL_RIGHT, dr = way == CTL_UP ? -1 : way == CTL_DOWN;
+    int to = grid_to_place(c + dc, r + dr);
+    if (to == others && same_fighters != 0xFF) to = grid_to_place(c + dc * 2, r + dr * 2);
+    return to >= 0 ? to : place;
+}
+
+/* what the object of a cursor keeps */
+#define its_cursor(o) (*(uint16_t *)(o)->own)
+
+void cursor_run(Object *o)
+{
+    const int player = its_cursor(o) != address_of(cursor_1);
+    Cursor *c = cursor_of(player), *other = cursor_of(!player);
+    Controls *controls = controls_of(player);
+    if (c->at == NOWHERE) { o->x = -320; o->y = -200; return; }
+    if (opponent_chosen == 0xFF && c->picks == 0xFF) {
+        const uint8_t now = controls->now;
+        controls->state &= ~CTL_IS_NEW;
+        if (now != controls->seen) {
+            controls->seen = now;
+            if (now & CTL_DIRECTIONS && !(now & CTL_BUTTON)) {
+                const uint8_t way = now & CTL_DIRECTIONS;
+                const uint8_t to = boss.on ? cursor_moved_12(c->at, way, other->at) : cursor_moved(c->at, way);
+                if (same_fighters == 0xFF || to != other->at) c->at = to;
             }
         }
     }
-    const uint8_t place = c_at(c);
-    c_fighter(c) = fighter_at(place);
-    small_faces_place();
-    obj_x = cx + face_x(place);
-    obj_y = dx + face_y(place) - 8;
+    c->fighter = fighter_at(c->at);
+    o->x = face_x(c->at);
+    o->y = face_y(c->at) - 8;
 }
 
-// @lift 915D near junk si di flags
-/* the cursor dx at the place cl, with the sprite bx */
-void cursor_add(void)
+void cursor_add(int player, uint8_t place, uint16_t sprite)
 {
-    di = CURSOR_RUN;
-    regs_obj_add();
-    obj_sprite = bx;
-    obj16(OBJ_COLOURS) = 0x1010;
-    obj16(0x20) = dx;
-    c_at(dx) = cl;
-    c_drawn(dx) = 0xFF;
-    c_picks(dx) = 0xFF;
-    obj16(OBJ_FLAGS) |= OBJ_SHOWN | OBJ_SMALL;
+    Object *o = obj_add(CURSOR_RUN);
+    Cursor *c = cursor_of(player);
+    o->sprite = sprite;
+    o->colours = 0x1010;
+    its_cursor(o) = address_of(c);
+    c->at = place;
+    c->drawn = NOWHERE;
+    c->picks = 0xFF;
+    o->flags |= OBJ_SHOWN | OBJ_SMALL;
 }
 
-// @lift 90FE near junk bx cx dx si di flags
-/* both, for the players al, on the fighters ch and cl, FFh for none */
-void cursors_begin(void)
+/* both, on the fighters of the last bout, or at the ends for those who play */
+void cursors_begin(const Match *m)
 {
-    const uint16_t both = cx;
-    const int same = any_face == 0xFF || opponent_chosen != 0xFF;
-    const uint8_t f1 = both >> 8, f2 = (uint8_t)both;
-    cl = same && f1 != 0xFF ? face_of(f1) : al & 1 ? 0 : 0xFF;
-    bx = SPR_PLAY1SEL; dx = CURSOR_1; cursor_add();
-    cl = same && f2 != 0xFF ? face_of(f2) : al & 2 ? 4 : 0xFF;
-    bx = SPR_PLAY2SEL; dx = CURSOR_2; cursor_add();
+    const int as_before = any_face == 0xFF || opponent_chosen != 0xFF;
+    const uint8_t first_1 = m->players & PLAYER_ONE ? 0 : NOWHERE, first_2 = m->players & PLAYER_TWO ? 4 : NOWHERE;
+    cursor_add(0, as_before && m->fighter_1 != NOBODY ? face_of(m->fighter_1) : first_1, SPR_PLAY1SEL);
+    cursor_add(1, as_before && m->fighter_2 != NOBODY ? face_of(m->fighter_2) : first_2, SPR_PLAY2SEL);
 }
 
 /* ---- the large faces ---- */
+#define behind_1 V16(0x43C2)            /* blocks: what is behind them */
+#define behind_2 V16(0x43C4)
+#define behind_of(player) (*((player) ? &behind_2 : &behind_1))
+static uint16_t large_x(int player) { return player ? 232 : 0; }
+static uint16_t large_y(void) { return on_list ? 0 : 88; }
 
-static uint16_t large_face_y(void) { return for_two == 0xFF ? 0 : 88; }
-
-// @lift 908B near junk ax bx cx dx si di bp es flags
-/* keep what is behind the large face at cx, in the segment at di (_selGrabBack) */
-void face_grab(void)
+/* keep what is behind the one at x (_selGrabBack) */
+void face_grab(uint16_t x, uint16_t *block)
 {
-    const uint16_t x = cx;
-    ax = 88 * 112; dx = 0;
-    regs_mem_alloc_evict();
-    if (get_cf()) fatal(0x9098);        /* Out of memory */
-    V16(di) = ax;
-    const uint16_t block = ax;
-    es = ax;
-    regs_mem_lock();
-    ax = 88; bx = 112; cx = x; dx = large_face_y(); si = 0;
-    regs_gfx_grab();
-    ax = block;
-    regs_mem_unlock_ax();
+    Part part;
+    *block = mem_alloc_evict(LARGE_WIDE * LARGE_HIGH);
+    if (!*block) fatal(0x9098);         /* Out of memory */
+    gfx_grab(mem_lock(*block), 0, x, large_y(), LARGE_WIDE, LARGE_HIGH, &part);
+    mem_unlock(*block, CHANGED);
 }
 
-// @lift 907D near junk ax bx cx dx si di bp es flags
 void faces_grab(void)
 {
-    cx = 0; di = BEHIND_1; face_grab();
-    cx = 232; di = BEHIND_2; face_grab();
+    uint16_t block;
+    face_grab(large_x(0), &block); behind_1 = block;
+    face_grab(large_x(1), &block); behind_2 = block;
 }
 
-// @lift 90C2 near junk es flags
 void faces_free(void)
 {
-    const uint16_t a = ax;
-    es = behind_1; regs_mem_free();
-    es = behind_2; regs_mem_free();
-    ax = a;
+    mem_free(behind_1);
+    mem_free(behind_2);
 }
 
-// @lift 8FAE near junk ax bx cx dx si es flags
-/* the large face of the cursor di at cx, its name at bx, if it has moved. bp: the colours, ax: 4 to
- * look the other way */
-void large_face(void)
+/* the face of a player's cursor and its name, if it has moved. The first looks the other way */
+void large_face(int player)
 {
-    if (c_at(di) == 0xFF || c_at(di) == c_drawn(di)) return;
-    const uint16_t flip = ax, name_x = bx, x = cx, colours = bp, c = di;
-    bx = c_drawn(c); set_cf(0); small_face_draw();
-    bx = c_at(c); set_cf(1); small_face_draw();
-    c_drawn(c) = c_at(c);
-    const uint8_t f = fighter_at(c_at(c));
-    c_fighter(c) = f;
-    const uint16_t block = colours == 0x3030 ? behind_1 : behind_2;
-    es = block;
-    regs_mem_lock();
-    ax = 88; bx = 112; cx = colours == 0x3030 ? 0 : 232; dx = large_face_y(); si = 0;
-    regs_gfx_draw_solid();
-    es = block;
-    regs_mem_unlock();
-    si = V16(FACE_PALETTES + f); bx = (uint8_t)colours; cx = 16;
-    regs_pal_load();
+    Cursor *c = cursor_of(player);
+    if (c->at == NOWHERE || c->at == c->drawn) return;
+    small_face_draw(c->drawn, 0);
+    small_face_draw(c->at, 1);
+    c->drawn = c->at;
+    const uint8_t f = c->fighter = fighter_at(c->at), colours = player ? COLOURS_2 : COLOURS_1;
+    gfx_draw_solid(mem_lock(behind_of(player)), 0, large_x(player), large_y(), LARGE_WIDE, LARGE_HIGH);
+    mem_unlock(behind_of(player), CHANGED);
+    pal_load(face_palette(f), colours, 16);
     face_colours = 0xFF;
-    ax = flip; bp = colours; cx = x; dx = for_two == 0xFF ? -24 : 88;
-    si = V16(LARGE_FACES + f);
-    regs_sprite_draw();
-    bp = CLEAR | FONT_SMALL;
-    cx = name_x + name_x(f);
-    dx = (for_two == 0xFF ? -24 + 16 : 88) + 100;
-    si = fighter_name(f);
-    regs_font_text();
-    di = c;
+    const int16_t y = on_list ? -24 : 88;
+    sprite_draw(large_face_sprite(f), player ? 232 : -40, y, colours * 0x101, player ? 0 : OBJ_FLIP_X);
+    font_text(fighter_name(f), (player ? 248 : 16) + name_x(f), y + (on_list ? 116 : 100), CLEAR | FONT_SMALL);
 }
 
-// @lift 906D near junk cx dx si bp flags
-/* 1P or 2P (si) at cx, if the cursor di is there */
-void large_face_label(void)
+/* 1P or 2P, if he is there */
+void large_face_label(int player)
 {
-    if (c_at(di) == 0xFF) return;
-    bp = CLEAR | FONT_LARGE; dx = 88;
-    regs_font_text();
-}
-
-/* ---- the flags on the map, or the stages ---- */
-
-static uint16_t map_x(uint8_t f) { return V8(map_place(f)) + (int8_t)V8(map_place(f) + 2) + 32; }
-static uint16_t map_y(uint8_t f) { return V8(map_place(f) + 1) + (int8_t)V8(map_place(f) + 3); }
-
-static void draw_flag(uint16_t sprite, uint16_t colours, uint16_t x, uint16_t y)
-{
-    ax = 0; bp = colours; cx = x; dx = y; si = sprite;
-    regs_sprite_draw();
-}
-
-// @lift 8DC1 near junk bx si di bp flags
-void flags_draw(void)
-{
-    const uint16_t a = ax, c = cx, d = dx;
-    if (for_two == 0xFF) {
-        if (picks_stage != 0xFF) return;
-        for (int i = 0; i < 12; i++)
-            draw_flag(V16(FLAG_FILES + i * 2), i * 2 == stage_picked ? 0x60 : 0x70, 54 + i % 6 * 36, 136 + i / 6 * 32);
-        ax = 64; bx = 120; cx = 192; dx = 12; bp = 0;
-        regs_gfx_box();
-        const uint16_t f = stage_picked;
-        bp = SOLID | FONT_TEXT; cx = 160 - (name_length(f) + 7) * 6; dx = 120; si = fighter_name(f);
-        regs_font_text();
-        si = TEXT_STAGE;
-        regs_font_text();
-    } else {
-        for (int i = 0; i < (boss.on ? 12 : faces_open); i++) {
-            const uint8_t f = fighter_at(i);
-            const int here = (c_at(CURSOR_1) != 0xFF && f == c_fighter(CURSOR_1)) || (c_at(CURSOR_2) != 0xFF && f == c_fighter(CURSOR_2));
-            if (i >= faces_open && !here) continue;
-            draw_flag(V16(FLAG_FILES + f), here ? 0x60 : 0x70, map_x(f), map_y(f));
-            if (is_beaten(i)) draw_flag(SPR_FLAG_CRO, 0x60, map_x(f), map_y(f));
-        }
-    }
-    dx = d; cx = c; ax = a;
+    if (cursor_of(player)->at == NOWHERE) return;
+    font_text(player ? TEXT_2UP : TEXT_1UP, player ? 280 : 24, 88, CLEAR | FONT_LARGE);
 }
 
 // @lift 8F68 near junk ax bx cx dx si di bp es flags
 void large_faces(void)
 {
-    ax = 4; bp = 0x3030; bx = 16; cx = -40; di = CURSOR_1; large_face();
-    ax = 0; bp = 0x4040; bx = 248; cx = 232; di = CURSOR_2; large_face();
+    large_face(0);
+    large_face(1);
     flags_draw();
-    if (for_two == 0xFF) return;
-    cx = 24; di = CURSOR_1; si = TEXT_1UP; large_face_label();
-    cx = 280; di = CURSOR_2; si = TEXT_2UP; large_face_label();
+    if (on_list) return;
+    large_face_label(0);
+    large_face_label(1);
 }
 
-// @lift 90D3 near junk bx cx flags
 void faces_colours(void)
 {
     if (face_colours != 0xFF) return;
-    bx = 0x30; cx = 0x20;
-    regs_pal_show();
+    pal_show(COLOURS_1, 0x20);
     face_colours = 0;
 }
 
-// @lift 8D34 near junk ax bx cx dx si bp flags
+/* ---- the flags on the map, or the stages ---- */
+
+/* where a fighter's flag is */
+typedef struct __attribute__((packed, may_alias)) { uint8_t x, y; int8_t add_x, add_y; } Flag;
+#define flag_of(f) ((Flag *)&V8(0x44E4 + (f) * 2))
+static uint16_t flag_x(uint8_t f) { return flag_of(f)->x + flag_of(f)->add_x + 32; }
+static uint16_t flag_y(uint8_t f) { return flag_of(f)->y + flag_of(f)->add_y; }
+
+static void stages_draw(void)
+{
+    for (int i = 0; i < 12; i++) {
+        const uint16_t colours = i * 2 == stage_picked ? COLOURS_FLAG : COLOURS_FLAG_GREY;
+        sprite_draw(flag_sprite(i * 2), 54 + i % 6 * 36, 136 + i / 6 * 32, colours, 0);
+    }
+    gfx_box(64, 120, 192, 12, 0);
+    const uint16_t f = stage_picked, x = font_text(fighter_name(f), 160 - (name_length(f) + 7) * 6, 120, SOLID | FONT_TEXT);
+    font_text(TEXT_STAGE, x, 120, SOLID | FONT_TEXT);
+}
+
+void flags_draw(void)
+{
+    if (on_list) {
+        if (picks_stage == 0xFF) stages_draw();
+        return;
+    }
+    for (int i = 0; i < (boss.on ? 12 : faces_open); i++) {
+        const uint8_t f = fighter_at(i);
+        const int here = (cursor_1->at != NOWHERE && f == cursor_1->fighter) || (cursor_2->at != NOWHERE && f == cursor_2->fighter);
+        if (i >= faces_open && !here) continue;
+        sprite_draw(flag_sprite(f), flag_x(f), flag_y(f), here ? COLOURS_FLAG : COLOURS_FLAG_GREY, 0);
+        if (is_beaten(i)) sprite_draw(SPR_FLAG_CRO, flag_x(f), flag_y(f), COLOURS_FLAG, 0);
+    }
+}
+
+// @lift 8D34 near junk ax bx cx dx si bp es flags
 void map_draw(void)
 {
     screen_clear();
-    if (for_two != 0xFF) {
-        ax = 256; bx = 128; cx = 32; dx = 0; si = LIN_SELECMAP;
-        regs_gfx_draw_res();
-        regs_res_remove();
+    if (!on_list) {
+        gfx_draw_res(LIN_SELECMAP, 32, 0, 256, 128);
+        res_remove(LIN_SELECMAP);
     }
-    bp = CLEAR | FONT_LARGE; cx = 95; dx = for_two == 0xFF ? 8 : 0; si = TEXT_SELECT;
-    regs_font_text();
+    font_text(TEXT_SELECT, 95, on_list ? 8 : 0, CLEAR | FONT_LARGE);
 }
 
 /* ---- the choice ---- */
 
-// @lift 8A6B near junk flags
-/* the cursor di of the player ah. If he is in al he has opponent_chosen. cl: his fighter, FFh for none */
-void cursor_choice(void)
+/* 1: the player is there, on a fighter he may have. If he pressed a button that is his choice */
+int cursor_choice(int player, uint8_t pressed, uint8_t *fighter)
 {
-    cl = 0xFF;
-    const uint8_t place = c_at(di);
-    bx = place;
-    if (place == 0xFF || (any_face != 0xFF && is_beaten(place))) return;
-    if (ah & al) c_picks(di) = 0;
-    dl |= ah;
-    cl = fighter_at(place);
+    Cursor *c = cursor_of(player);
+    *fighter = NOBODY;
+    if (c->at == NOWHERE || (any_face != 0xFF && is_beaten(c->at))) return 0;
+    if (pressed & (player ? PLAYER_TWO : PLAYER_ONE)) c->picks = 0;
+    *fighter = fighter_at(c->at);
+    return 1;
 }
 
-// @lift 8A4F near junk si di zf
-/* ch, cl: the fighters, dl: who is there. al: who pressed */
-void cursor_choices(void)
+/* the fighters, and who is there. 0: another has to choose */
+int select_choices(uint8_t pressed, Match *m)
 {
-    dl = 0;
-    ah = 1; di = CURSOR_1; cursor_choice();
-    ch = cl;
-    ah = 2; di = CURSOR_2; cursor_choice();
-    set_cf(0);
+    m->players = 0;
+    if (cursor_choice(0, pressed, &m->fighter_1)) m->players |= PLAYER_ONE;
+    if (cursor_choice(1, pressed, &m->fighter_2)) m->players |= PLAYER_TWO;
+    return !on_list || (cursor_1->picks != 0xFF && cursor_2->picks != 0xFF);
 }
 
-// @lift 8A34 near junk si di zf
-/* the same. Carry: another has to choose */
-void select_choices(void)
-{
-    cursor_choices();
-    set_cf(for_two == 0xFF && (c_picks(CURSOR_1) == 0xFF || c_picks(CURSOR_2) == 0xFF));
-}
+static int is_in(const Match *m, uint8_t fighter) { return fighter == m->fighter_1 || fighter == m->fighter_2; }
 
-// @lift 8A9D near junk flags
-/* the opponent of the one player: the first eight in any order, then the bosses in theirs. After he
- * lost it is the same one again */
-void select_opponent(void)
+/* a new opponent: the first eight in any order, then the bosses in theirs. first: a place to try, or -1 */
+static uint8_t find_opponent(const Match *m, int first)
 {
-    if (al == 3) return;
-    const uint16_t a = ax, b = bx;
-    uint8_t place = 0, f = 0;
-    int found = 0, try_place = -1;
-    if (goes_on == 0xFF && opponent != 0xFF) {
-        place = opponent;
-        f = fighter_at(place);
-        if (f == cl || f == ch) {       /* unless he took that fighter: then his old one */
-            f = f == cl ? before_2 : before_1;
-            place = face_of(f);
-            f &= 0xFE;
-            found = 1;
-        } else try_place = place;
-    } else if (faces_open != 8) {
-        place = 7;
-        do place++; while (is_beaten(place) || (place < 11 && boss.on && (fighter_at(place) == cl || fighter_at(place) == ch)));    /* M. Bison meets himself */
-        f = fighter_at(place);
-        found = 1;
+    if (first < 0 && faces_open != 8) {
+        uint8_t place = 7;
+        do place++; while (is_beaten(place) || (place < 11 && boss.on && is_in(m, fighter_at(place))));        /* M. Bison meets himself */
+        return place;
     }
-    while (!found) {
-        if (try_place < 0) {
-            do {
-                regs_rand_next();
-                place = al & (faces_open == 8 ? 7 : 15);
-            } while (place >= faces_open);
-        }
-        try_place = -1;
+    for (;;) {
+        uint8_t place = first;
+        if (first < 0) do place = rand_next() & (faces_open == 8 ? 7 : 15); while (place >= faces_open);
+        if (!is_beaten(place) && !is_in(m, fighter_at(place))) return place;
+        first = -1;
+    }
+}
+
+/* The opponent of the one player. After he lost it is the same one again, unless he took that fighter: then his
+ * old one */
+void select_opponent(Match *m)
+{
+    if (m->players == (PLAYER_ONE | PLAYER_TWO)) return;
+    uint8_t place, f;
+    if (goes_on == 0xFF && opponent != NOWHERE && is_in(m, fighter_at(opponent))) {
+        f = fighter_at(opponent) == m->fighter_2 ? before_2 : before_1;
+        place = face_of(f);
+        f &= ~1;
+    } else {
+        place = find_opponent(m, goes_on == 0xFF && opponent != NOWHERE ? opponent : -1);
         f = fighter_at(place);
-        found = !is_beaten(place) && f != cl && f != ch;
     }
     opponent = place;
-    if (cl == 0xFF) { cl = f; c_fighter(CURSOR_1) = f; c_fighter(CURSOR_2) = ch; }
-    else { ch = f; c_fighter(CURSOR_1) = cl; c_fighter(CURSOR_2) = f; }
-    bx = b; ax = a;
+    if (m->fighter_2 == NOBODY) m->fighter_2 = f; else m->fighter_1 = f;
+    /* the original has these the wrong way round. They are only asked whether one of them is a fighter */
+    cursor_1->fighter = m->fighter_2;
+    cursor_2->fighter = m->fighter_1;
 }
 
-// @lift 8B8F near junk bx flags
-/* new directions al of the controls bx: up and down change the level of the side di */
-void pick_level(void)
+/* up and down change how good a player is. Returns the directions, if they are new */
+uint8_t pick_level(int player)
 {
-    al = V8(bx + 4);
-    V8(bx + 6) &= ~8;
-    if (al == V8(bx + 5)) { al = 0; return; }
-    V8(bx + 5) = al;
-    if (al & 1) { if (s_versus_level(di) != 7) s_versus_level(di)++; }
-    else if (al & 2 && s_versus_level(di)) s_versus_level(di)--;
+    Controls *c = controls_of(player);
+    Side *s = player ? side_2 : side_1;
+    const uint8_t now = c->now;
+    c->state &= ~CTL_IS_NEW;
+    if (now == c->seen) return 0;
+    c->seen = now;
+    if (now & CTL_UP) { if (s->versus_level != 7) s->versus_level++; }
+    else if (now & CTL_DOWN && s->versus_level) s->versus_level--;
+    return now;
 }
 
-// @lift 8BBF near junk bx flags
-/* left and right in al change the stage */
-void pick_stage(void)
+/* left and right change the stage */
+void pick_stage(uint8_t directions)
 {
-    uint8_t s = stage_picked_low;
-    if (al & 4) s = s ? s - 2 : M_BISON;
-    else if (al & 8) s = s + 2 <= M_BISON ? s + 2 : 0;
-    stage_picked_low = s;
+    uint8_t s = stage_picked;
+    if (directions & CTL_LEFT) s = s ? s - 2 : M_BISON;
+    else if (directions & CTL_RIGHT) s = s + 2 <= M_BISON ? s + 2 : 0;
+    stage_picked = s;
 }
 
-// @lift 8C0D near junk ax bx cx dx bp flags
-/* the level al as a bar at cx */
-void level_bar(void)
+void level_bar(uint8_t level, uint16_t x)
 {
-    const uint16_t empty = (7 - al) * 8;
-    ax = cx; bx = 120; cx = 16;
-    if (empty) { dx = empty; bp = 0x1C1C; regs_gfx_box(); bx += empty; }
-    if (empty != 56) { dx = 56 - empty; bp = 0x1B1B; regs_gfx_box(); }
+    const uint16_t empty = (7 - level) * 8;
+    if (empty) gfx_box(x, 120, 16, empty, 0x1C1C);
+    if (empty != 56) gfx_box(x, 120 + empty, 16, 56 - empty, 0x1B1B);
 }
 
-// @lift 8BF8 near junk ax bx dx bp flags
 void level_bars(void)
 {
-    const uint16_t c = cx;
-    al = s_versus_level(SIDE_1); cx = 8; level_bar();
-    al = s_versus_level(SIDE_2); cx = 296; level_bar();
-    cx = c;
+    level_bar(side_1->versus_level, 8);
+    level_bar(side_2->versus_level, 296);
 }
 
-// @lift 8B4C near nocheck
-/* dl: the stage, that of the one who does not play. For two they choose it and the levels; al: 80h Esc */
-void select_stage(void)
+/* That of the one who does not play. Two choose it, and the levels. 0: Esc */
+int select_stage(Match *m)
 {
-    if (for_two != 0xFF) {
-        dh = ch; dl = cl;
-        if (!(al & 1)) { dh = cl; dl = ch; }
-    } else {
+    uint8_t pressed = 0;
+    if (!on_list) m->arena = m->players & PLAYER_ONE ? m->fighter_2 : m->fighter_1;
+    else {
         picks_stage = 0xFF;
-        for (;;) {
+        do {
             flags_draw();
             level_bars();
             gfx_wait_retrace();
             gfx_show();
             idle();
-            bx = CONTROLS_1; di = SIDE_1; pick_level();
-            const uint8_t moved = al;
-            bx = CONTROLS_2; di = SIDE_2; pick_level();
-            al |= moved;
-            pick_stage();
-            dl = stage_picked_low;
-            regs_ctl_buttons_pressed();
-            if (al & 0x80) break;
-            if (al) { al = 3; break; }
-        }
+            const uint8_t moved = pick_level(0);
+            pick_stage(moved | pick_level(1));
+            pressed = ctl_buttons_pressed();
+        } while (!pressed);
+        m->arena = stage_picked;
+        m->players = PLAYER_ONE | PLAYER_TWO;
     }
     picks_stage = 0;
+    return !(pressed & ESCAPE);
 }
 
 /* ---- the plane ---- */
 #define plane_x V32(0x43C6)             /* 65536ths */
 #define plane_y V32(0x43CA)
+#define plane_sprite(way) V16(0x43CE + (way) * 2)       /* 8 */
 
-// @lift 8D9C near
-/* the object of a mark */
-void mark_run(void) { }
-
-// @lift 8D9D near junk ax bx flags
-/* cx, dx: above the fighter bl's flag */
-void mark_place(void)
+/* 1P or 2P above a fighter's flag */
+void mark_add(uint8_t fighter, uint16_t sprite)
 {
-    cx = map_x(bl);
-    dx = map_y(bl) - 8;
+    Object *o = obj_add(MARK_RUN);
+    o->x = flag_x(fighter);
+    o->y = flag_y(fighter) - 8;
+    o->sprite = sprite;
+    o->colours = 0x1010;
+    o->flags |= OBJ_SHOWN;
 }
 
-// @lift 8D7C near junk bx si di flags
-/* the mark bp there */
-void mark_add(void)
+void flag_middle(uint8_t fighter, uint16_t *x, uint16_t *y)
 {
-    const uint16_t a = ax, c = cx, d = dx;
-    mark_place();
-    di = MARK_RUN;
-    regs_obj_add();
-    obj_x = cx; obj_y = dx;
-    obj_sprite = bp;
-    obj16(OBJ_COLOURS) = 0x1010;
-    obj16(OBJ_FLAGS) |= OBJ_SHOWN;
-    dx = d; cx = c; ax = a;
+    *x = flag_x(fighter) + 16;
+    *y = flag_y(fighter) + 16;
 }
 
-// @lift 8D6F near junk bx si di bp flags
-/* 1P and 2P above dh and dl */
-void marks_add(void)
+void plane_run(Object *o)
 {
-    bl = dh; bp = SPR_PLAY1SEL; mark_add();
-    bl = dl; bp = SPR_PLAY2SEL; mark_add();
+    o->x = (plane_x >> 16) - 16;
+    o->y = (plane_y >> 16) - 16;
 }
 
-// @lift 8CEA near junk flags
-/* ax, bx: the middle of the fighter bl's flag */
-void flag_middle(void)
+/* from one fighter's flag to another's */
+void plane_fly(uint8_t from, uint8_t to)
 {
-    const uint8_t f = bl;
-    ax = map_x(f) + 16;
-    bx = map_y(f) + 16;
-}
-
-// @lift 8D20 near junk cx dx flags
-void plane_run(void)
-{
-    obj_x = (plane_x >> 16) - 16;
-    obj_y = (plane_y >> 16) - 16;
-}
-
-// @lift 8C44 near nocheck
-/* it flies from dh to dl */
-void plane_fly(void)
-{
-    if (for_two == 0xFF) return;
-    const uint16_t a = ax, c = cx, d = dx;
-    if (dl != dh) {
-        bx = dh; flag_middle();
-        const uint16_t x0 = ax, y0 = bx;
+    if (on_list) return;
+    if (from != to) {
+        uint16_t x0, y0, x1, y1;
+        flag_middle(from, &x0, &y0);
+        flag_middle(to, &x1, &y1);
         plane_x = (uint32_t)x0 << 16;
         plane_y = (uint32_t)y0 << 16;
-        bx = dl; flag_middle();
-        const uint16_t x1 = ax, y1 = bx;
-        cx = x1 - x0; dx = y0 - y1;
-        regs_angle();
-        ax += 0x1000;
-        const uint16_t sprite = plane_sprite(ah >> 5);    /* one of eight */
-        di = PLANE_RUN;
-        regs_obj_add();
-        obj_sprite = sprite;
-        obj16(OBJ_COLOURS) = 0x5050;
-        obj16(OBJ_FLAGS) |= OBJ_SHOWN | OBJ_SMALL;
-        ax = x0; bx = y0; cx = x1; dx = y1;
-        regs_gfx_line_steps();
-        const uint32_t step_x = (uint32_t)bx << 16 | ax, step_y = (uint32_t)cx << 16 | dx;
-        for (uint16_t n = bp; n; n--) {
-            plane_x += step_x;
-            plane_y += step_y;
-            regs_obj_wipe_all();
-            regs_obj_frame();
+        const uint16_t way = angle(x1 - x0, y0 - y1) + 0x1000;
+        Object *o = obj_add(PLANE_RUN);
+        o->sprite = plane_sprite(way >> 13);
+        o->colours = COLOURS_PLANE * 0x101;
+        o->flags |= OBJ_SHOWN | OBJ_SMALL;
+        for (Steps s = gfx_line_steps(x0, y0, x1, y1); s.count; s.count--) {
+            plane_x += s.x;
+            plane_y += s.y;
+            obj_wipe_all();
+            obj_frame();
             gfx_wait_retrace();
             gfx_show();
         }
     }
-    ax = 5;
-    pause_for();
-    dx = d; cx = c; ax = a;
+    pause_for(5);
 }
 
 /* ---- the whole screen ---- */
 
-// @lift 8953 near nocheck
-/* The players al choose. ch, cl: the fighters of the last bout, FFh for none, and then the new ones.
- * dl: the stage, al: 80h for Esc */
-void select_screen(void)
+/* let them choose. 0: Esc */
+static int choose(Match *m)
 {
-    const uint16_t players = ax, before = cx;
-    choosers = al;
-    boss.on = boss.wanted || (al & 1 && IS_BOSS(ch)) || (al & 2 && IS_BOSS(cl));
-    before_both = cx;
+    uint8_t pressed;
+    do {
+        do {
+            obj_wipe_all();
+            large_faces();
+            obj_frame();
+            gfx_wait_retrace();
+            faces_colours();
+            gfx_show();
+            idle();
+            pressed = ctl_buttons_pressed();
+            if (pressed & ESCAPE) return 0;
+        } while (!(pressed & choosers));
+    } while (!select_choices(pressed & choosers, m));
+    return 1;
+}
+
+int select_screen(Match *m)
+{
+    int chosen = 1;
+    choosers = m->players;
+    boss.on = boss.wanted || (m->players & PLAYER_ONE && IS_BOSS(m->fighter_1)) || (m->players & PLAYER_TWO && IS_BOSS(m->fighter_2));
+    before_1 = m->fighter_1;
+    before_2 = m->fighter_2;
     fade_out();
-    regs_obj_restart();
-    ax = players; cx = before;
-    cursors_begin();
-    si = PAL_SELECMAP; bx = 0x70; cx = 0x90; regs_pal_load(); regs_res_remove();
-    si = PAL_PLANE000; bx = 0x50; cx = 0x10; regs_pal_load(); regs_res_remove();
-    si = PAL_FLAG_CRO; bx = 0x60; cx = 0x10; regs_pal_load();
-    bx = 0x70; regs_pal_load();
-    regs_pal_grey();
-    regs_res_remove();
-    di = LARGE_FACES; regs_res_load_list();
-    di = FACE_PALETTES; regs_res_load_list();
-    di = FLAG_FILES; regs_res_load_list();
+    obj_restart();
+    cursors_begin(m);
+    pal_load_once(PAL_SELECMAP, 0x70, 0x90);
+    pal_load_once(PAL_PLANE000, COLOURS_PLANE, 16);
+    pal_load(PAL_FLAG_CRO, COLOURS_FLAG, 16);
+    pal_load(PAL_FLAG_CRO, COLOURS_FLAG_GREY, 16);
+    pal_grey(COLOURS_FLAG_GREY, 16);
+    res_remove(PAL_FLAG_CRO);
+    res_load_list(LARGE_FACES);
+    res_load_list(FACE_PALETTES);
+    res_load_list(FLAG_FILES);
     if (boss.on) boss_faces_make();
     map_draw();
     flags_draw();
     small_faces_draw();
     faces_grab();
     large_faces();
-    regs_obj_frame();
+    obj_frame();
     gfx_show();
     fade_in();
-    regs_ctl_stop();
-    regs_key_clear_all();
+    ctl_stop();
+    key_clear_all();
     ctl_paused = 0;
-    ax = players; cx = before;
-    int left = 0;
-    if (opponent_chosen == 0xFF) {
-        do {
-            do {
-                regs_obj_wipe_all();
-                large_faces();
-                regs_obj_frame();
-                ctl_none();
-                gfx_wait_retrace();
-                faces_colours();
-                gfx_show();
-                idle();
-                regs_ctl_buttons_pressed();
-                if (al & 0x80) { left = 1; break; }
-                al &= choosers;
-            } while (!al);
-            if (left) break;
-            select_choices();
-        } while (get_cf());
-        if (!left) al = dl;
-    }
-    if (!left) {
-        select_opponent();
-        select_stage();
-        marks_add();
+    if (opponent_chosen == 0xFF) chosen = choose(m);    /* if not, he goes on with the same fighter */
+    if (chosen) {
+        select_opponent(m);
+        chosen = select_stage(m);
+        const int first = m->players & PLAYER_ONE;
+        const uint8_t own = first ? m->fighter_1 : m->fighter_2, others = first ? m->fighter_2 : m->fighter_1;
+        mark_add(own, SPR_PLAY1SEL);
+        mark_add(others, SPR_PLAY2SEL);
         flags_draw();
         gfx_show();
-        plane_fly();
+        plane_fly(own, others);
     }
     any_face = 0;
     opponent_chosen = 0xFF;
     goes_on = 0;
     faces_free();
-    regs_res_free_most();
-    flags_al();
+    res_free_most();
+    return chosen;
 }
 
 /* ---- before and after a bout ---- */
 
-// @lift 929E near junk ax bx cx dx si bp es flags
-/* the large face bl from the table di at cx, dx, in colours bp, ax: 4 to look the other way. Carry: with
- * the name (_selDispCharFace) */
-void select_face(void)
+/* (_selDispCharFace) */
+void select_face(uint8_t f, uint16_t table, int16_t x, int16_t y, uint16_t colours, int flip, int named)
 {
-    const int named = get_cf();
-    if (bl == 0xFF) fatal(0x92A6);      /* Illegal face */
-    const uint8_t f = bl;
-    const uint16_t x = cx;
-    bx = (uint8_t)bp; cx = 16; si = V16(FACE_PALETTES + f);
-    regs_pal_load();
-    regs_res_remove();
-    cx = x;
-    bx = f;
-    si = V16(di + f);
-    regs_sprite_draw();
-    regs_res_remove();
-    if (!named) return;
-    cx = x + 36 + name_x(f);
-    dx += 132;
-    bp = CLEAR | FONT_SMALL;
-    si = fighter_name(f);
-    regs_font_text();
+    if (f == NOBODY) fatal(0x92A6);     /* Illegal face */
+    pal_load_once(face_palette(f), colours & 0xFF, 16);
+    sprite_draw(V16(table + f), x, y, colours, flip);
+    res_remove(V16(table + f));
+    if (named) font_text(fighter_name(f), x + 36 + name_x(f), y + 132, CLEAR | FONT_SMALL);
 }
 
-// @lift 9230 near nocheck
-/* the fighters ch and cl, and VS. between them */
-void versus_screen(void)
+/* the two, and VS. between them */
+void versus_screen(const Match *m)
 {
-    const uint16_t a = ax, both = cx, d = dx;
     manual_check();
     fade_out();
     screen_clear();
-    bx = 0x60; cx = 16; si = PAL_VSLOGO; regs_pal_load();
-    ax = 0; bp = 0x6060; cx = 64; dx = 136; si = SPR_VSLOGO; regs_sprite_draw();
-    regs_res_remove();
-    bl = both >> 8; ax = 4; bp = 0x3030; cx = -16; dx = 24; di = LARGE_FACES;
-    set_cf(1);
-    select_face();
-    bx = both; ax = 0; bp = 0x4040; cx = 208; dx = 24; di = LARGE_FACES;
-    set_cf(1);
-    select_face();
+    pal_load(PAL_VSLOGO, 0x60, 16);
+    sprite_draw(SPR_VSLOGO, 64, 136, 0x6060, 0);
+    res_remove(SPR_VSLOGO);
+    select_face(m->fighter_1, LARGE_FACES, -16, 24, 0x3030, OBJ_FLIP_X, 1);
+    select_face(m->fighter_2, LARGE_FACES, 208, 24, 0x4040, 0, 1);
     gfx_show();
     fade_in();
-    ax = 5;
-    pause_for();
-    dx = d; cx = both; ax = a;
+    pause_for(5);
 }

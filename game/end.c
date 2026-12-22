@@ -1,55 +1,42 @@
 /* end.c - pictures with a text typed under them: the endings, and the question from the manual */
-#include "x86.h"
+#include "memory.h"
 #include "watch.h"
-#include "fight.h"
 #include "gme.h"
 #include "boss.h"
 
-#define EXTRAS_NAME 0x4E40              /* EXTRAS.SF2, with the questions from the manual */
-
+/* ---- texts in lines ---- */
 /* set, but not used */
 #define typed_x V16(0x45A2)
 #define typed_y V16(0x45A4)
 #define block_x V16(0x4E38)
-#define ending_scenes(f) V16(0x45AC + (f))
 
-// @lift 9505 near
-/* bh: the characters of the next word at si, with the spaces before it */
-void word_length(void)
+/* the characters of the next word, with the spaces before it */
+uint8_t word_length(uint16_t text)
 {
-    uint16_t s = si;
-    bh = 0;
-    while ((al = V8(s)) != 0 && al <= ' ') { s++; bh++; }
-    while ((al = V8(s)) > ' ') { s++; bh++; }
-    flags_logic(bh);
+    uint8_t n = 0;
+    while (V8(text + n) && V8(text + n) <= ' ') n++;
+    while (V8(text + n) > ' ') n++;
+    return n;
 }
 
-// @lift 9720 near
-/* the same again */
-void word_length_2(void) { word_length(); }
-
-/* the text at si in lines of bl characters at most, from cx, dx. slowly: 6 screens for each */
-static void text_in_lines(int slowly)
+/* `wide` characters at most in each. slowly: 6 screens for each character */
+static void text_in_lines(uint16_t text, uint16_t left, uint16_t y, uint8_t wide, int slowly)
 {
-    const uint16_t left = cx;
+    uint16_t x = left;
     uint8_t used = 0;
-    bp = CLEAR | FONT_TEXT;
     for (;;) {
-        word_length();
-        if (!bh) return;
-        if ((uint8_t)(used + bh) > bl) {
+        uint8_t word = word_length(text);
+        if (!word) return;
+        if ((uint8_t)(used + word) > wide) {    /* a new line */
             used = 0;
-            cx = left;
-            dx += 12;
-            while (V8(si) == ' ') si++;
-            if (!V8(si)) return;
+            x = left;
+            y += 12;
+            while (V8(text) == ' ') text++;
             continue;
         }
-        used += bh;
-        for (; bh; bh--) {
-            al = V8(si++);
-            if (!al) return;
-            regs_font_char();
+        used += word;
+        while (word--) {
+            x = font_char(V8(text++), x, y, CLEAR | FONT_TEXT);
             if (!slowly) continue;
             for (int i = 0; i < 6; i++) gfx_wait_retrace();
             gfx_show();
@@ -57,173 +44,154 @@ static void text_in_lines(int slowly)
     }
 }
 
-// @lift 94B7 near junk ax bx cx dx si bp flags
-void type_text(void)
+void type_text(uint16_t text, uint16_t x, uint16_t y, uint8_t wide)
 {
-    typed_x = cx;
-    typed_y = dx;
-    text_in_lines(1);
+    typed_x = x;
+    typed_y = y;
+    text_in_lines(text, x, y, wide, 1);
 }
 
-// @lift 96E3 near junk ax bx cx dx si bp flags
-void text_block(void)
+/* all at once */
+void text_block(uint16_t text, uint16_t x, uint16_t y, uint8_t wide)
 {
-    block_x = cx;
-    text_in_lines(0);
+    block_x = x;
+    text_in_lines(text, x, y, wide, 0);
 }
 
 /* ---- the endings ---- */
+/* lists, by fighter. 0 ends them */
+typedef struct __attribute__((packed, may_alias)) { uint16_t text, picture, text_y; } Scene;
+#define ending_scenes(f) ((Scene *)&V8(V16(0x45AC + (f))))
+typedef struct __attribute__((packed, may_alias)) { uint16_t res, wide, high, palette; } Picture;
 #define picture_now V16(0x45AA)         /* resource */
 #define picture_x V16(0x45A6)
 #define picture_y V16(0x45A8)
 
-// @lift 9457 near junk ax cx dx si flags
-/* the picture si, whose record is at di: resource, width, height, colours. When it is there already it
- * is drawn again, without the text */
-void story_picture(void)
+/* When it is there already it is drawn again, without the text */
+void story_picture(uint16_t record)
 {
-    const uint16_t b = bx, d = di, res = si;
-    const int same = res == picture_now;
+    const Picture *p = (Picture *)&V8(record);
+    const int same = p->res == picture_now;
     if (!same) fade_out();
     screen_clear();
-    if (!same) { picture_x = 160 - (V16(d + 2) >> 1); picture_y = 0; }
-    ax = V16(d + 2); bx = V16(d + 4); cx = picture_x; dx = picture_y; si = res;
-    regs_gfx_draw_res();
-    si = V16(d + 6); bx = 0x20; cx = 0xE0;
-    regs_pal_load();
+    if (!same) { picture_x = 160 - (p->wide >> 1); picture_y = 0; }
+    gfx_draw_res(p->res, picture_x, picture_y, p->wide, p->high);
+    pal_load(p->palette, 0x20, 0xE0);
     gfx_show();
     if (!same) fade_in();
-    picture_now = res;
-    di = d; bx = b;
+    picture_now = p->res;
 }
 
-// @lift 93D8 near nocheck
-/* that of the fighter bl, for the side si. On the lower four levels only a word that it was easy */
-void ending(void)
+/* that of the winner's fighter. On the lower levels only a word that it was easy */
+void ending(const Side *winner)
 {
-    if (s_level(si) < 3) {
+    if (winner->level < 3) {
         fade_out();
         picture(LIN_EASYMESS, PAL_EASYMESS);
-        ax = 20;
-        pause_for();
+        pause_for(20);
         return;
     }
-    const uint8_t f = bl;
-    if (IS_BOSS(f)) { boss_ending(f); return; }
+    if (IS_BOSS(winner->fighter)) { boss_ending(winner->fighter); return; }
     music_back();
-    al = 5;
-    music_play();
+    music_play(5);
     picture_now = 0;
-    for (uint16_t scene = ending_scenes(f); V16(scene); scene += 6) {   /* text, picture, height of the text */
-        di = V16(scene + 2);
-        si = V16(di);
-        story_picture();
-        cx = 2; dx = V16(scene + 4); si = V16(scene); bx = 26;
-        type_text();
-        ax = 5;
-        pause_for();
+    for (const Scene *s = ending_scenes(winner->fighter); s->text; s++) {
+        story_picture(s->picture);
+        type_text(s->text, 2, s->text_y, 26);
+        pause_for(5);
+    }
+}
+
+/* ---- reading a line ---- */
+
+int line_read(uint16_t x, uint16_t y, uint16_t font, int most, int first, void (*keep)(int at, uint8_t c))
+{
+    int n = 0;
+    WATCH(WATCH_TYPING, 1);
+    for (;;) {
+        idle();
+        const uint8_t c = key_char();
+        if (c == '\r') { WATCH(WATCH_TYPING, 0); return n; }
+        if (c == '\b' && n) {
+            x = font_char(' ', x, y, font) - 20;
+            keep(--n, 0);
+        } else if (c >= first && c <= 0x7E && n < most) {
+            x = font_char(c, x, y, font);
+            keep(n++, c);
+            continue;
+        }
+        font_char(blink_slow == 0xFF ? '_' : ' ', x, y, font);
+        gfx_show();
     }
 }
 
 /* ---- the question from the manual, once each time the game is started ---- */
+#define EXTRAS_NAME 0x4E40              /* EXTRAS.SF2, with the questions */
 #define question_file V16(0x4E3A)
 #define question_count V16(0x4E3C)
 #define answer_length V8(0x4E3F)
-#define RECORD 0x4F0C                   /* length, page, line, word, then the word */
-#define KEY 0x4EF4                      /* the first 4 of it. The word is mixed with them */
+/* a question: how long it is, page, line and word, then the word that is there, mixed with these four */
+#define RECORD 0x4F0C
+#define KEY 0x4EF4                      /* the four */
 #define ANSWER 0x4EF8                   /* what is typed, mixed the same way */
 #define QUESTION 0x4E4B                 /* with %p, %l and %w */
 #define QUESTION_FILLED 0x4E74
 
-// @lift 965A near junk ax bx dx flags
 void question_open(void)
 {
-    dx = EXTRAS_NAME;
-    regs_file_open();
-    if (get_cf()) game_exit(0xCCD);     /* can't read EXTRAS.SF2 */
-    question_file = ax;
+    const int file = file_open(EXTRAS_NAME);
+    if (file < 0) game_exit(0xCCD);     /* can't read EXTRAS.SF2 */
+    question_file = file;
 }
 
-// @lift 9762 near junk flags
-/* dx:ax as up to cx digits at es:di, without zeros in front, and leave di after them and a 0 */
-void number_short(void)
+/* a number without zeros in front. Returns the end of it */
+uint16_t number_short(uint32_t n, int digits, uint16_t to)
 {
-    uint32_t n = (uint32_t)dx << 16 | ax;
     uint8_t digit[256];
     int started = 0;
-    for (int i = cx; i-- > 0; n /= 10) digit[i & 255] = '0' + n % 10;
-    for (int i = 0; i < cx; i++) {
-        if (digit[i] != '0' || i == cx - 1) started = 1;
-        if (started) SET8(es, di++, digit[i]);
+    for (int i = digits; i-- > 0; n /= 10) digit[i & 255] = '0' + n % 10;
+    for (int i = 0; i < digits; i++) {
+        if (digit[i] != '0' || i == digits - 1) started = 1;
+        if (started) V8(to++) = digit[i];
     }
-    SET8(es, di++, 0);
+    V8(to) = 0;
+    return to;
 }
 
-// @lift 9587 near junk ax bx cx dx si di bp es flags
-/* choose one and show it (_manDispPos) */
+/* read question n, one after the other: each has its own length */
+static void question_find(uint16_t n)
+{
+    file_seek(question_file, 2);
+    while (n--) {
+        file_read(question_file, game_dseg, RECORD, 4);
+        file_read(question_file, game_dseg, RECORD + 4, (uint8_t)(V8(RECORD) - 4));
+    }
+}
+
+/* choose one and show it (_manDispPos). The answer goes in row 176, which is cleared */
 void question_draw(void)
 {
-    bp = SOLID | FONT_LARGE; dx = 176; cx = 20;
-    do { al = ' '; regs_font_char(); } while (--bx);
+    uint16_t n, to = QUESTION_FILLED;
+    for (int x = 20; x < 320;) x = font_char(' ', x, 176, SOLID | FONT_LARGE);
     if (question_count < 15) game_exit(0xCAA);
-    do { regs_rand_next(); ax = (ax & 0xFFF) | 1; } while (ax >= question_count);
-    const uint16_t n = ax;
-    cx = 0; dx = 2; bx = question_file;
-    regs_file_seek();
-    for (int i = 0; i < n; i++) {
-        dx = ds; ax = RECORD; cx = 4; bx = question_file;
-        regs_file_read();
-        cx = (uint8_t)(V8(RECORD) - 4); dx = ds; ax = RECORD + 4; bx = question_file;
-        regs_file_read();
-    }
+    do n = (rand_next() & 0xFFF) | 1; while (n >= question_count);
+    question_find(n);
     for (int i = 0; i < 4; i++) V8(KEY + i) = V8(RECORD + i);
-    es = data_seg;
-    di = QUESTION_FILLED;
-    for (uint16_t s = QUESTION;;) {
-        const uint8_t c = V8(s++);
-        if (c != '%') { V8(di++) = c; if (c) continue; break; }
-        const uint8_t what = V8(s++) | 0x20;
-        if (what != 'p' && what != 'l' && what != 'w') fatal(0x9631); /* Illegal '%' option */
-        ax = V8(KEY + (what == 'p' ? 1 : what == 'l' ? 2 : 3));
-        dx = 0; cx = 4;
-        number_short();
-        di--;
-    }
-    bx = 26; cx = 4; dx = 128; si = QUESTION_FILLED;
-    text_block();
-}
-
-/* Read a line at cx, dx in font bp: up to `most` characters from `first` to 7Eh. keep() is called for
- * each, and with 0 for one taken back. Returns the length */
-int line_read(int most, int first, void (*keep)(int at, uint8_t c))
-{
-    int n = 0;
-    const uint16_t y = dx, font = bp;
-    uint16_t x = cx;
-    WATCH(WATCH_TYPING, 1, 0, 0, 0);
-    for (;;) {
-        idle();
-        regs_key_char();
-        uint8_t c = al;
-        bp = font; cx = x; dx = y;
-        if (c == '\r') { WATCH(WATCH_TYPING, 0, 0, 0, 0); return n; }
-        if (c == '\b' && n) {
-            al = ' ';
-            regs_font_char();
-            x = cx - 20;
-            keep(--n, 0);
-        } else if (c >= first && c <= 0x7E && n < most) {
-            al = c;
-            regs_font_char();
-            x = cx;
-            keep(n++, c);
+    for (uint16_t from = QUESTION;;) {
+        const uint8_t c = V8(from++);
+        if (c != '%') {
+            V8(to++) = c;
+            if (!c) break;
             continue;
         }
-        cx = x;
-        al = blink_slow == 0xFF ? '_' : ' ';
-        regs_font_char();
-        gfx_show();
+        switch (V8(from++) | 0x20) {
+        case 'p': to = number_short(V8(KEY + 1), 4, to); break;
+        case 'l': to = number_short(V8(KEY + 2), 4, to); break;
+        case 'w': to = number_short(V8(KEY + 3), 4, to); break;
+        default: fatal(0x9631);         /* Illegal '%' option */
+        }
     }
+    text_block(QUESTION_FILLED, 4, 128, 26);
 }
 
 static void keep_answer(int at, uint8_t c)
@@ -232,52 +200,38 @@ static void keep_answer(int at, uint8_t c)
     V8(ANSWER + at) = c ? c ^ V8(KEY + at) : 0;
 }
 
-// @lift 966D near nocheck
 void question_read(void)
 {
-    const uint16_t c = cx;
-    regs_key_clear_all();
     int n;
-    do {
-        bp = SOLID | FONT_LARGE; cx = 60; dx = 176;
-        n = line_read(20, 0x21, keep_answer);
-    } while (!n);
+    key_clear_all();
+    do n = line_read(60, 176, SOLID | FONT_LARGE, 20, '!', keep_answer); while (!n);
     answer_length = n;
-    cx = c;
 }
 
-// @lift 973B near junk si di es zf
-/* carry: it is wrong */
-void question_check(void)
+int question_right(void)
 {
-    int right = (uint8_t)(answer_length + 5) == V8(RECORD);
-    for (int i = 0; right && i < answer_length; i++) right = V8(ANSWER + i) == V8(RECORD + 4 + i);
-    set_cf(!right);
+    if ((uint8_t)(answer_length + 5) != V8(RECORD)) return 0;
+    for (int i = 0; i < answer_length; i++) if (V8(ANSWER + i) != V8(RECORD + 4 + i)) return 0;
+    return 1;
 }
 
-// @lift 9520 near nocheck
 /* three tries, and then the game ends */
 void manual_check(void)
 {
     if (in_demo == 0xFF || question_answered == 0xFF) return;
-    Cpu keep = cpu;
     question_open();
     for (int tries = 3;;) {
         fade_out();
         screen_clear();
         logo_background();
-        bx = 0x70; cx = 0x90;
-        regs_pal_grey();
+        pal_grey(0x70, 0x90);
         question_draw();
         gfx_show();
         fade_in();
         question_read();
-        question_check();
-        if (!get_cf()) break;
+        if (question_right()) break;
         if (!--tries) { game_exit(0xCA8); return; }
     }
-    bx = question_file;
-    regs_file_close();
+    file_close(question_file);
     question_answered = 0xFF;
-    cpu = keep;
 }

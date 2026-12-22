@@ -57,7 +57,7 @@
 #include "fight.h"
 #include "gme.h"
 
-void sound_begin(void), sound_effects_end(void), midi_received(void);
+void regs_sound_begin(void), sound_effects_end(void), midi_received(void);
 
 /* the cards, times 2: Sound Blaster has its effects with AdLib music. The last has them with an MT-32 */
 enum { NO_SOUND = 0, MT32 = 2, ADLIB = 4, SOUND_BLASTER = 6, SPEAKER = 8, MT32_AND_SB = 10 };
@@ -1019,7 +1019,7 @@ void speaker_begin(void)
 
 // @lift 985D near junk ax cx dx si di bp es flags
 /* use the card bl */
-void sound_begin(void)
+void regs_sound_begin(void)
 {
     const uint8_t card = bl;
     song_busy = 0;                     /* set while a tick is played */
@@ -1147,7 +1147,7 @@ void music_back(void)
 {
     if (does_both == 0xFF || does_music == 0xFF) return;
     sound_effects_end();
-    sound_begin();
+    regs_sound_begin();
 }
 
 /* ---- to be played ---- */
@@ -1197,7 +1197,7 @@ void speaker_sound_test(void) { speaker_play(speaker_test_effect(al), 1); }
 void adlib_sound_test(void) { al++; adlib_fx_play(); }
 
 // @lift 9B1A near junk flags
-void sound_test(void)
+void regs_sound_test(void)
 {
     if (does_both != 0xFF && does_music == 0xFF) return;
     const Cpu keep = cpu;
@@ -1240,7 +1240,7 @@ void song_read_2(void) { song_read(); }
 
 // @lift 9CD6 near junk ax bx cx dx si di bp es flags
 /* the song al: 0 to 5 */
-void music_play(void)
+void regs_music_play(void)
 {
     if (!sound_now || (does_both != 0xFF && does_music != 0xFF)) return;
     if (sound_now == SPEAKER) { speaker_play(speaker_song(al), 0); return; }
@@ -1289,18 +1289,24 @@ void music_keys(void)
 {
     if (is_paused != 0xFF || !sound_now || does_both == 0xFF || key_down(KEY_CTRL)) return;
     if (does_music == 0xFF) {
-        if (!key_hit(0x1F)) return;
+        if (!key_pressed(0x1F)) return;
         sound_end();
         sound_effects_begin();
         al = 0;
         sound_play();
     } else {
-        if (!key_hit(0x32)) return;
+        if (!key_pressed(0x32)) return;
         sound_effects_end();
         bx = sound_now;
-        sound_begin();
+        regs_sound_begin();
         al = 0;
-        music_play();
+        regs_music_play();
     }
     music_text_set();
 }
+
+/* ---- for those that are plain C (gme.h) ---- */
+static void with_al(void (*routine)(void), uint8_t v) { const Cpu keep = cpu; al = v; routine(); cpu = keep; }
+void music_play(uint8_t song) { with_al(regs_music_play, song); }
+void sound_test(uint8_t effect) { with_al(regs_sound_test, effect); }
+void sound_begin(uint8_t card) { const Cpu keep = cpu; bl = card; regs_sound_begin(); cpu = keep; }

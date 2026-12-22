@@ -178,6 +178,12 @@ void pal_load(uint16_t res, uint16_t first, uint16_t count)
     res_close(res);
 }
 
+void pal_load_once(uint16_t res, uint16_t first, uint16_t count)
+{
+    pal_load(res, first, count);
+    res_remove(res);
+}
+
 void pal_grey(uint16_t first, uint16_t count)
 {
     uint16_t at = PAL + first * 3;

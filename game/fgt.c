@@ -103,7 +103,7 @@ void fighter_load(void)
 
 // @lift 7416 near junk ax bx cx dx si di bp es flags
 /* a round of fighters al and ah */
-void fighters_begin(void)
+void regs_fighters_begin(void)
 {
     const uint16_t both = ax;
     camera_x = stage >= CARS ? 0 : 160;
@@ -146,7 +146,7 @@ void fighter_edges(void)
 
 // @lift 75C5 near junk cx flags
 /* move the camera. ax, bx: where it is */
-void fighters_camera(void)
+void regs_fighters_camera(void)
 {
     if (camera_moved == 0xFF) { camera_x = camera_next; camera_moved = 0; }
     di = PLAYER_1; fighter_edges();
@@ -359,7 +359,7 @@ static int was_hit(void)
         uint16_t s = si;
         si = p_obj(bx);
         damage();
-        score_hit();
+        regs_score_hit();
         si = s;
         p_wait(di) = p_stun(di) = p_block_wait(di) = p_stun_next(di) = 0;
         if (p_flags2(di) & P2_DIZZY) { p_dizzy(di) = 0; p_flags2(di) &= ~P2_DIZZY; }
@@ -658,3 +658,7 @@ void damage(void)
     if (al < 0x19) low_health = 0xFF;   /* nearly out */
     ax = a; bx = b; cx = c;
 }
+
+/* ---- for those that are plain C (gme.h) ---- */
+void fighters_begin(uint8_t fighter_1, uint8_t fighter_2) { al = fighter_1; ah = fighter_2; regs_fighters_begin(); }
+void fighters_camera(uint16_t *x, uint16_t *y) { regs_fighters_camera(); *x = ax; *y = bx; }

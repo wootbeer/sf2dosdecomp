@@ -314,7 +314,7 @@ static void hurt_other(void)
     bx = e; di = b;
     si = p_obj(bx);
     damage();
-    score_hit();
+    regs_score_hit();
     ax = a; bx = b; cx = c; dx = d; di = e; si = s;
 }
 
@@ -397,7 +397,7 @@ static void step_flight(void)
         uint16_t c = cx, d = dx, s = si;
         si = p_obj(bx);
         damage();
-        score_hit();
+        regs_score_hit();
         si = s; dx = d; cx = c;
     }
     obj8(OBJ_ANI_FLAGS) = flags;
@@ -533,7 +533,7 @@ void ani_step(void)
                     bx = d; di = b;
                     si = p_obj(bx);
                     damage();
-                    score_hit();
+                    regs_score_hit();
                     si = s; di = d; bx = b;
                 }
             }

@@ -12,7 +12,7 @@ enum { KIND_NONE = 0, KIND_STICK_1 = 2, KIND_STICK_2 = 4, KIND_KEYS_1 = 6, KIND_
 typedef struct __attribute__((packed, may_alias)) {
     uint16_t kind, kind_before;
     uint8_t now;                        /* CTL_: directions held, and buttons newly pressed */
-    uint8_t unused;
+    uint8_t seen;                       /* `now` when the screen for choosing fighters last looked */
     uint8_t state;                      /* CTL_IS_... */
     uint8_t last;                       /* CTL_: held */
     uint8_t buttons;                    /* pressed since he last chose a move */

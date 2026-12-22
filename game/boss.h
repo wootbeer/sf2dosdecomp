@@ -4,6 +4,7 @@
 #ifndef GAME_BOSS_H
 #define GAME_BOSS_H
 #include <stdint.h>
+#include "names.h"
 
 typedef struct {
     uint8_t wanted;                     /* input: for the next choice of fighters */
@@ -11,7 +12,7 @@ typedef struct {
 } Boss;
 extern Boss boss;
 
-#define IS_BOSS(f) ((f) >= 0x10 && (f) <= 0x16)
+#define IS_BOSS(f) ((f) >= BALROG && (f) <= M_BISON)
 enum { BOSS_LIGHT, BOSS_MEDIUM, BOSS_HEAVY };
 
 /* fighter f's move for a button. state: P_STATE. near: a direction is held and the other can be thrown */
@@ -26,6 +27,4 @@ extern uint16_t boss_results[2][4 * 4]; /* bou.c: their rows of the table of res
 void boss_faces_make(void);             /* the small faces, from the large ones */
 void boss_face_draw(uint8_t f, int grey, int x, int y);
 void boss_ending(uint8_t f);
-
-int ctl_pattern(const uint8_t *steps, int n);   /* ctl.c: did player n just do that? */
 #endif

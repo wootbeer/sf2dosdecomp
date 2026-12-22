@@ -1,68 +1,48 @@
 /* opt.c - the options, and the screens for the joysticks, the keys and the sound card */
-#include "x86.h"
-#include "fight.h"
-#include "gme.h"
+#include "memory.h"
+#include "opt.h"
 
-#define KEY_TEXTS 0x307A                /* the addresses of the texts for what keys do, 0 ends them */
-
-/* An item is a row (times 16) and a column. Each row has its items and a routine:
- *   with carry, a button was pressed on it. Carry back: leave the options
- *   without, bl comes back as the column to show as chosen, FFh for none
- * In both, bl is the item, bh the rows from this one to it (times 16), and si the first item or this one */
-#define ROWS 0x308E                     /* 4 bytes: items, routine */
+/* ---- what can be chosen ---- */
+enum { ROW_LEVEL_1, ROW_CONTROLS_1, ROW_CONTROLS_2, ROW_LEVEL_2, ROW_SOUND, ROW_TIME_LIMIT, ROW_EXIT, ROWS };
+#define items_of(row) ((Item *)&V8(V16(0x308E + (row) * 4)))    /* a sprite 0 ends them */
+#define item_at(i) (items_of((i) >> 4) + ((i) & 15))
 #define item V8(0x3234)                 /* where the cursor is */
-#define ITEM_SIZE 12
-#define i_sprite(i) V16(i)
-#define i_x(i) V16((i) + 2)
-#define i_y(i) V16((i) + 4)
-#define i_colours(i) V16((i) + 6)
-#define i_next(i, d) V8((i) + (d))      /* the item in a direction, 8 to 0Bh: up, down, left, right */
-enum { TO_UP = 8, TO_DOWN = 9, TO_LEFT = 10, TO_RIGHT = 11 };
-#define direction_of(bits) V8(0x320C + (bits))  /* from what the controls say */
-#define last_directions V8(0x323A)
-#define ITEM_EXIT 0x40
-#define ITEM_MUSIC 0x41
-#define ITEM_EFFECT 0x42
+enum { ITEM_FIRST = 0x10, ITEM_CARD = 0x40, ITEM_MUSIC = 0x41, ITEM_EFFECT = 0x42 };    /* by the cursor's rows */
+#define music_item ((Item *)&V8(0x3180))
+#define effect_item ((Item *)&V8(0x318C))
 #define music_test V8(0x323C)           /* numbers */
 #define effect_test V8(0x323B)
 #define effect_most(card) V8(0x321C + (card))
-#define CARDS 0x31B6                    /* items of the screen for the sound card */
-#define card_sprite(card) V16(0x3200 + (card))
-#define KIND_1 0x2F08                   /* where controls_1 and controls_2 are */
-#define KIND_2 0x2F0A
-#define ITEM_MUSIC_NUMBER 0x3180
-#define ITEM_EFFECT_NUMBER 0x318C
-/* texts */
+#define last_directions V8(0x323A)
+#define option_controls(player) (*((player) ? &controls_2 : &controls_1))
+/* a byte the original keeps in the code of its cursor */
+#define bar_away M8(lift_code_seg, 0x56E6)
+#define set_bar_away(v) SET8(lift_code_seg, 0x56E6, v)
+
 #define TEXT_OPTION 0x323E              /* two digits */
-#define TEXT_DEFINE 0x328F              /* DEFINE CONTROLS */
-#define TEXT_ESC_ABORT 0x329F
-#define TEXT_STICK_1 0x33BB
-#define TEXT_STICK_2 0x33C8
-#define TEXT_F1 0x33D5                  /* to calibrate */
-#define TEXT_F2 0x33E6
-#define TEXT_ESC_DONE 0x33F7
-/* routines of objects, and a byte in the code of the first */
-#define CURSOR_RUN 0x55F7
-#define STICK_DOT 0x5B5B
-#define CURSOR_COLOURS 0x56E6
+#define CURSOR_RUN 0x55F7               /* options_cursor */
 
-static uint16_t row_of(uint8_t i) { return ROWS + (i >> 4) * 4; }
-static uint16_t item_of(uint8_t i) { return V16(row_of(i)) + (i & 15) * ITEM_SIZE; }
-
-/* what a row's routine gives back to be shown: only on the cursor's row is a column marked */
-static void show_cursor(void) { bl = bh & 0xF0 ? 0xFF : bl & 15; }
-
-/* the colours first..first+2Fh: dark grey, dim and as they are */
-static void three_palettes(uint16_t res, uint16_t first, uint8_t by)
+/* the item in the direction of the controls, or -1 if they say none */
+static int next_item(const Item *i, uint8_t directions)
 {
-    si = res; cx = 16;
-    bx = first; regs_pal_load();
-    dx = by;
-    regs_pal_keep_and_dim();
-    regs_pal_grey();
-    bx = first + 0x10; regs_pal_load();
-    regs_pal_keep_and_dim();
-    bx = first + 0x20; regs_pal_load();
+    switch (V8(0x320C + directions)) {  /* a table: 0, or the byte of an item */
+    case 8: return i->up;
+    case 9: return i->down;
+    case 10: return i->left;
+    case 11: return i->right;
+    default: return -1;
+    }
+}
+
+/* the colours first to first + 2Fh: dark grey, dim and as they are */
+static void three_palettes(uint16_t res, uint16_t first, uint8_t percent)
+{
+    pal_load(res, first, 16);
+    pal_keep_and_dim(first, 16, percent);
+    pal_grey(first, 16);
+    pal_load(res, first + 0x10, 16);
+    pal_keep_and_dim(first + 0x10, 16, percent);
+    pal_load(res, first + 0x20, 16);
 }
 
 static void grey_logo(void)
@@ -70,585 +50,454 @@ static void grey_logo(void)
     fade_out();
     screen_clear();
     logo_background();
-    bx = 0x70; cx = 0x90;
-    regs_pal_grey();
+    pal_grey(0x70, 0x90);
 }
 
 static void clear_presses(void)
 {
-    regs_ctl_stop();
-    regs_key_clear_all();
+    ctl_stop();
+    key_clear_all();
     ctl_paused = 0;
 }
 
-/* ---- the rows ---- */
+/* ---- the computer's level ---- */
 
-// @lift 5679 near junk ax zf
-/* the computer's level, of both sides: up for column 0, down for 1 */
-void option_level_change(void)
+/* both sides have the same. Column 0 is up and 1 is down */
+void option_level_change(Side *s, Side *other, int column)
 {
-    uint8_t level = s_level(di);
-    if (bl & 15) { if (level) level--; }
-    else if (level != 7) level++;
-    bl &= 15;
-    s_level(di) = level;
-    s_level(si) = level;
-    set_cf(0);
+    if (column) { if (s->level) s->level--; }
+    else if (s->level != 7) s->level++;
+    other->level = s->level;
 }
 
-// @lift 56D6 near junk bp flags
-/* a part of the bar, darker when the cursor is on another row */
-void option_bar_part(void)
+/* a bar on the first item, darker when the cursor is on another row */
+void option_bar(uint8_t level, const Item *i, uint8_t away)
 {
-    if (M8(lift_code_seg, CURSOR_COLOURS) & 0xF0) bp -= 0x0303;
-    regs_gfx_box();
+    const uint16_t empty = (7 - level) * 8, darker = away & 0xF0 ? 0x0303 : 0;
+    set_bar_away(away);
+    if (empty) gfx_box(i->x + 8, i->y + 32, 16, empty, 0x1C1C - darker);
+    if (empty != 56) gfx_box(i->x + 8, i->y + 32 + empty, 16, 56 - empty, 0x1B1B - darker);
 }
 
-// @lift 5697 near junk ax bx cx dx bp flags
-/* the level al as a bar, in the item si */
-void option_bar(void)
+/* ---- the controls ---- */
+
+/* Columns: 0 joystick, 1 keys, and 2 more with two buttons (_gmeFindInput) */
+uint8_t option_find_controls(uint8_t state, uint16_t kind)
 {
-    const uint16_t empty = (7 - al) * 8;
-    SET8(lift_code_seg, CURSOR_COLOURS, bh);
-    ax = i_x(si) + 8; bx = i_y(si) + 32; cx = 16;
-    if (empty) { dx = empty; bp = 0x1C1C; option_bar_part(); bx += empty; }
-    if (empty != 56) { dx = 56 - empty; bp = 0x1B1B; option_bar_part(); }
+    uint8_t column = 0;
+    if (kind == KIND_KEYS_1 || kind == KIND_KEYS_2) column = 1;
+    else if (kind != KIND_STICK_1 && kind != KIND_STICK_2) fatal(0x5811);       /* Player not using joystick/keyboard */
+    return state & CTL_IS_TWO_BUTTONS ? column + 2 : column;
 }
 
-static void level_row(uint16_t side, uint16_t other)
+void option_set_controls(int player, uint8_t column)
 {
-    if (get_cf()) {
-        di = side; si = other;
-        option_level_change();
-        return;
-    }
-    const uint16_t b = bx;
-    al = s_level(side);
-    option_bar();
-    bx = b;
-    show_cursor();
-}
-
-// @lift 5635 near junk ax cx dx di bp zf
-void option_level_1(void) { level_row(SIDE_1, SIDE_2); }
-
-// @lift 5657 near junk ax cx dx di bp zf
-void option_level_2(void) { level_row(SIDE_2, SIDE_1); }
-
-// @lift 57F9 near junk flags
-/* bl: the column of the controls cx: 0 joystick, 1 keys, and 2 more with two buttons (_gmeFindInput) */
-void option_find_controls(void)
-{
-    if (cx == 2 || cx == 4) bl = 0;
-    else if (cx == 6 || cx == 8) bl = 1;
-    else fatal(0x5811);                 /* Player not using joystick/keyboard */
-    if (ax & 4) bl += 2;
-}
-
-// @lift 57A3 near junk ax cx flags
-/* column bl for the player bh (0 or 1). bp: the kind the other has, di: his own, si: his controls */
-void option_set_controls(void)
-{
-    const uint8_t there = controls_there;
-    const uint16_t others = V16(bp);
+    Controls *c = controls_of(player);
+    const uint16_t others = option_controls(!player);
     uint16_t kind;
-    if (bl & 1) kind = bh ? 8 : 6;
-    else if (there & 1 && others != 2) kind = 2;
-    else if (there & 2 && others != 4) kind = 4;
+    if (column & 1) kind = player ? KIND_KEYS_2 : KIND_KEYS_1;
+    else if (controls_there & 1 && others != KIND_STICK_1) kind = KIND_STICK_1;
+    else if (controls_there & 2 && others != KIND_STICK_2) kind = KIND_STICK_2;
     else return;
-    V16(di) = kind;
-    V8(si + 6) &= ~4;
-    if (bl & 2) V8(si + 6) |= 4;
+    option_controls(player) = kind;
+    c->state &= ~CTL_IS_TWO_BUTTONS;
+    if (column & 2) c->state |= CTL_IS_TWO_BUTTONS;
 }
 
 static void add_cursor(void)
 {
-    di = CURSOR_RUN;
-    regs_obj_add();
-    obj16(OBJ_FLAGS) |= OBJ_SMALL;
-    V16(si + 4) = SPR_ICONCURS;
-    obj16(OBJ_COLOURS) = 0x1010;
+    Object *o = obj_add(CURSOR_RUN);
+    o->flags |= OBJ_SMALL;
+    o->sprite = SPR_ICONCURS;
+    o->colours = 0x1010;
 }
 
-static void controls_row(int player)
+static void press_controls(int player, uint8_t column)
 {
-    if (!get_cf()) {
-        al = ctl_state(player ? CONTROLS_2 : CONTROLS_1);
-        cx = V16(player ? KIND_2 : KIND_1);
-        option_find_controls();
-        return;
-    }
-    const uint8_t column = item & 15;
     if (column == 4) {
-        joystick_screen();
-        if (!get_cf()) {
-            extras_clear();
-            regs_obj_init();
-            add_cursor();
-            options_draw();
-        }
-    } else if (column > 4) {
-        al = player;
-        keys_screen();
+        if (!joystick_screen()) return;
+        extras_clear();
+        obj_init();
+        add_cursor();
         options_draw();
-    } else {
-        bl = column; bh = player;
-        bp = player ? KIND_1 : KIND_2;
-        di = player ? KIND_2 : KIND_1;
-        si = player ? CONTROLS_2 : CONTROLS_1;
-        option_set_controls();
-    }
-    set_cf(0);
+    } else if (column > 4) {
+        keys_screen(player);
+        options_draw();
+    } else option_set_controls(player, column);
 }
 
-// @lift 56E7 near junk ax cx dx di bp es zf
-void option_controls_1(void) { controls_row(0); }
+/* ---- the card, and to hear a music and an effect ---- */
 
-// @lift 5745 near junk ax cx dx di bp es zf
-void option_controls_2(void) { controls_row(1); }
-
-// @lift 5820 near nocheck
-/* the card, and to hear a music and an effect */
-void option_sound(void)
+static void press_sound(uint8_t column, Item *i)
 {
-    if (!get_cf()) { bl = item; show_cursor(); return; }
-    const uint8_t column = item & 15;
-    bx = column;
     if (column == 0) {
-        const uint16_t here = si;
-        card_screen();
-        si = here;
-        i_sprite(si) = ax;
+        i->sprite = card_screen();
         effect_test = 0;
         music_test = 0;
         options_draw();
     } else if (column == 1) {
         if (does_both != 0xFF && does_music != 0xFF) {
             sound_effects_end();
-            bx = sound_now;
-            sound_begin();
+            sound_begin(sound_now);
         }
-        al = music_test;
-        music_play();
+        music_play(music_test);
     } else {
         if (does_both != 0xFF && does_music == 0xFF) {
             sound_end();
             sound_effects_begin();
         }
-        al = effect_test;
-        sound_test();
+        sound_test(effect_test);
     }
-    set_cf(0);
 }
 
-// @lift 59A8 near junk ax di zf
-void option_time_limit(void)
+/* ---- the rows ---- */
+
+uint8_t option_shown(int row, uint8_t away)
 {
-    if (get_cf()) {
+    const uint8_t cursor = away & 0xF0 ? NO_COLUMN : item & 15;
+    switch (row) {
+    case ROW_LEVEL_1: option_bar(side_1->level, items_of(row), away); return cursor;
+    case ROW_LEVEL_2: option_bar(side_2->level, items_of(row), away); return cursor;
+    case ROW_CONTROLS_1: return option_find_controls(controls_of(0)->state, controls_1);
+    case ROW_CONTROLS_2: return option_find_controls(controls_of(1)->state, controls_2);
+    case ROW_TIME_LIMIT: clear_presses(); return cursor;
+    default: return cursor;
+    }
+}
+
+int option_press(int row, Item *i)
+{
+    const uint8_t column = item & 15;
+    switch (row) {
+    case ROW_LEVEL_1: option_level_change(side_1, side_2, column); return 0;
+    case ROW_LEVEL_2: option_level_change(side_2, side_1, column); return 0;
+    case ROW_CONTROLS_1: press_controls(0, column); return 0;
+    case ROW_CONTROLS_2: press_controls(1, column); return 0;
+    case ROW_SOUND: press_sound(column, i); return 0;
+    case ROW_TIME_LIMIT:
         time_limit = time_limit == 0xFF ? 0 : 0xFF;
-        i_sprite(si) = time_limit ? SPR_ICONTIM1 : SPR_ICONTIM0;
-    } else show_cursor();
-    clear_presses();
-    set_cf(0);
-}
-
-// @lift 59E0 near junk zf
-void option_exit(void)
-{
-    if (bh & 0xF0) bl = 0xFF;
-    set_cf(1);
+        i->sprite = time_limit ? SPR_ICONTIM1 : SPR_ICONTIM0;
+        clear_presses();
+        return 0;
+    default: return 1;
+    }
 }
 
 /* ---- the screen ---- */
 
-// @lift 55C4 near junk si bp flags
-/* the number al in the item bx */
-void option_number(void)
+void option_number(uint8_t n, const Item *i)
 {
-    Cpu keep = cpu;
-    es = data_seg;
-    di = TEXT_OPTION; cx = 2; ah = 0; dx = 0;
-    regs_num_to_text();
-    bp = CLEAR | FONT_SMALL; cx = i_x(bx) + 8; dx = i_y(bx) + 24; si = TEXT_OPTION;
-    regs_font_text();
-    cpu = keep;
+    num_to_text(n, 2, TEXT_OPTION);
+    font_text(TEXT_OPTION, i->x + 8, i->y + 24, CLEAR | FONT_SMALL);
 }
 
-// @lift 5554 near junk ax cx dx si di bp es flags
-/* all the items, with the cursor at bl */
+/* all the items: those of the cursor's row are lighter, and the marked ones lightest */
 void options_items(void)
 {
-    const uint16_t b = bx;
-    uint8_t rows = bl;
-    for (uint16_t row = ROWS; V16(row); row += 4, rows -= 0x10) {
-        bh = rows; bl = rows & 15;
-        si = V16(row);
-        set_cf(0);
-        call_asm(V16(row + 2));
-        uint8_t left = bl;
-        const int here = !(bh & 0xF0);
-        for (uint16_t i = si; i_sprite(i); i += ITEM_SIZE, left--) {
-            bp = i_colours(i);
-            if (!(left & 15)) bp += 0x2020;
-            else if (here) bp += 0x1010;
-            ax = 0; cx = i_x(i); dx = i_y(i); si = i_sprite(i);
-            regs_sprite_draw();
+    for (int row = 0; row < ROWS; row++) {
+        const uint8_t away = item - row * 0x10;
+        const uint8_t marked = option_shown(row, away);
+        int column = 0;
+        for (const Item *i = items_of(row); i->sprite; i++, column++) {
+            const uint16_t light = column == (marked & 15) ? 0x2020 : away & 0xF0 ? 0 : 0x1010;
+            sprite_draw(i->sprite, i->x, i->y, i->colours + light, 0);
         }
     }
-    al = music_test; bx = ITEM_MUSIC_NUMBER; option_number();
-    al = effect_test; bx = ITEM_EFFECT_NUMBER; option_number();
-    bx = b;
+    option_number(music_test, music_item);
+    option_number(effect_test, effect_item);
 }
 
-// @lift 542A near junk ax bx cx dx si di bp es flags
 void options_draw(void)
 {
     grey_logo();
     three_palettes(PAL_ICONEASY, 0x20, 75);
     three_palettes(PAL_ICONJOY1, 0x50, 75);
-    bl = item;
     options_items();
-    regs_obj_frame();
+    obj_frame();
     gfx_show();
     fade_in();
 }
 
-// @lift 55F7 near junk ax bx cx dx di flags
-/* the cursor */
-void options_cursor(void)
+/* the cursor's object */
+void options_cursor(Object *o)
 {
-    obj16(OBJ_FLAGS) &= ~OBJ_SHOWN;
-    if (item == ITEM_EXIT) return;
-    const uint16_t i = item_of(item);
-    V16(si) = i_x(i) - 4;
-    V16(si + 2) = i_y(i) - 4;
-    obj16(OBJ_FLAGS) |= OBJ_SHOWN;
+    o->flags &= ~OBJ_SHOWN;
+    if (item == ITEM_CARD) return;      /* it is larger */
+    o->x = item_at(item)->x - 4;
+    o->y = item_at(item)->y - 4;
+    o->flags |= OBJ_SHOWN;
 }
 
-// @lift 549A near junk ax bx cx dx di zf
-/* move the cursor by the directions al, or change a number under it. Carry: something changed */
-void options_move(void)
+/* move the cursor, or change a number under it */
+int options_move(uint8_t directions)
 {
-    const uint8_t to = direction_of(al), at = item;
-    set_cf(0);
-    if (!to) return;
-    if ((at == ITEM_MUSIC || at == ITEM_EFFECT) && to != TO_LEFT && to != TO_RIGHT) {
-        uint8_t *n = at == ITEM_MUSIC ? &music_test : &effect_test;
-        const uint8_t most = at == ITEM_EFFECT ? effect_most(sound_now) : sound_now ? 5 : 0;
-        if (to == TO_UP) { if (*n + 1 > most) return; ++*n; }
-        else { if (!*n) return; --*n; }
-    } else {
-        const uint8_t next = i_next(item_of(at), to);
-        if (next == at) return;
-        item = next;
+    const int next = next_item(item_at(item), directions);
+    if (next < 0) return 0;
+    if ((item == ITEM_MUSIC || item == ITEM_EFFECT) && directions & (CTL_UP | CTL_DOWN)) {
+        uint8_t *n = item == ITEM_MUSIC ? &music_test : &effect_test;
+        const uint8_t most = item == ITEM_EFFECT ? effect_most(sound_now) : sound_now ? 5 : 0;
+        if (directions & CTL_UP ? *n >= most : !*n) return 0;
+        *n += directions & CTL_UP ? 1 : -1;
+        return 1;
     }
-    set_cf(1);
+    if (next == item) return 0;
+    item = next;
+    return 1;
 }
 
-// @lift 5525 near nocheck
-/* a button on the item. Carry: leave */
-void options_press(void)
+/* new directions held, or 0. *held: some are, even if they are not new */
+static uint8_t new_directions(int *held)
 {
-    const uint16_t b = bx, d = di, s = si;
-    si = item_of(item);
-    bx = item;
-    set_cf(1);
-    call_asm(V16(row_of(item) + 2));
-    si = s; di = d; bx = b;
+    const uint8_t now = ctl_directions(), before = last_directions;
+    *held = now != 0;
+    last_directions = now ? now : 0xFF;
+    return now != before ? now : 0;
 }
 
-// @lift 53C4 near nocheck
 void options(void)
 {
     extras_clear();
-    regs_obj_init();
+    obj_init();
     add_cursor();
-    item = 0x10;
+    item = ITEM_FIRST;
     last_directions = 0xFF;
     options_draw();
-    int again = 1;
+    int changed = 1, held;
     for (;;) {
-        if (again) {
-            regs_obj_wipe_all();
-            bl = item;
+        if (changed) {
+            obj_wipe_all();
             options_items();
-            regs_obj_frame();
+            obj_frame();
             gfx_show();
         }
-        again = 0;
         idle();
-        ctl_none();
-        regs_ctl_directions();
-        if (al) {
-            if (al == last_directions) continue;
-            last_directions = al;
-            options_move();
-            again = get_cf();
-            continue;
-        }
-        last_directions = 0xFF;
-        regs_ctl_buttons_or_enter();
-        if (!al) continue;
-        if (al & 0x80) break;
-        options_press();
-        if (get_cf()) break;
-        again = 1;
+        const uint8_t directions = new_directions(&held);
+        changed = directions && options_move(directions);
+        if (held) continue;
+        const uint8_t pressed = ctl_buttons_or_enter();
+        if (!pressed) continue;
+        if (pressed & ESCAPE || option_press(item >> 4, item_at(item))) break;
+        changed = 1;
     }
-    regs_obj_close();
+    obj_close();
 }
 
 /* ---- the sound card ---- */
+#define cards ((Item *)&V8(0x31B6))     /* the items */
+#define card_sprite(card) V16(0x3200 + (card))
 
-// @lift 5973 near junk ax cx dx si di bp flags
-/* the cards, with the cursor at bh (times 2) */
-void cards_draw(void)
+/* cards are numbered times 2 */
+void cards_draw(uint8_t at)
 {
-    bl = 0;
-    for (uint16_t i = CARDS; i_sprite(i); i += ITEM_SIZE, bl += 2) {
-        ax = 0; cx = i_x(i); dx = i_y(i); si = i_sprite(i);
-        bp = i_colours(i) + (bl == bh ? 0x2020 : bl == sound_card ? 0x1010 : 0);
-        regs_sprite_draw();
+    for (int i = 0; cards[i].sprite; i++) {
+        const uint16_t light = i * 2 == at ? 0x2020 : i * 2 == sound_card ? 0x1010 : 0;
+        sprite_draw(cards[i].sprite, cards[i].x, cards[i].y, cards[i].colours + light, 0);
     }
 }
 
-// @lift 5890 near nocheck
-/* ax: the picture of the one in use, for the options */
-void card_screen(void)
+uint16_t card_screen(void)
 {
+    uint8_t at = sound_card, pressed;
+    int held;
     grey_logo();
     three_palettes(PAL_CARDROLD, 0x20, 50);
     three_palettes(PAL_CARDSPK0, 0x50, 50);
-    uint8_t at = sound_card;
-    bh = at;
-    cards_draw();
+    cards_draw(at);
     gfx_show();
     fade_in();
     clear_presses();
-    cards_draw();                       /* again, as the original does */
+    cards_draw(at);                     /* again, as the original does */
     gfx_show();
-    for (;;) {
+    do {
+        pressed = 0;
         idle();
-        ctl_none();
-        regs_ctl_directions();
-        if (al) {
-            if (al == last_directions) continue;
-            last_directions = al;
-            const uint8_t to = direction_of(al);
-            if (!to) continue;
-            at = i_next(CARDS + (at >> 1) * ITEM_SIZE, to);
-            bh = at;
-            cards_draw();
-            gfx_show();
-            continue;
-        }
-        last_directions = 0xFF;
-        regs_ctl_buttons_or_enter();
-        if (al) break;
-    }
-    if (!(al & 0x80)) {
+        const uint8_t directions = new_directions(&held);
+        if (!held) { pressed = ctl_buttons_or_enter(); continue; }
+        const int next = directions ? next_item(&cards[at >> 1], directions) : -1;
+        if (next < 0) continue;
+        at = next;
+        cards_draw(at);
+        gfx_show();
+    } while (!pressed);
+    if (!(pressed & ESCAPE)) {
         sound_card = at;
         sound_end();
-        bx = at;
-        sound_begin();
+        sound_begin(at);
     }
     clear_presses();
-    ax = card_sprite(sound_card);
+    return card_sprite(sound_card);
 }
 
 /* ---- the joysticks ---- */
+#define TEXT_STICK_1 0x33BB
+#define TEXT_STICK_2 0x33C8
+#define TEXT_F1 0x33D5                  /* to calibrate */
+#define TEXT_F2 0x33E6
+#define TEXT_ESC_DONE 0x33F7
+#define STICK_DOT 0x5B5B                /* stick_dot */
+#define LINES 0x1F1F                    /* colour */
+enum { SQUARE = 148 };
 
-/* where the stick si is, measured again */
-static void stick_measure(void)
+typedef struct __attribute__((packed, may_alias)) { uint16_t x, y, stick; } Dot;       /* its square and joystick */
+
+static void stick_measure(Stick *s)
 {
     gfx_wait_retrace();
-    stick_read();
+    stick_read(s);
 }
 
-// @lift 5B5B near junk ax bx cx dx di bp flags
 /* the dot that moves with a stick */
-void stick_dot(void)
+void stick_dot(Object *o)
 {
-    const uint16_t dot = si, stick = obj16(0x24);
-    si = stick;
-    stick_measure();
-    regs_stick_place();
-    si = dot;
-    V16(si) = ((int16_t)V16(stick + 0xE) >> 1) + obj16(0x20) + 62;
-    V16(si + 2) = ((int16_t)V16(stick + 0x10) >> 1) + obj16(0x22) + 62;
+    const Dot *my = (Dot *)o->own;
+    Stick *s = (Stick *)&V8(my->stick);
+    stick_measure(s);
+    stick_place(s);
+    o->x = (s->x >> 1) + my->x + 62;
+    o->y = (s->y >> 1) + my->y + 62;
 }
 
-// @lift 5B89 near junk flags
-/* a line from ax, bx to cx, dx, and go on from there */
-void line_on(void)
+/* a joystick's square, if it is there, with a cross in the middle */
+void stick_square(int player, uint16_t x, uint16_t name, uint16_t press)
 {
-    regs_gfx_line();
-    ax = cx; bx = dx;
+    const uint16_t y = 24;
+    if (!(joysticks & (player ? 2 : 1))) return;
+    gfx_line(x, y, x + SQUARE, y, LINES);
+    gfx_line(x + SQUARE, y, x + SQUARE, y + SQUARE, LINES);
+    gfx_line(x + SQUARE, y + SQUARE, x, y + SQUARE, LINES);
+    font_text(press, x + 10, y + SQUARE + 4, CLEAR | FONT_SMALL);
+    gfx_line(x, y + SQUARE, x, y, LINES);
+    gfx_line(x + 74, y + 59, x + 74, y + 89, LINES);
+    gfx_line(x + 59, y + 74, x + 89, y + 74, LINES);
+    font_text(name, x + 2, y - 16, CLEAR | FONT_TEXT);
+    Object *o = obj_add(STICK_DOT);
+    o->flags |= OBJ_SHOWN | OBJ_SMALL;
+    o->colours = 0;
+    o->sprite = SPR_COUNTDN1;
+    *(Dot *)o->own = (Dot){ x, y, address_of(stick_of(player)) };
 }
 
-// @lift 5AAF near junk ax bx cx dx si di bp es flags
-/* the square of the stick bx, if al is there, at cx. di: its name, si: what to press */
-void stick_square(void)
-{
-    if (!(joysticks & al)) return;
-    const uint16_t stick = bx, x = cx, y = 24, name = di, press = si;
-    bp = 0x1F1F;
-    ax = x; bx = y;
-    cx = x + 148; dx = y; line_on();
-    dx += 148; line_on();
-    cx -= 148; line_on();
-    bp = CLEAR | FONT_SMALL; cx = x + 10; dx = y + 152; si = press; regs_font_text();
-    bp = 0x1F1F; ax = x; bx = y + 148; cx = x; dx = y; line_on();
-    ax = x + 74; bx = y + 59; cx = ax; dx = bx + 30; regs_gfx_line();
-    ax = x + 59; bx = y + 74; cx = ax + 30; dx = bx; regs_gfx_line();
-    bp = CLEAR | FONT_TEXT; cx = x + 2; dx = y - 16; si = name; regs_font_text();
-    di = STICK_DOT;
-    regs_obj_add();
-    obj16(OBJ_FLAGS) |= OBJ_SHOWN | OBJ_SMALL;
-    obj16(OBJ_COLOURS) = 0;
-    V16(si + 4) = SPR_COUNTDN1;
-    obj16(0x20) = x; obj16(0x22) = y;
-    obj16(0x24) = stick;
-}
-
-// @lift 5A90 near junk ax bx cx dx si di bp es flags
 void stick_squares(void)
 {
-    al = 1; cx = 8; bx = STICK_1; di = TEXT_STICK_1; si = TEXT_F1; stick_square();
-    al = 2; cx = 164; bx = STICK_2; di = TEXT_STICK_2; si = TEXT_F2; stick_square();
+    stick_square(0, 8, TEXT_STICK_1, TEXT_F1);
+    stick_square(1, 164, TEXT_STICK_2, TEXT_F2);
 }
 
-static void centre(int which, uint16_t stick)
+void stick_centre_now(int player)
 {
-    if (!(joysticks & which)) return;
-    si = stick;
-    stick_measure();
-    regs_stick_centre();
+    if (!(joysticks & (player ? 2 : 1))) return;
+    stick_measure(stick_of(player));
+    stick_centre(stick_of(player));
 }
 
-// @lift 5B91 near junk ax bx cx dx si bp flags
-void stick_centre_1(void) { centre(1, STICK_1); }
-
-// @lift 5BA0 near junk ax bx cx dx si bp flags
-void stick_centre_2(void) { centre(2, STICK_2); }
-
-// @lift 59FF near nocheck
-/* F1 and F2 centre them, Esc leaves. Carry: there are none */
-void joystick_screen(void)
+/* F1 and F2 centre them, Esc leaves */
+int joystick_screen(void)
 {
-    if (!joysticks) { set_cf(1); return; }
-    sticks_on = 0;                     /* the timer leaves them alone */
+    if (!joysticks) return 0;
+    sticks_on = 0;                      /* the timer leaves them alone */
     grey_logo();
-    regs_obj_restart();
-    bp = CLEAR | FONT_SMALL; cx = 88; dx = 192; si = TEXT_ESC_DONE;
-    regs_font_text();
+    obj_restart();
+    font_text(TEXT_ESC_DONE, 88, 192, CLEAR | FONT_SMALL);
     stick_squares();
     gfx_show();
     fade_in();
     do {
-        regs_obj_wipe_all();
-        regs_obj_frame();
+        obj_wipe_all();
+        obj_frame();
         gfx_wait_retrace();
         gfx_show();
         idle();
-        if (key_hit(KEY_F1)) stick_centre_1();
-        if (key_hit(KEY_F2)) stick_centre_2();
-    } while (!key_hit(KEY_ESC));
-    regs_obj_close();
+        if (key_pressed(KEY_F1)) stick_centre_now(0);
+        if (key_pressed(KEY_F2)) stick_centre_now(1);
+    } while (!key_pressed(KEY_ESC));
+    obj_close();
     sticks_on = 0xFF;
-    set_cf(0);
+    return 1;
 }
 
 /* ---- the keys ---- */
+#define KEY_TEXTS 0x307A                /* the addresses of the texts for what keys do, 0 ends them */
+#define TEXT_DEFINE 0x328F              /* DEFINE CONTROLS */
+#define TEXT_ESC_ABORT 0x329F
 #define new_key(i) V8(0x3228 + (i))
+enum { NO_KEY = 0x80, SCAN_P = 0x19, SCAN_F10 = 0x44, SCAN_F11 = 0x57, SCAN_F12 = 0x58, SCAN_LEFT_SHIFT = 0x2A, SCAN_RIGHT_SHIFT = 0x36 };
 
-// @lift 2F40 near junk cf
-/* al: the scan code of a pressed key, 80h (and the sign) if there is none */
-void key_code(void)
+uint8_t key_code(void)
 {
-    const uint16_t b = bx;
-    regs_key_find();
-    al = get_cf() ? 0x80 : bl;
-    bx = b;
-    flags_al();
+    const int key = key_find();
+    return key < 0 ? NO_KEY : key;
 }
 
-// @lift 2F4E near junk si zf
-/* the name of the key al: carry and the text si, or else the character ah */
-void key_name(void)
+uint16_t key_name(uint8_t key)
 {
-    for (si = 0; V8(KEY_NAMES + si) != 0xFF; si += 12)
-        if (V8(KEY_NAMES + si) == al) { si += KEY_NAMES + 1; set_cf(1); return; }
-    ah = key_letters(al);
-    if (!ah) ah = '?';
-    if (ah >= 'a' && ah <= 'z') ah -= 32;
-    set_cf(0);
+    for (uint16_t k = KEY_NAMES; V8(k) != 0xFF; k += 12) if (V8(k) == key) return k + 1;
+    return 0;
+}
+
+uint8_t key_letter(uint8_t key)
+{
+    const uint8_t c = key_letters(key);
+    if (!c) return '?';
+    return c >= 'a' && c <= 'z' ? c - 32 : c;
 }
 
 /* wait until no new key comes */
-static void keys_up(void)
-{
-    do { idle(); key_code(); } while (!(al & 0x80));
-}
+static void keys_up(void) { do idle(); while (key_code() != NO_KEY); }
 
-/* shift, Ctrl and Alt */
-static int shifts(uint8_t k) { return k == 0x2A || k == 0x36 || k == 0x7E || k == KEY_CTRL || k == KEY_ALT; }
+/* those that go with another */
+static int is_shift(uint8_t k) { return k == SCAN_LEFT_SHIFT || k == SCAN_RIGHT_SHIFT || k == 0x7E || k == KEY_CTRL || k == KEY_ALT; }
 
 /* F keys, and P that pauses */
-static int not_allowed(uint8_t k) { return (k >= KEY_F1 && k <= 0x44) || k == 0x57 || k == 0x58 || k == 0x19; }
+static int not_allowed(uint8_t k) { return (k >= KEY_F1 && k <= SCAN_F10) || k == SCAN_F11 || k == SCAN_F12 || k == SCAN_P; }
 
-static int already(uint8_t k, int count, uint16_t others)
+/* one of the first `count` new keys, or of the other player's */
+static int is_taken(uint8_t k, int count, uint16_t others)
 {
     for (int i = 0; i < count; i++) if (new_key(i) == k) return 1;
     for (int i = 0; i < 6; i++) if (V8(others + i * 2) == k) return 1;
     return 0;
 }
 
-// @lift 5BB7 near nocheck
-/* ask for the six keys of the player al. Esc: they stay as they were */
-void keys_screen(void)
+/* wait for one that may be used, or Esc */
+static uint8_t ask_key(int count, uint16_t others)
 {
-    const uint16_t keys = al ? KEYS_2 : KEYS_1, others = al ? KEYS_1 : KEYS_2;
+    for (;;) {
+        idle();
+        const uint8_t k = key_code();
+        if (k == NO_KEY) continue;
+        if (is_shift(k)) {
+            keys_up();
+            gfx_wait_retrace();
+            gfx_wait_retrace();
+            key_clear_all();
+        } else if (k == KEY_ESC || (!not_allowed(k) && !is_taken(k, count, others))) return k;
+    }
+}
+
+/* ask for the six keys of a player. Esc: they stay as they were */
+void keys_screen(int player)
+{
+    const uint16_t keys = player ? KEYS_2 : KEYS_1, others = player ? KEYS_1 : KEYS_2;
     keys_up();
     grey_logo();
-    bp = CLEAR | FONT_TEXT; cx = 70; dx = 0; si = TEXT_DEFINE; regs_font_text();
-    bp = CLEAR | FONT_SMALL; cx = 56; dx = 192; si = TEXT_ESC_ABORT; regs_font_text();
+    font_text(TEXT_DEFINE, 70, 0, CLEAR | FONT_TEXT);
+    font_text(TEXT_ESC_ABORT, 56, 192, CLEAR | FONT_SMALL);
     gfx_show();
     fade_in();
-    int count = 0;
-    dx = 36;
-    for (uint16_t line = KEY_TEXTS; V16(line); line += 2, dx += 24, count++) {
-        bp = CLEAR | FONT_LARGE; cx = 32; si = V16(line);
-        regs_font_text();
+    for (int i = 0; V16(KEY_TEXTS + i * 2); i++) {
+        const uint16_t y = 36 + i * 24, x = font_text(V16(KEY_TEXTS + i * 2), 32, y, CLEAR | FONT_LARGE) + 10;
         gfx_show();
-        cx += 10;
-        uint8_t k;
-        for (;;) {
-            idle();
-            key_code();
-            k = al;
-            if (k & 0x80) continue;
-            if (shifts(k)) {
-                keys_up();
-                gfx_wait_retrace();
-                gfx_wait_retrace();
-                regs_key_clear_all();
-                continue;
-            }
-            if (k == KEY_ESC) return;
-            if (!not_allowed(k) && !already(k, count, others)) break;
-        }
-        key_name();
-        bp = CLEAR | FONT_LARGE;
-        if (get_cf()) regs_font_text();
-        else { al = ah; regs_font_char(); }
-        new_key(count) = k;
+        const uint8_t k = ask_key(i, others);
+        if (k == KEY_ESC) return;
+        if (key_name(k)) font_text(key_name(k), x, y, CLEAR | FONT_LARGE);
+        else font_char(key_letter(k), x, y, CLEAR | FONT_LARGE);
+        new_key(i) = k;
         gfx_show();
     }
     for (int i = 0; i < 6; i++) V8(keys + i * 2) = new_key(i);
     keys_up();
-    ax = 2;
-    regs_countdown_start();
+    countdown_start(2);
     while (countdown_done != 0xFF) idle();
-    regs_ctl_stop();
+    ctl_stop();
     ctl_paused = 0;
 }

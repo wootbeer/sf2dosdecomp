@@ -1,17 +1,9 @@
-/* sco.c - scores */
-#include "x86.h"
-#include "fight.h"
+/* sco.c - scores: the line at the top, the table of the highest, and the health bars */
+#include "memory.h"
 #include "gme.h"
 
-#define SCORES_NAME 0x4268              /* HIGHSCOR.SF2 */
-#define TEXT_ANON 0x42E5                /* for those who type no name */
-#define BARS 0x4316                     /* what extras_add is given for them */
-
+/* ---- the line at the top ---- */
 #define high_score_changed V8(0x42DA)   /* FFh: its text has to be made again */
-#define player_score(p) V32((p) + 6)
-#define PLAYER_SCORE_CHANGED 0x200      /* in the word at 0Ah */
-
-/* the texts that go above the health bars */
 #define TEXT_LENGTH 12
 #define TEXT_NOTHING 0x428F
 #define TEXT_PRESS_FIRE 0x42A7
@@ -21,260 +13,184 @@
 #define TEXT_TOP_1 0x42C0               /* what is there now: one of these */
 #define TEXT_TOP_2 0x42CD
 #define TEXT_HIGH 0x42B3                /* HIGH and 7 digits */
-#define TEXT_RANKING 0x42EF
-#define TEXT_YOUR_NAME 0x42FD
-#define HIGH_SCORE 0x41FE
 
-static void copy_text(uint16_t from, uint16_t to)
-{
-    for (int i = 0; i < TEXT_LENGTH; i++) SET8(es, to + i, V8(from + i));
-}
-
-// @lift 82CA near
-/* bp: a player's line above the bars, from the score text di of the player si, whose controls are bx */
-void score_line(void)
-{
-    const int paused = is_paused == 0xFF, idle_player = V16(bx) == 0;
-    if (paused || idle_player) {
-        if (paused) di = TEXT_PAUSED;
-        else di = in_demo == 0xFF ? TEXT_PRESS_FIRE : TEXT_NOTHING;
-        flags_cmp(blink_slow, 0xFF);
-        if (blink_slow != 0xFF) di = TEXT_NOTHING;
-    } else if (V16(si + 0xA) & PLAYER_SCORE_CHANGED) {
-        uint16_t text = di;
-        ax = V16(si + 6); dx = V16(si + 8); cx = 7;
-        di += 5;
-        regs_num_to_text();
-        di = text;
-        V16(si + 0xA) &= ~PLAYER_SCORE_CHANGED;
-        flags_logic(V16(si + 0xA));
-    } else flags_logic(0);
-    copy_text(di, bp);
-    si = di + TEXT_LENGTH;
-    di = bp + TEXT_LENGTH;
-    cx = 0;
-}
-
-// @lift 827B near
-/* bring the line of scores up to date */
-void score_lines(void)
-{
-    Cpu keep = cpu;
-    es = data_seg;
-    if (high_score_changed == 0xFF) {
-        ax = V16(HIGH_SCORE); dx = V16(HIGH_SCORE + 2); cx = 7; di = TEXT_HIGH + 5;
-        regs_num_to_text();
-        high_score_changed = 0;
-    }
-    bp = TEXT_TOP_1; bx = CONTROLS_1; si = PLAYER_1; di = TEXT_SCORE_1;
-    score_line();
-    bp = TEXT_TOP_2; bx = CONTROLS_2; si = PLAYER_2; di = TEXT_SCORE_2;
-    score_line();
-    keep.flags = cpu.flags;
-    cpu = keep;
-}
-
-// @lift 8382 near
-/* ax points for the player di */
-void score_add(void)
-{
-    player_score(di) += ax;
-    if (player_score(di) > high_score) {
-        high_score = player_score(di);
-        high_score_changed = 0xFF;
-    }
-    V16(di + 0xA) |= PLAYER_SCORE_CHANGED;
-    set_cf(0); set_zf(0);
-}
-
-// @lift 836B near
-/* the player bx hit the player di, whose object is si: points, by the move and the fighter */
-void score_hit(void)
-{
-    uint16_t b = bx, d = di;
-    ax = 8;
-    bx = V8(di + 0x1E);
-    flags_logic(0);
-    ai_info();
-    ah = 0;
-    di = b;
-    score_add();
-    di = d; bx = b;
-}
-
-/* ---- the table of high scores: 5 of 18 bytes ---- */
-#define TABLE 0x4202
-#define t_name(t) ((t) + 4)             /* its place is before it */
-#define t_score(t) V32((t) + 0xE)
-#define TABLE_ENTRY 18
-#define TABLE_COUNT 5
-#define SCORES_SIZE 0x5E                /* the high score and the table */
-#define scores_file V16(0x4266)
-#define NEW_NAME 0x42DB
-
-// @lift 8233 near junk ax cx dx si bp flags
-/* the line of scores (_scoInit) */
-void scores_init(void)
+void scores_init(void)                  /* (_scoInit) */
 {
     high_score_changed = 0xFF;
-    bp = CLEAR | FONT_SMALL; cx = 112; dx = 1; si = TEXT_HIGH; regs_str_add(); if (get_cf()) fatal(0x8249); /* Out of string space (HIGH) */
-    cx = 8; dx = 1; si = TEXT_TOP_1; regs_str_add(); if (get_cf()) fatal(0x825D); /* Out of string space (PLR1) */
-    cx = 216; dx = 1; si = TEXT_TOP_2; regs_str_add(); if (get_cf()) fatal(0x8271); /* Out of string space (PLR2) */
+    if (!str_add(TEXT_HIGH, 112, 1, CLEAR | FONT_SMALL)) fatal(0x8249); /* Out of string space (HIGH) */
+    if (!str_add(TEXT_TOP_1, 8, 1, CLEAR | FONT_SMALL)) fatal(0x825D);  /* Out of string space (PLR1) */
+    if (!str_add(TEXT_TOP_2, 216, 1, CLEAR | FONT_SMALL)) fatal(0x8271);        /* Out of string space (PLR2) */
     score_lines();
 }
 
-// @lift 831B near junk ax bx cx dx flags
+/* a player's part: his score, or what blinks there */
+void score_line(int player)
+{
+    Player *p = player ? player_2 : player_1;
+    const uint16_t top = player ? TEXT_TOP_2 : TEXT_TOP_1, score = player ? TEXT_SCORE_2 : TEXT_SCORE_1;
+    uint16_t text = score;
+    if (is_paused == 0xFF || !controls_of(player)->kind) {
+        text = is_paused == 0xFF ? TEXT_PAUSED : in_demo == 0xFF ? TEXT_PRESS_FIRE : TEXT_NOTHING;
+        if (blink_slow != 0xFF) text = TEXT_NOTHING;
+    } else if (p->flags & P_SCORE_CHANGED) {
+        num_to_text(p->score, 7, score + 5);
+        p->flags &= ~P_SCORE_CHANGED;
+    }
+    for (int i = 0; i < TEXT_LENGTH; i++) V8(top + i) = V8(text + i);
+}
+
+// @lift 827B near junk flags
+/* bring it up to date */
+void score_lines(void)
+{
+    if (high_score_changed == 0xFF) {
+        num_to_text(high_score, 7, TEXT_HIGH + 5);
+        high_score_changed = 0;
+    }
+    score_line(0);
+    score_line(1);
+}
+
+/* ---- points ---- */
+
+void score_add(Player *p, uint16_t points)
+{
+    p->score += points;
+    if (p->score > high_score) {
+        high_score = p->score;
+        high_score_changed = 0xFF;
+    }
+    p->flags |= P_SCORE_CHANGED;
+}
+
+void score_hit(Player *by, Player *hit)
+{
+    const uint8_t fighter = V8(by->obj + OBJ_FIGHTER);
+    score_add(by, fighter_info(fighter, 8, hit->hit_by));
+}
+
+/* ---- the table of high scores ---- */
+typedef struct __attribute__((packed, may_alias)) {
+    char place[4];                      /* "1ST " */
+    char name[10];
+    uint32_t score;
+} HighScore;
+#define high_score_at(i) ((HighScore *)&V8(0x4202) + (i))
+enum { HIGH_SCORES = 5 };
+/* the file has the high score and the table */
+#define SCORES_NAME 0x4268              /* HIGHSCOR.SF2 */
+#define SCORES 0x41FE
+#define SCORES_SIZE (4 + HIGH_SCORES * sizeof(HighScore))
+#define scores_file V16(0x4266)
+#define TEXT_RANKING 0x42EF
+#define TEXT_YOUR_NAME 0x42FD
+#define TEXT_ANON 0x42E5                /* for those who type no name */
+#define NEW_NAME 0x42DB
+
 void scores_load(void)
 {
-    dx = SCORES_NAME;
-    regs_file_open();
-    if (get_cf()) return;
-    scores_file = ax;
-    bx = ax;
-    regs_file_size();
-    if (!dx && ax == SCORES_SIZE) {
-        bx = scores_file; cx = SCORES_SIZE; dx = ds; ax = HIGH_SCORE;
-        regs_file_read();
-    }
-    bx = scores_file;
-    regs_file_close();
+    const int file = file_open(SCORES_NAME);
+    if (file < 0) return;
+    scores_file = file;
+    if (file_size(file) == SCORES_SIZE) file_read(file, game_dseg, SCORES, SCORES_SIZE);
+    file_close(file);
 }
 
-// @lift 834B near junk ax bx cx dx flags
 void scores_save(void)
 {
-    dx = SCORES_NAME;
-    regs_file_create();
-    if (get_cf()) return;
-    scores_file = ax;
-    bx = ax; cx = SCORES_SIZE; dx = ds; ax = HIGH_SCORE;
-    regs_file_write();
-    bx = scores_file;
-    regs_file_close();
+    const int file = file_create(SCORES_NAME);
+    if (file < 0) return;
+    scores_file = file;
+    file_write(file, game_dseg, SCORES, SCORES_SIZE);
+    file_close(file);
 }
 
-// @lift 84A6 near junk ax bx cx dx si di bp flags
 void high_scores_show(void)
 {
-    bp = CLEAR | FONT_LARGE; cx = 95; dx = 20; si = TEXT_RANKING;
-    regs_font_text();
-    for (int i = 0; i < TABLE_COUNT; i++) {
-        const uint16_t t = TABLE + i * TABLE_ENTRY;
-        bp = CLEAR | FONT_LARGE;
-        dx = 56 + i * 24;
-        cx = 30; si = t; regs_font_text();
-        cx = 110; bx = V16(t + 0x10); ax = V16(t + 0xE); si = 7; number_draw();
-        cx = 210; si = t_name(t); regs_font_text();
+    font_text(TEXT_RANKING, 95, 20, CLEAR | FONT_LARGE);
+    for (int i = 0; i < HIGH_SCORES; i++) {
+        const HighScore *h = high_score_at(i);
+        const uint16_t y = 56 + i * 24;
+        font_text(address_of(h->place), 30, y, CLEAR | FONT_LARGE);
+        number_draw(h->score, 7, 110, y);
+        font_text(address_of(h->name), 210, y, CLEAR | FONT_LARGE);
     }
 }
 
 static void keep_name(int at, uint8_t c) { V8(NEW_NAME + at) = c; }
 
-// @lift 83B3 near nocheck
-/* dx:ax, if it is good enough: ask for a name, and show the table */
-void high_score_enter(void)
+/* ask for a name, and show the table */
+void high_score_enter(uint32_t score)
 {
-    const uint32_t score = (uint32_t)dx << 16 | ax;
     int place = 0;
-    while (place < TABLE_COUNT && score <= t_score(TABLE + place * TABLE_ENTRY)) place++;
-    if (place == TABLE_COUNT) return;
-    const uint16_t t = TABLE + place * TABLE_ENTRY;
-    for (int i = TABLE_COUNT - 1; i > place; i--)
-        for (int b = 4; b < TABLE_ENTRY; b++) V8(TABLE + i * TABLE_ENTRY + b) = V8(TABLE + (i - 1) * TABLE_ENTRY + b);
-    t_score(t) = score;
+    while (place < HIGH_SCORES && score <= high_score_at(place)->score) place++;
+    if (place == HIGH_SCORES) return;
+    for (int i = HIGH_SCORES - 1; i > place; i--) {
+        for (int c = 0; c < 10; c++) high_score_at(i)->name[c] = high_score_at(i - 1)->name[c];
+        high_score_at(i)->score = high_score_at(i - 1)->score;
+    }
+    high_score_at(place)->score = score;
     fade_out();
     screen_clear();
     logo_background();
-    bx = 0x70; cx = 0x90;
-    regs_pal_grey();
-    bp = CLEAR | FONT_TEXT; cx = 28; dx = 112; si = TEXT_YOUR_NAME;
-    regs_font_text();
+    pal_grey(0x70, 0x90);
+    font_text(TEXT_YOUR_NAME, 28, 112, CLEAR | FONT_TEXT);
     gfx_show();
     fade_in();
-    regs_key_clear_all();
-    bp = SOLID | FONT_LARGE; cx = 115; dx = 144;
-    const int n = line_read(9, 0x20, keep_name);
+    key_clear_all();
+    const int n = line_read(115, 144, SOLID | FONT_LARGE, 9, ' ', keep_name);
     if (n) V8(NEW_NAME + n) = 0;
-    es = data_seg;
-    si = n ? NEW_NAME : TEXT_ANON;
-    di = t_name(t);
-    regs_text_copy();
+    text_copy(n ? NEW_NAME : TEXT_ANON, address_of(high_score_at(place)->name));
     high_scores_screen();
 }
 
 /* ---- the health bars ---- */
-#define bars_extra V16(0x4314)          /* what extras_add gave for the bars */
-#define p_shown(p) V8((p) + 0x16)       /* the health the bar shows. It goes after the true one */
+#define BARS 0x4316                     /* what extras_add is given for them */
+#define bars_extra V16(0x4314)          /* and what it gave */
+enum { BAR_WIDE = 128, BAR_Y = 14, BAR_HIGH = 8, COLOUR_HEALTH = 0x1E1E, COLOUR_LOST = 0x1B1B, COLOUR_FRAME = 0x1F1F };
 
-// @lift 850A near junk ax flags
-/* (_damInit) */
-void bars_init(void)
+void bars_init(void)                    /* (_damInit) */
 {
     low_health = 0;
-    ax = BARS;
-    regs_extras_add();
-    if (get_cf()) fatal(0x8517);        /* Out of draw/restore space */
-    bars_extra = ax;
+    bars_extra = extras_add(BARS);
+    if (!bars_extra) fatal(0x8517);     /* Out of draw/restore space */
 }
 
-/* health colour first and lost colour second, from the middle of the screen out */
-static void part(uint16_t x, uint16_t y, uint16_t wide, uint16_t high, uint16_t colours)
-{
-    if (!wide) return;
-    ax = x; bx = y; cx = wide; dx = high; bp = colours;
-    regs_gfx_box();
-}
+static void part(uint16_t x, uint16_t wide, uint16_t colours) { if (wide) gfx_box(x, BAR_Y, wide, BAR_HIGH, colours); }
 
-// @lift 864E near junk ax bx cx dx si di flags
-/* that of the player di at cx */
-void health_bar(void)
+/* What is shown goes after the true health by 3 a frame. The bars are lost from the middle of the
+ * screen for the first player and from the outside for the second */
+void health_bar(Player *p, uint16_t x)
 {
-    const uint16_t x = cx;
-    const int8_t health = p_health(di);
-    int8_t now = p_shown(di);
-    if (now < health) now = (int8_t)(now + 3) <= health ? now + 3 : health;
-    else if (now > health) now = (int8_t)(now - 3) >= health ? now - 3 : health;
-    p_shown(di) = now;
-    V8(di + 0x15) = now;
-    const uint8_t left = now == 100 ? 128 : (uint8_t)((uint32_t)(uint16_t)now * 0x8000 / 0x6400), lost = 128 - left;
-    const int second = V8(p_obj(di) + OBJ_PLAYER) != 0;
+    const int second = V8(p->obj + OBJ_PLAYER) != 0;
+    const int health = (int8_t)p->health;
+    int now = (int8_t)p->health_shown;
+    if (now < health) now = now + 3 < health ? now + 3 : health;
+    else if (now > health) now = now - 3 > health ? now - 3 : health;
+    p->health_shown = p->health_drawn = now;
+    const uint8_t left = now == 100 ? BAR_WIDE : (uint8_t)((uint32_t)(uint16_t)now * 0x8000 / 0x6400), lost = BAR_WIDE - left;
     if (second) {
-        part(x, 14, left, 8, 0x1E1E);
-        part(x + left, 14, lost, 8, 0x1B1B);
+        part(x, left, COLOUR_HEALTH);
+        part(x + left, lost, COLOUR_LOST);
     } else {
-        part(x, 14, lost, 8, 0x1B1B);
-        part(x + lost, 14, left, 8, 0x1E1E);
+        part(x, lost, COLOUR_LOST);
+        part(x + lost, left, COLOUR_HEALTH);
     }
-    part(x, 13, 128, 1, 0x1F1F);
-    part(x, 22, 128, 1, 0x1F1F);
-    part(second ? x + 128 : x - 1, 14, 1, 8, 0x1F1F);
-    bp = 0xFFFF;
+    gfx_box(x, BAR_Y - 1, BAR_WIDE, 1, COLOUR_FRAME);
+    gfx_box(x, BAR_Y + BAR_HIGH, BAR_WIDE, 1, COLOUR_FRAME);
+    gfx_box(second ? x + BAR_WIDE : x - 1, BAR_Y, 1, BAR_HIGH, COLOUR_FRAME);
 }
 
-// @lift 86F5 near junk ax dx si bp flags
-/* the mark of a round won by the side si, at cx */
-void win_mark(void)
-{
-    if (!s_wins(si)) return;
-    ax = 0; bp = 0; dx = 10; si = SPR_WON1LOGO;
-    regs_sprite_draw();
-}
+/* the mark of a round won */
+void win_mark(const Side *s, uint16_t x) { if (s->wins) sprite_draw(SPR_WON1LOGO, x, 10, 0, 0); }
 
 // @lift 8709 near junk ax bx cx dx si flags
 /* KO, which would flash */
-void ko_sign(void)
-{
-    si = low_health == 0xFF && blink_fast != 0xFF ? LIN_KOF : LIN_KO;
-    cx = 152; dx = 11; ax = 16; bx = 14;
-    regs_gfx_draw_res();
-}
+void ko_sign(void) { gfx_draw_res(low_health == 0xFF && blink_fast != 0xFF ? LIN_KOF : LIN_KO, 152, 11, 16, 14); }
 
-// @lift 872D near junk bx cx dx si bp flags
-void bar_name(void)
+void bar_name(const Player *p, uint16_t x)
 {
-    if (p_flags(di) & P_ABSENT) return;
-    bp = CLEAR | FONT_SMALL; dx = 27; si = fighter_name(V8(p_obj(di) + OBJ_FIGHTER));
-    regs_font_text();
+    if (!(p->flags & P_ABSENT)) font_text(fighter_name(V8(p->obj + OBJ_FIGHTER)), x, 27, CLEAR | FONT_SMALL);
 }
 
 // @lift 8521 near junk ax bx cx dx si di bp flags
@@ -282,14 +198,12 @@ void bar_name(void)
 void bars_draw(void)
 {
     if (stage < CARS) {
-        cx = 24; di = PLAYER_1; health_bar();
-        cx = 4; si = SIDE_1; win_mark();
-        cx = 168; di = PLAYER_2; health_bar();
-        cx = 300; si = SIDE_2; win_mark();
+        health_bar(player_1, 24);
+        win_mark(side_1, 4);
+        health_bar(player_2, 168);
+        win_mark(side_2, 300);
         ko_sign();
     }
-    cx = 24; di = PLAYER_1; bar_name();
-    di = PLAYER_2;
-    cx = 296 - name_length(V8(p_obj(di) + OBJ_FIGHTER)) * 8;
-    bar_name();
+    bar_name(player_1, 24);
+    bar_name(player_2, 296 - name_length(V8(player_2->obj + OBJ_FIGHTER)) * 8);
 }

@@ -29,6 +29,5 @@
 
 /* ---- in C, as the original calls them: values in registers ---- */
 void ai_info(void), ai_chance(void);
-void score_add(void);
 void face_other(void);
 #endif
