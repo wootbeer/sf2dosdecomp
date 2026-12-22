@@ -84,21 +84,23 @@ void fighters_camera(uint16_t *x, uint16_t *y);         /* where the stage is sc
 void ai_range(void), hit_load(void), hit_all(void);
 
 /* ---- the PC (sys.c) ---- */
+void quit(uint16_t message);            /* put the PC back as it was, and end */
 void errors_begin(void), mem_begin(void), res_begin(void), gfx_begin(void), timer_begin(void), keyboard_begin(void), stick_begin(void);
 void errors_end(void), mem_end(void), res_end(void), gfx_end(void), timer_end(void), keyboard_end(void);
 int stick_read(Stick *s);               /* 0: there is none */
 void stick_tick(void);
 void game_begin(void), game_run(void), game_end(void);
 /* at each tick */
-void speaker_tick(void), song_play(void), adlib_fx_tick(void);
+void speaker_tick(void), adlib_fx_tick(void);
+uint16_t song_play(void);               /* the ticks until it is to be called again */
 
 /* ---- sound (snd.c) ---- */
 void sound_begin(uint8_t card);         /* times 2 */
 void sound_end(void);
 void music_play(uint8_t song), music_stop(void), sound_test(uint8_t effect);
-void sound_play(void);                  /* al: which. For others there is play_sound() */
 void music_back(void), music_to_effects(void);          /* for the cards that do one at a time */
-void sound_effects_begin(void), sound_effects_end(void);
+void sound_effects_begin(void);
+uint8_t sound_effects_end(void);        /* the card to go on with, by the original */
 void music_text(void), music_text_off(void), music_keys(void);
 
 /* ---- only for the files themselves and the checks of them ---- */

@@ -1,7 +1,6 @@
 /* sys.c - the game's start and end, and what it sets up in the PC: the timer, keyboard, joysticks,
  * screen, memory and data files */
 #include "x86.h"
-#include "fight.h"
 #include "gme.h"
 
 #define dos_version V16(4)
@@ -25,10 +24,10 @@
 static void get_vector(uint8_t n) { ax = 0x3500 | n; dos_int(0x21); }           /* es:bx */
 static void set_vector(uint8_t n, uint16_t seg, uint16_t off)
 {
-    const uint16_t d = ds;
+    const uint16_t keep = ds;
     ax = 0x2500 | n; ds = seg; dx = off;
     dos_int(0x21);
-    ds = d;
+    ds = keep;
 }
 
 #define errors_on V8(0xF)               /* FFh */
@@ -61,18 +60,16 @@ void errors_end(void)
 
 static uint16_t take(uint16_t size, uint16_t message)
 {
-    dx = 0; ax = size;
-    regs_dos_alloc();
-    if (get_cf()) fatal(message);
-    return ax;
+    const uint16_t seg = dos_alloc(size);
+    if (!seg) fatal(message);
+    return seg;
 }
 
-static void give_back(uint16_t seg, uint16_t message)
-{
-    es = seg;
-    regs_dos_free();
-    if (get_cf()) fatal(message);
-}
+static void give_back(uint16_t seg, uint16_t message) { if (!dos_free(seg)) fatal(message); }
+
+/* a buffer: its segment, and the page that is in it */
+#define buffer_seg(i) V16(BUFFERS + (i) * 4)
+#define buffer_page(i) V16(BUFFERS + (i) * 4 + 2)
 
 // @lift 316E near junk ax bx cx dx di es flags
 /* the maps of what is used, and the two buffers (_memCreateTable) */
@@ -80,12 +77,12 @@ void mem_tables(void)
 {
     const uint16_t size = page_count >> 3;
     used_map = take(size, 0x3180);      /* Out of memory (1) */
-    es = used_map; di = 0; cx = size; regs_mem_clear();
+    mem_clear(used_map, 0, size);
     ends_map = take(size, 0x3199);      /* Out of memory (2) */
-    es = ends_map; di = 0; cx = size; regs_mem_clear();
+    mem_clear(ends_map, 0, size);
     for (int i = 0; i < 2; i++) {
-        V16(BUFFERS + i * 4) = take(BUFFER_SIZE, 0x31B9); /* Out of memory (3) */
-        V16(BUFFERS + i * 4 + 2) = 0xFFFF;
+        buffer_seg(i) = take(BUFFER_SIZE, 0x31B9);      /* Out of memory (3) */
+        buffer_page(i) = 0xFFFF;
     }
 }
 
@@ -93,7 +90,7 @@ void mem_tables(void)
 /* (_memRemoveTable) */
 void mem_tables_free(void)
 {
-    for (int i = 0; i < 2; i++) give_back(V16(BUFFERS + i * 4), 0x31D9); /* De-alloc error (1) */
+    for (int i = 0; i < 2; i++) give_back(buffer_seg(i), 0x31D9); /* De-alloc error (1) */
     give_back(ends_map, 0x31F4);        /* De-alloc error (2) */
     give_back(used_map, 0x31F4);        /* De-alloc error (2) */
 }
@@ -197,72 +194,71 @@ void mem_end(void) { xms_end(); ems_end(); }
 #define INDEX_RECORD 17
 #define ENTRY 11                        /* what is kept of it: see res.c */
 
-// @lift 3575 near junk si di bp es flags
+/* a record of the index */
+typedef struct __attribute__((packed, may_alias)) {
+    uint8_t flags;
+    uint16_t size;
+    uint8_t size_high;
+    uint16_t place;                     /* and more, that is not used */
+} IndexEntry;
+#define index_entry ((IndexEntry *)&V8(0x19CA))         /* the one just read */
+
+// @lift 3575 near junk ax bx cx dx si di bp es flags
 /* (_resIdxInit) */
 void res_begin(void)
 {
     if (index_on) return;
-    push16(ax); push16(bx); push16(cx); push16(dx);
     mem_keep_choice();
     mem_dos_only();
-    dx = INDEX_NAME; regs_file_open();
-    if (get_cf()) fatal(0x3591);        /* Can't open index file */
-    index_file = ax;
-    bx = ax; cx = 0x80; dx = ds; ax = FILES; regs_file_read();
-    if (get_cf()) fatal(0x35AB);        /* Can't read index header */
+    int file = file_open(INDEX_NAME);
+    if (file < 0) fatal(0x3591);        /* Can't open index file */
+    index_file = file;
+    if (!file_read(file, game_dseg, FILES, 0x80)) fatal(0x35AB);        /* Can't read index header */
     for (int i = 0; i < 8; i++) {
         const uint16_t f = FILES + i * 16;
-        ax = 0xFFFF;
-        if (V8(f)) { dx = f; regs_file_open(); if (get_cf()) fatal(0x35C6); } /* Can't open data-file */
-        file_handle(f) = ax;
+        const int data = V8(f) ? file_open(f) : -1;
+        if (V8(f) && data < 0) fatal(0x35C6);           /* Can't open data-file */
+        file_handle(f) = data;
     }
-    bx = index_file; regs_file_size();
-    if (dx) fatal(0x35E1);              /* Index > 64k */
-    const uint16_t count = (ax - 0x80) / INDEX_RECORD;
+    const uint32_t size = file_size(file);
+    if (size > 0xFFFF) fatal(0x35E1);   /* Index > 64k */
+    const uint16_t count = (size - 0x80) / INDEX_RECORD;
     res_count = count;
-    if (count * ENTRY > 0xFFFF) fatal(0x3600); /* Mem index > 64k */
-    dx = 0; ax = count * ENTRY; regs_mem_alloc();
-    if (get_cf()) fatal(0x360B);        /* Not enough memory for index file */
-    res_table = ax;
-    const uint16_t table = ax, r = INDEX_ENTRY;
+    if (count * ENTRY > 0xFFFF) fatal(0x3600);          /* Mem index > 64k */
+    const uint16_t table = mem_alloc(count * ENTRY);
+    if (!table) fatal(0x360B);          /* Not enough memory for index file */
+    res_table = table;
     for (int i = 0; i < count; i++) {
         const uint16_t e = i * ENTRY;
-        bx = index_file; dx = ds; ax = r; cx = INDEX_RECORD; regs_file_read();
-        if (get_cf()) fatal(0x362F);    /* Can't read index record */
+        if (!file_read(file, game_dseg, INDEX_ENTRY, INDEX_RECORD)) fatal(0x362F);      /* Can't read index record */
         SET16(table, e, 0);
-        SET16(table, e + 5, V16(r + 1)); SET8(table, e + 7, V8(r + 3));
-        SET16(table, e + 8, V16(r + 4));
-        SET8(table, e + 10, V8(r) & 0x73);
+        SET16(table, e + 5, index_entry->size);
+        SET8(table, e + 7, index_entry->size_high);
+        SET16(table, e + 8, index_entry->place);
+        SET8(table, e + 10, index_entry->flags & 0x73);
     }
-    bx = index_file; regs_file_close();
+    file_close(file);
     res_clock = 0;
-    regs_dec_init();
+    dec_init();
     mem_choice_back();
-    dx = EXTRAS_NAME; regs_file_open();
-    if (get_cf()) fatal(0x3680);        /* Can't open data-file */
-    const uint16_t f = ax;
-    bx = f; dx = ds; ax = QUESTIONS; cx = 2; regs_file_read();
-    if (get_cf()) fatal(0x3696);        /* Can't read index header */
-    bx = f; regs_file_close();
-    dx = pop16(); cx = pop16(); bx = pop16(); ax = pop16();
+    file = file_open(EXTRAS_NAME);
+    if (file < 0) fatal(0x3680);        /* Can't open data-file */
+    if (!file_read(file, game_dseg, QUESTIONS, 2)) fatal(0x3696);       /* Can't read index header */
+    file_close(file);
     index_on = 0xFF;
 }
 
-// @lift 36AA near junk cx si flags
+// @lift 36AA near junk ax bx cx es si flags
 /* (_resIdxClose) */
 void res_end(void)
 {
     if (index_on != 0xFF) return;
-    push16(ax); push16(bx); push16(es);
-    es = res_table; regs_mem_free();
+    mem_free(res_table);
     for (int i = 0; i < 8; i++) {
-        bx = file_handle(FILES + i * 16);
-        if (bx == 0xFFFF) continue;
-        regs_file_close();
-        if (get_cf()) fatal(0x36CE);    /* Can't close data-file */
+        const uint16_t file = file_handle(FILES + i * 16);
+        if (file != 0xFFFF) file_close(file);
     }
-    regs_dec_close();
-    es = pop16(); bx = pop16(); ax = pop16();
+    dec_close();
     index_on = 0;
 }
 
@@ -274,9 +270,8 @@ void res_end(void)
 /* the buffer for the picture, the video mode, and the tables of rows (_gfxInit) */
 void gfx_begin(void)
 {
-    dx = 0; ax = 64000; regs_mem_alloc();
-    if (get_cf()) fatal(0x1721);        /* Can't alloc 64k screen buffer */
-    screen_buf = ax;
+    screen_buf = mem_alloc(64000);
+    if (!screen_buf) fatal(0x1721);     /* Can't alloc 64k screen buffer */
     ah = 0xF; dos_int(0x10);
     mode_before = al;
     int vesa = 0;
@@ -286,18 +281,17 @@ void gfx_begin(void)
     }
     if (vesa) has_vesa = 0xFF;
     else { ax = 0x13; dos_int(0x10); }
-    for (int y = 0; y < 200; y++) SET16(data_seg, 0x652 + y * 2, y * 320);
-    for (int i = 0; i < 16; i++) SET16(data_seg, 0x7E2 + i * 2, 0x87 - i * 9);
+    for (int y = 0; y < 200; y++) row_at(y) = y * 320;
+    for (int i = 0; i < 16; i++) V16(0x7E2 + i * 2) = 0x87 - i * 9;
     gfx_mark_none();
-    al = 0; regs_gfx_clear();
+    gfx_clear(0);
 }
 
 // @lift 177A near junk ax dx es flags
 void gfx_end(void)
 {
     if (screen_buf) {
-        es = screen_buf; regs_mem_free();
-        if (get_cf()) game_exit(0x210); /* can't free the buffer */
+        if (!mem_free(screen_buf)) game_exit(0x210);    /* can't free the buffer */
         screen_buf = 0;
     }
     if (mode_before == 0xFF) return;
@@ -361,28 +355,25 @@ void timer_end(void)
 /* each timer interrupt: music, or every other time the AdLib's effects */
 void sound_tick(void)
 {
-    const Cpu keep = cpu;
-    ds = game_dseg;
     if (fx_driver_on == 0xFF) {
         const uint8_t t = ~M8(lift_code_seg, FX_TOGGLE);
         SET8(lift_code_seg, FX_TOGGLE, t);
         if (t != 0xFF) adlib_fx_tick();
-    } else if (!--song_wait && !song_busy) {
-        for (;;) {
-            song_busy++;
-            sti();
-            song_play();
-            cli();
-            song_busy--;
-            const uint16_t late = -song_wait;
-            if (late < ax) break;
-            song_wait = 0;
-        }
-        song_wait += ax;
+        return;
     }
-    const uint16_t f = cpu.flags;
-    cpu = keep;
-    cpu.flags = f;
+    if (--song_wait || song_busy) return;
+    uint16_t ticks;
+    for (;;) {
+        song_busy++;
+        sti();
+        ticks = song_play();
+        cli();
+        song_busy--;
+        const uint16_t late = -song_wait;
+        if (late < ticks) break;
+        song_wait = 0;
+    }
+    song_wait += ticks;
 }
 
 // @lift 4D52 near junk ax bx cx dx si di bp flags
@@ -390,17 +381,14 @@ void sound_tick(void)
 void ctl_tick(void)
 {
     if (joysticks) stick_tick();
-    regs_ctl_read_both();
-    al = ctl_last(CONTROLS_1); di = LOG_1; regs_log_add();
-    al = ctl_last(CONTROLS_2); di = LOG_2; regs_log_add();
+    ctl_read_both();
+    for (int player = 0; player < 2; player++) log_add(player, controls_of(player)->last);
 }
 
 // @lift 2B74 near junk flags
 /* 50 times a second */
 void game_tick(void)
 {
-    const Cpu keep = cpu;
-    ds = game_dseg;
     if (res_loading != 0xFF) frame_ticks++;       /* not while loading */
     blink_tick();
     res_tick();
@@ -408,14 +396,11 @@ void game_tick(void)
     ctl_tick();
     countdown_tick();
     speaker_tick();
-    cpu = keep;
 }
 
 // @lift 2B14 iret
 void timer_interrupt(void)
 {
-    const Cpu keep = cpu;
-    ds = game_dseg;
     sti();
     outb(0x20, 0x20);
     sound_tick();
@@ -426,7 +411,6 @@ void timer_interrupt(void)
     const uint16_t due = M16(lift_code_seg, TIMER_DUE);
     const int is_due = old >= due;
     timer_for_old = is_due ? old - due : old;
-    cpu = keep;
     if (is_due) { sti(); jmp_far(M16(lift_code_seg, OLD_TIMER + 2), M16(lift_code_seg, OLD_TIMER)); }
 }
 
@@ -434,7 +418,7 @@ void timer_interrupt(void)
 #define keyboard_on V8(0x1976)
 #define bios_keys_too V8(0x1977)        /* FFh: DOS gets the keys as well */
 #define OLD_KEYBOARD 0x2EE2             /* in the code segment */
-#define KEYS 0x16D4
+enum { KEY_SHIFTS = 0x7E, KEY_DEL = 0x53 };    /* the first: either Shift */
 #define BIOS_DATA 0x40
 
 // @lift 2DDA near junk ax bx dx es flags
@@ -470,35 +454,27 @@ void keyboard_end(void)
 // @lift 2E40 iret
 void keyboard_interrupt(void)
 {
-    const Cpu keep = cpu;
-    ds = game_dseg;
-    const uint8_t code = inb(0x60);
+    const uint8_t code = inb(0x60), key = code & 0x7F;
     if (bios_keys_too == 0xFF) {
         const uint8_t p = inb(0x61);
         outb(0x61, p | 0x80);
         outb(0x61, p & 0x7F);
     }
-    const uint16_t key = KEYS + (code & 0x7F);
-    if (code != 0xFF && !(V8(key) & 4)) {
-        if (code & 0x80) V8(key) &= ~2;
+    if (code != 0xFF && !(key_state(key) & 4)) {
+        if (code & 0x80) key_state(key) &= ~2;
         else {
-            V8(key) |= 3;
-            if (!(V8(KEYS + 0x1D) & 2)) any_key = 0xFF;         /* not with Ctrl */
+            key_state(key) |= 3;
+            if (!key_down(KEY_CTRL)) any_key = 0xFF;
         }
-        V8(KEYS + 0x7E) = V8(KEYS + 0x2A) | V8(KEYS + 0x36);    /* either Shift */
+        key_state(KEY_SHIFTS) = key_state(0x2A) | key_state(0x36);
     }
     if (bios_keys_too == 0xFF) {
         SET16(BIOS_DATA, 0x1C, M16(BIOS_DATA, 0x1A));
-        cpu = keep;
         jmp_far(M16(lift_code_seg, OLD_KEYBOARD + 2), M16(lift_code_seg, OLD_KEYBOARD));
-    } else if (V8(KEYS + 0x1D) & V8(KEYS + 0x38) & V8(KEYS + 0x53) & 2) {       /* Ctrl, Alt and Del */
-        SET16(BIOS_DATA, 0x72, 0x1234);
-        cpu = keep;
+    } else if (key_down(KEY_CTRL) && key_down(KEY_ALT) && key_down(KEY_DEL)) {
+        SET16(BIOS_DATA, 0x72, 0x1234);                 /* start the PC again */
         jmp_far(0xFFFF, 0);
-    } else {
-        outb(0x20, 0x20);
-        cpu = keep;
-    }
+    } else outb(0x20, 0x20);
 }
 
 /* ---- joysticks ---- */
@@ -511,12 +487,10 @@ static uint16_t stick_count(void)
     return c | inb(0x42) << 8;
 }
 
-// @lift 2C86 near junk ax bx cx dx bp zf
-/* measure where the stick si is. Carry: it is not there */
-void regs_stick_read(void)
+int stick_read(Stick *s)
 {
-    const uint16_t f = cpu.flags;
-    const uint8_t lines = V8(si) & 0xF, line_x = V8(si + 1), line_y = V8(si + 2);
+    const uint16_t flags = cpu.flags;
+    const uint8_t lines = s->buttons & 0xF;
     uint16_t x = 0, y = 0;
     int got_x = 0, got_y = 0;
     cli();
@@ -533,16 +507,16 @@ void regs_stick_read(void)
             spend(5);
             const uint8_t v = inb(0x201);       /* it notices one at a time */
             int time = 8;
-            if (!got_x && !(v & line_x)) { x = c; got_x = 1; time = 5; }
-            else if (!got_y && !(v & line_y)) { y = c; got_y = 1; time = 7; }
+            if (!got_x && !(v & s->line_x)) { x = c; got_x = 1; time = 5; }
+            else if (!got_y && !(v & s->line_y)) { y = c; got_y = 1; time = 7; }
             spend(time);
         } while (!(got_x && got_y) && c > 0xE000);
     }
     const int there = got_x && got_y;
-    if (there) { V16(si + 0xA) = -x; V16(si + 0xC) = -y; V8(si + 3) &= 0x7F; }
-    else V8(si + 3) |= 0x80;
-    cpu.flags = f;
-    set_cf(!there);
+    if (there) { s->read_x = -x; s->read_y = -y; s->now &= ~STICK_IS_OFF; }
+    else s->now |= STICK_IS_OFF;
+    cpu.flags = flags;                  /* interrupts as they were */
+    return there;
 }
 
 // @lift 2BFC near nocheck
@@ -551,12 +525,10 @@ void stick_begin(void)
 {
     if (joysticks) return;
     for (int i = 0; i < 2; i++) {
-        si = i ? STICK_2 : STICK_1;
         gfx_wait_retrace();
-        regs_stick_read();
-        if (get_cf()) continue;
+        if (!stick_read(stick_of(i))) continue;
         joysticks |= 1 << i;
-        regs_stick_centre();
+        stick_centre(stick_of(i));
     }
 }
 
@@ -565,33 +537,31 @@ void stick_begin(void)
 void stick_tick(void)
 {
     const int i = stick_turn & 1;
-    if (joysticks & 3 && sticks_on == 0xFF && joysticks & 1 << i) {
-        si = i ? STICK_2 : STICK_1;
-        regs_stick_read();
-        regs_stick_place();
-        regs_stick_bits();
+    if (joysticks & 1 << i && sticks_on == 0xFF) {
+        Stick *s = stick_of(i);
+        stick_read(s);
+        stick_place(s);
+        stick_bits(s);
     }
     stick_turn ^= 1;
 }
 
 /* ---- the start and the end ---- */
 
-// @lift 003E far nocheck
-/* put the machine back, show the message dx and end */
-void quit_with(void)
+/* put the machine back, show the message and end */
+void quit(uint16_t message)
 {
     if (is_quitting == 0xFF) return;
     is_quitting = 0xFF;
-    const uint16_t message = dx;
     sound_end();
     gfx_end();
-    regs_stick_none();
+    stick_none();
     timer_end();
     keyboard_end();
     errors_end();
-    regs_dec_close();
+    dec_close();
     res_end();
-    regs_res_free_all();
+    res_free_all();
     mem_end();
     ds = lift_code_seg + ERRORS_PARA;
     dx = message; ah = 9; dos_int(0x21);
@@ -609,5 +579,3 @@ void game_start(void)
     game_end();
     ax = 0x4C00; dos_int(0x21);
 }
-
-int stick_read(Stick *s) { const Cpu keep = cpu; si = address_of(s); regs_stick_read(); const int there = !get_cf(); cpu = keep; return there; }

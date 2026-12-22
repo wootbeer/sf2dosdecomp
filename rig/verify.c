@@ -25,6 +25,21 @@ static uint8_t touched[1 << 20];
 typedef struct { uint16_t ip, seg, stack; } Return;
 static int returned(const Return *r) { return cpu.ip == r->ip && cpu.s[CS] == r->seg && sp == r->stack; }
 
+/* bytes of memory that get what happens to be in a register, and that nothing reads */
+#define JUNK_BYTES 20
+static int junk_memory(uint32_t at[JUNK_BYTES])
+{
+    const uint16_t fx = lift_code_seg + 0x1086;         /* the AdLib's effects (game/adl.c) */
+    int n = 0;
+    for (int player = 0; player < 2; player++)          /* his last move. Only the computer looks at it */
+        if (M16(game_dseg, player ? CONTROLS_2 : CONTROLS_1)) at[n++] = LIN(game_dseg, (player ? PLAYER_2 : PLAYER_1) + 0x18);
+    at[n++] = LIN(game_dseg, 0x50F6);                   /* the high byte of the MT-32's effect */
+    for (int voice = 0; voice < 11; voice++) at[n++] = LIN(game_dseg, 0x5214 + voice);  /* how loud, for the AdLib's music */
+    at[n++] = LIN(fx, 0x24C + (M8(fx, 0x248) & 15));    /* the free place for the next effect, */
+    at[n++] = LIN(fx, 0x25C);                           /* and the one after the last */
+    return n;
+}
+
 /* make what l leaves as junk the same as in s, so it is not compared */
 static void ignore_junk(const Lifted *l, const EngMachine *s)
 {
@@ -33,6 +48,8 @@ static void ignore_junk(const Lifted *l, const EngMachine *s)
     if (l->junk & JUNK_ES) es = s->cpu.s[ES];
     uint16_t f = (l->junk & JUNK_CF ? F_CF : 0) | (l->junk & JUNK_ZF ? F_ZF : 0);
     cpu.flags = (cpu.flags & ~f) | (s->cpu.flags & f);
+    uint32_t at[JUNK_BYTES];
+    for (int i = junk_memory(at); i--;) eng_m.mem[at[i]] = s->mem[at[i]];
 }
 
 static int run_and_compare(const Lifted *l, int i, const char *how)
@@ -127,6 +144,8 @@ static void leave(void)
         if (l->junk & JUNK_CF) cpu.flags ^= F_CF;
         if (l->junk & JUNK_ZF) cpu.flags ^= F_ZF;
         st[l - lifted].checks++;
+        uint32_t at[JUNK_BYTES];
+        for (int i = junk_memory(at); i--;) eng_m.mem[at[i]] ^= 0xFF;
     }
 }
 

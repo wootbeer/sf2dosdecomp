@@ -321,7 +321,7 @@ void regs_options_move(void) { set_cf(options_move(al)); }
 void regs_options_press(void) { const uint8_t i = V8(0x3234); set_cf(option_press(i >> 4, (Item *)&V8(V16(0x308E + (i >> 4) * 4)) + (i & 15))); }
 // @lift 53C4 near nocheck
 void regs_options(void) { options(); }
-// @lift 5973 near junk ax cx dx si di bp flags
+// @lift 5973 near junk ax bx cx dx si di bp flags
 void regs_cards_draw(void) { KEEP(cards_draw(bh)); }
 // @lift 5890 near nocheck
 void regs_card_screen(void) { ax = card_screen(); }

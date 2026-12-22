@@ -23,15 +23,6 @@
 #define SAGAT_SHOT_HIT 0x6FDA
 #define SAGAT_SHOT_SPRITES 0x37A2
 
-/* ax stays the same */
-void play_sound(uint8_t n)
-{
-    uint16_t a = ax;
-    al = n;
-    sound_play();
-    ax = a;
-}
-
 /* call the routine of the object si's fighter */
 void fighter_special(uint16_t when)
 {

@@ -569,7 +569,7 @@ void piece_falls(void)
 
 // @lift 2913 near junk bx cx dx di bp flags
 /* The next frame of the object si, from the list at OBJ_OWNER. It can leave a piece (_hitGeneralObj) */
-void piece_frame(void)
+void regs_piece_frame(void)
 {
     bx = obj8(0x2B);
     di = obj16(OBJ_OWNER) + bx;
@@ -617,3 +617,5 @@ void dizzy_stars_run(void)
     }
     regs_obj_free();
 }
+
+void piece_frame(Object *o) { const Cpu keep = cpu; si = address_of(o); regs_piece_frame(); cpu = keep; }

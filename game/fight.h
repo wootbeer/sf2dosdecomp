@@ -98,7 +98,8 @@ void dizzy_stars(void), damage(void);
 void ai_idle(void), ai_block(void), ai_answer(void), ai_choose(void), ai_set_wait(void), ai_load(void), ctl_move(void);
 void ani_move(void), ani_get_flags(void), ani_step(void), ani_frame(void), ani_byte_3(void), face_other_unless_2(void);
 void fighter_step(void), fighter_throw(void), fighter_car_side(void);
-void car_reset(void), piece_frame(void);
+void car_reset(void);
+void piece_frame(Object *o);            /* the next frame of something in pieces (hit.c) */
 
 /* what the game knows about a fighter (ai.c): entry n of a table */
 uint8_t fighter_info(uint8_t fighter, uint16_t table, uint8_t n);

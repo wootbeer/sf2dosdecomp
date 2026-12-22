@@ -2,7 +2,10 @@
  * at 1086h:0000: each of its ten channels runs a small program of notes and commands.
  *
  * Only what the game's 26 effects use is here. The driver can do more (drums, bends, arpeggios, fades). */
-#include "x86.h"
+#include "memory.h"
+#include "gme.h"
+#include "sound.h"
+#undef channel_now       /* the driver has its own */
 
 #define fx_seg (uint16_t)(lift_code_seg + 0x1086)
 #define X8(o) (eng_m.mem[LIN(fx_seg, (o))])
@@ -331,8 +334,7 @@ void adlib_fx_begin(void)
     wait_in = 0;
 }
 
-// @lift fx:0555 far junk ax cx dx di flags
-void adlib_fx_end(void) { reset(); bx = 0; }
+void adlib_fx_end(void) { reset(); }
 
 // @lift fx:055F far junk flags
 /* 96 times a second */
@@ -346,10 +348,8 @@ void adlib_fx_tick(void)
     if (whole(&X8(0x226), X8(0x20A)) && !--X8(0x225)) { X8(0x225) = X8(0x224); X8(0x227)++; }
 }
 
-// @lift fx:0749 far junk bx flags
-/* play the effect ax */
-void adlib_fx_play(void)
+void adlib_fx_play(uint8_t n)
 {
-    waiting(wait_in) = ax;
+    waiting(wait_in) = n;
     wait_in = (wait_in + 1) & 15;
 }
