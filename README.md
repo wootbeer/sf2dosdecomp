@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons, saved fights and rewind, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -76,11 +76,12 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 | Rumble | The gamepad shakes when you are hit, and a little when you hit |
 | Shake | The picture shakes at hard hits |
 | Music, effects | How loud |
+| Cheats | Below |
 | Rewind | Go back in a fight, below |
 | Saved fights | Below |
 | Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
 
-Only the six buttons, the bosses, training and the speed change how the game plays.
+Only the six buttons, the bosses, training, the speed, rewind and the cheats change how the game plays.
 
 ### Playing as the Bosses
 From the next choice of fighters on, for one player or two. Alone, a boss has the other eight to beat and then the
@@ -113,6 +114,21 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 - The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
 - A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
   directions, as it can be in the original.
+
+### Cheats
+They work at once, also in the middle of a fight. High scores count as usual.
+
+| | |
+|---|---|
+| Never hurt | Hits cost player 1, player 2 or both no health. On the time running out, who has more wins, as usual |
+| One hit wins | Any hit by player 1, player 2 or both takes all the health. A special move that is blocked does not |
+| Next opponent | Who comes next against the computer, as often as you like, bosses too. Not your own fighter. M. Bison is the last one: beat him and you see the ending |
+| Endless credits | Continue as often as you like |
+| Same fighters | Both players can choose the same one |
+| Health keys | F1 and F2 fill the health of player 1 and 2, F5 and F6 leave them almost none |
+
+The last two are the original's own, and can still be typed as there: pause, hold Ctrl and type `3months` or
+`jenniemarie`. The second does not work while player 2 is on the keyboard, as in the original: A is one of the keys.
 
 ### Rewind
 With this on, hold Backspace, the left stick pressed in, or REWIND on a touch screen: the fight goes back, about twice as

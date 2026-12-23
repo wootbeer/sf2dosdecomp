@@ -6,6 +6,7 @@
 #include "controls.h"
 #include "fight_own.h"
 #include "train.h"
+#include "cheat.h"
 #include "boss.h"
 #include "watch.h"
 
@@ -547,6 +548,16 @@ void fighter_car_side(Player *me, uint8_t pressed)
 
 /* ---- damage ---- */
 
+/* an extra: cheats (cheat.h). What he has left after a hit */
+Cheats cheats;
+static int8_t cheat_health(const Player *by, const Player *hit, uint8_t move, int8_t left)
+{
+    if (in_demo == 0xFF) return left;
+    if (cheats.never_hurt >> his(hit)->player & 1) return hit->health;
+    const int blocked = hit->flags & P_BLOCKS && IS_SPECIAL(move);
+    return cheats.one_hit >> his(by)->player & 1 && !blocked ? 0 : left;
+}
+
 /* `hit` is hurt, by the move in hit_by */
 void damage(Player *by, Player *hit)
 {
@@ -569,6 +580,7 @@ void damage(Player *by, Player *hit)
     if (!(hit->flags2 & P2_DIZZY)) hit->dizzy += dizzies_less ? points >> 1 : points;
     int8_t health = hit->health - points;
     if (health < 0) health = 0;
+    health = cheat_health(by, hit, move, health);
     if (training) { since_hit[his(hit)->player] = 0; if (health < NEARLY_OUT) health = NEARLY_OUT; }
     hit->health = health;
     WATCH(WATCH_HIT, his(hit)->player, points, health, 0);

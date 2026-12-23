@@ -3,6 +3,7 @@
 #include "memory.h"
 #include "gme.h"
 #include "boss.h"
+#include "cheat.h"
 #include "resume.h"
 #include <string.h>
 
@@ -290,11 +291,11 @@ int ask_continue(void)
     pal_load_once(PAL_GENERAL, 0x20, 16);
     select_face(loser(), LARGE_FACES_BEATEN, 0, 8, 0x3030, OBJ_FLIP_X, 0);
     credits_draw();
-    countdown_draw(credits ? 9 : 0);
+    countdown_draw(credits || cheats.endless ? 9 : 0);
     gfx_show();
     fade_in();
-    const int yes = credits && count_down();
-    if (yes) credits--;
+    const int yes = (credits || cheats.endless) && count_down();
+    if (yes) credits -= !cheats.endless;
     else {
         pal_grey(0x20, 0xE0);
         pal_show_all();

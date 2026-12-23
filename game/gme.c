@@ -3,6 +3,7 @@
 #include "x86.h"
 #include "gme.h"
 #include "resume.h"
+#include "cheat.h"
 
 #define CONFIG_NAME 0x33B0              /* CONFIG.SF2 */
 #define MENU_TEXTS 0x43DE               /* the addresses of the texts, 0 ends them */
@@ -500,7 +501,7 @@ int round_play(Match m, int *out_of_time)
         }
         if (key_pressed(KEY_ESC)) return ROUND_QUIT;
         if (!key_down(KEY_CTRL) && key_pressed(pause_key) && stage < CARS) pause_switch();
-        if (cheats_on == 0xFF) health_keys();
+        if (cheats_on == 0xFF || cheats.health_keys) health_keys();
         if (round_over == 0xFF) break;
         if (time_limit == 0xFF && clock_out == 0xFF) { *out_of_time = 1; break; }
     }
@@ -638,7 +639,7 @@ static void attract(void)
 {
     do {
         music_back();
-        music_play(same_fighters == 0xFF ? 5 : 0);
+        music_play(SAME_FIGHTERS ? 5 : 0);
         in_attract = 0xFF;
         intro();                        /* a press only skips it */
     } while (!credits_screen() && !drugs_screen() && !demo_fight() && !high_scores_screen());

@@ -22,6 +22,7 @@
 #include "../game/six.h"
 #include "../game/train.h"
 #include "../game/boss.h"
+#include "../game/cheat.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -456,6 +457,7 @@ static void events(void)
     training = (uint8_t)extras.training;
     boss.wanted = (uint8_t)extras.bosses;
     rewind_on = extras.rewind;
+    cheats = (Cheats){ extras.never_hurt, extras.one_hit, extras.opponent, extras.credits, extras.same, extras.health_keys };
     for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }
 

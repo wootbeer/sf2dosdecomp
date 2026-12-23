@@ -15,6 +15,7 @@
 #include "../game/six.h"
 #include "../game/train.h"
 #include "../game/boss.h"
+#include "../game/cheat.h"
 #include "../port/state.h"
 #include "../port/rewind.h"
 #include "rig.h"
@@ -27,7 +28,7 @@ static const struct { const char *name; uint8_t sc; } keys[] = {
 };
 
 #define TAP_FRAMES 4                    /* longer, and the menus move twice */
-typedef struct { long frame; enum { KEY, STICK, POKE8, POKE16, SIX, TRAIN, BOSSES, SAVE, LOAD, REWIND, SHOW } what; int v[5]; } Event;
+typedef struct { long frame; enum { KEY, STICK, POKE8, POKE16, SIX, TRAIN, BOSSES, SAVE, LOAD, REWIND, CHEAT, SHOW } what; int v[5]; } Event;
 static Event *ev;
 static int nev;
 
@@ -67,6 +68,8 @@ static long load_script(const char *path)
         else if (!strcmp(act, "save") && sscanf(rest, "%d", x) == 1) add((Event){ fr, SAVE, { x[0] - 1 } });
         else if (!strcmp(act, "load") && sscanf(rest, "%d", x) == 1) add((Event){ fr, LOAD, { x[0] - 1 } });
         else if (!strcmp(act, "rewind") && sscanf(rest, "%d", x) == 1) { rewind_on = 1; add((Event){ fr, REWIND, { x[0] } }); }
+        else if (!strcmp(act, "cheat") && sscanf(rest, "%d %d", x, x + 1) == 2 && x[0] >= 1 && x[0] <= (int)sizeof cheats)
+            add((Event){ fr, CHEAT, { x[0] - 1, x[1] } });
         else if (!strcmp(act, "show") && sscanf(rest, "%x", &o) == 1) add((Event){ fr, SHOW, { (int)o } });
         else if (!strcmp(act, "stick") && sscanf(rest, "%d %d %d %d %d", x, x + 1, x + 2, x + 3, x + 4) == 5) add((Event){ fr, STICK, { x[0], x[1], x[2], x[3], x[4] } });
         else if (sscanf(rest, "%31s", arg) == 1 && scancode(arg)) {
@@ -120,6 +123,7 @@ static void apply_events(long fr)
             before += now - (long)eng_m.frame_no;
             printf("%ld went back %ld\n", fr, now - (long)eng_m.frame_no);
             longjmp(done, 3); }
+        case CHEAT: ((uint8_t *)&cheats)[v[0]] = (uint8_t)v[1]; break;
         case SHOW: printf("%ld %04X %02X\n", fr, v[0], V8(v[0])); break;
         }
     }

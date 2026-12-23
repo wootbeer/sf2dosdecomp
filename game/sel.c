@@ -5,6 +5,7 @@
 #include "memory.h"
 #include "sel.h"
 #include "boss.h"
+#include "cheat.h"
 
 #define picks_stage V8(0x4516)          /* FFh: now the stage is chosen */
 #define face_colours V8(0x4517)         /* FFh: the colours of the large faces have changed */
@@ -128,7 +129,7 @@ static uint8_t cursor_moved_12(uint8_t place, uint8_t way, uint8_t others)
     place_to_grid(place, &c, &r);
     const int dc = way == CTL_LEFT ? -1 : way == CTL_RIGHT, dr = way == CTL_UP ? -1 : way == CTL_DOWN;
     int to = grid_to_place(c + dc, r + dr);
-    if (to == others && same_fighters != 0xFF) to = grid_to_place(c + dc * 2, r + dr * 2);
+    if (to == others && !SAME_FIGHTERS) to = grid_to_place(c + dc * 2, r + dr * 2);
     return to >= 0 ? to : place;
 }
 
@@ -149,7 +150,7 @@ void cursor_run(Object *o)
             if (now & CTL_DIRECTIONS && !(now & CTL_BUTTON)) {
                 const uint8_t way = now & CTL_DIRECTIONS;
                 const uint8_t to = boss.on ? cursor_moved_12(c->at, way, other->at) : cursor_moved(c->at, way);
-                if (same_fighters == 0xFF || to != other->at) c->at = to;
+                if (SAME_FIGHTERS || to != other->at) c->at = to;
             }
         }
     }
@@ -278,11 +279,11 @@ void flags_draw(void)
         if (picks_stage == 0xFF) stages_draw();
         return;
     }
-    for (int i = 0; i < (boss.on ? 12 : faces_open); i++) {
+    for (int i = 0; i < 12; i++) {
         const uint8_t f = fighter_at(i);
         const int here = (cursor_1->at != NOWHERE && f == cursor_1->fighter)
             || (cursor_2->at != NOWHERE && f == cursor_2->fighter);
-        if (i >= faces_open && !here) continue;
+        if (i >= faces_open && !(boss.on && here) && i != cheats.next_one - 1) continue;
         sprite_draw(flag_sprite(f), flag_x(f), flag_y(f), here ? COLOURS_FLAG : COLOURS_FLAG_GREY, 0);
         if (is_beaten(i)) sprite_draw(SPR_FLAG_CRO, flag_x(f), flag_y(f), COLOURS_FLAG, 0);
     }
@@ -346,7 +347,8 @@ void select_opponent(Match *m)
 {
     if (m->players == (PLAYER_ONE | PLAYER_TWO)) return;
     uint8_t place, f;
-    if (goes_on == 0xFF && opponent != NOWHERE && is_in(m, fighter_at(opponent))) {
+    if (cheats.next_one && !is_in(m, fighter_at(cheats.next_one - 1))) f = fighter_at(place = cheats.next_one - 1);
+    else if (goes_on == 0xFF && opponent != NOWHERE && is_in(m, fighter_at(opponent))) {
         f = fighter_at(opponent) == m->fighter_2 ? before_2 : before_1;
         place = face_of(f);
         f &= ~1;
