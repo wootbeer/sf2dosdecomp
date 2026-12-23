@@ -3,11 +3,16 @@
 #define PORT_SMOOTH_H
 #include <stdint.h>
 
+int smooth_is_narrow(void);             /* the stage is no wider than the game's screen */
 void smooth_begin(void);                /* watch what the game draws */
 extern int game_typing;                 /* it waits for a name or an answer to be typed */
-/* 320 x 200, in the game's colours: what to show at this display frame. glide: with motion in between. NULL: what the
- * PC shows */
-const uint8_t *smooth_picture(int glide);
+/* 200 rows in the game's colours: what to show at this display frame. glide: with motion in between. wide: the most
+ * columns, and then how many it has: 320, or that most in a fight. NULL: what the PC shows */
+#define WIDE_MOST 560
+const uint8_t *smooth_picture(int glide, int *wide);
+/* what a screen of so many columns shows now, to be put back after the PC's memory was. The first allocates. NULL: it is not wide */
+uint8_t *smooth_keep(int most);
+void smooth_put_back(const uint8_t *kept);
 /* the same size: where a fighter is who was hit just now, 1. NULL: nobody was. how: how much of it is left, to 255 */
 extern int flash_on;
 const uint8_t *flash_picture(int *how);

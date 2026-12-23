@@ -6,6 +6,7 @@
 
 enum {
     WATCH_STAGE,                        /* a frame of a stage begins: a, b: how far it is scrolled */
+    WATCH_TEXTS,                        /* the stage is drawn. The texts and the health bars are next */
     WATCH_OBJECTS,                      /* the objects are next. What is in the picture is behind them */
     WATCH_OBJECT,                       /* the object a is next */
     WATCH_SPRITE,                       /* a sprite, a wide, b high, goes to c, d. Its pixels are at segment e */

@@ -26,6 +26,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "HIT STOP", "stop", &extras.stop, 1, 0, 1 },
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
     /* the page for the picture */
+    { "WIDE SCREEN", "wide", &extras.wide, 1, 0, 1 },
     { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
     { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
     { "ROUND EDGES", "edges", &extras.edges, 1, 0, 1 },
@@ -48,7 +49,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "HEALTH KEYS", "healthkeys", &extras.health_keys, 1, 0, 1 },
 };
 #define ALL_ITEMS ((int)(sizeof items / sizeof *items))
-enum { CHEATS = 6, LOOKS = 7, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
+enum { CHEATS = 6, LOOKS = 8, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
 enum { LOOK_PAGE = ITEMS, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 

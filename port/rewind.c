@@ -23,10 +23,13 @@ typedef struct {
     uint32_t bytes;                     /* of the pages that are not those of the frame before */
     uint16_t results[2][4 * 4];         /* what the game with the bosses has outside the PC */
     uint8_t boss_on;
+    uint8_t *picture;
     uint8_t rest[sizeof(EngMachine) - REST];
 } Kept;
 
-int rewind_on;
+int rewind_on, rewind_skip;
+uint8_t *(*rewind_picture)(void);
+void (*rewind_show)(const uint8_t *);
 static Kept *kept[REWIND_MOST];         /* a ring */
 static int first, count;
 static uint32_t bytes;                  /* of all but the first */
@@ -45,6 +48,7 @@ static void let_go(Kept *k)
 {
     for (size_t i = 0; i < PAGES; i++) if (!--k->mem[i]->refs) free(k->mem[i]);
     eng_ext_drop(k->ext);
+    free(k->picture);
     free(k);
 }
 
@@ -85,6 +89,7 @@ static void keep(void)
     memcpy(k->rest, (const uint8_t *)&eng_m + REST, sizeof k->rest);
     memcpy(k->results, boss_results, sizeof k->results);
     k->boss_on = boss.on;
+    k->picture = rewind_picture ? rewind_picture() : NULL;
     kept[(first + count) % REWIND_MOST] = k;
     if (count++) bytes += k->bytes;
     while (bytes > BYTES_MOST) drop_first();
@@ -106,7 +111,8 @@ void rewind_frame(void)
     if (!rewind_on) return;
     if (count && last_at == eng_m.frame_no) drop_last();        /* it went back to this one, and goes on */
     last_at = eng_m.frame_no;
-    if (is_paused != 0xFF) keep();
+    if (rewind_skip) rewind_skip--;
+    else if (is_paused != 0xFF) keep();
 }
 
 int rewind_to(int back)
@@ -121,6 +127,7 @@ int rewind_to(int back)
     cpu = eng_m.cpu;
     memcpy(boss_results, k->results, sizeof k->results);
     boss.on = k->boss_on;
+    if (rewind_show) rewind_show(k->picture);
     last_at = eng_m.frame_no;
     return count > 1;
 }

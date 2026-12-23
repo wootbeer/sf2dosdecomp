@@ -66,6 +66,7 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 ## Extras
 | | |
 |---|---|
+| Wide screen | Fights fill a wide screen: the stages are twice as wide as what the PC showed. The rules stay the same, so the fighters still stop where its screen ended. The other screens stay 4:3 |
 | Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
 | Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
 | Round edges | The corners of the pixels are rounded off, by Scale3x |

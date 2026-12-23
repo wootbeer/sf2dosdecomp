@@ -37,6 +37,7 @@ void back_frame(uint16_t scroll_x, uint16_t scroll_y)
         obj_forget_behind();
     }
     stage_moves();
+    WATCH(WATCH_TEXTS, 0);
     extras_draw();
 }
 

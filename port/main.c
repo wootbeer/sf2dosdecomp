@@ -132,21 +132,21 @@ static void print(char c) { const size_t n = strlen(said); if (n + 1 < sizeof sa
 /* ---- the picture ---- */
 static struct { SDL_Texture *pc, *sharp; int w, h, zoom; uint32_t hash; int again; } pic;
 
-static uint32_t hash_of(const uint8_t *p)
+static uint32_t hash_of(const uint8_t *p, int n)
 {
     uint32_t h = 2166136261u;
     for (int i = 0; i < 768; i++) h = (h ^ eng_m.dac[i]) * 16777619u;
-    for (int i = 0; i < 320 * 200; i++) h = (h ^ p[i]) * 16777619u;
+    for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
     return h;
 }
 
 /* lit: the pixels that are nearer to white, by `light` of 256 */
-static void row(const uint8_t *p, const uint8_t *lit, int light, int y, uint8_t *rgb)
+static void row(const uint8_t *p, int w, const uint8_t *lit, int light, int y, uint8_t *rgb)
 {
     if (!p) { eng_vga_row(y, rgb); return; }
-    for (int x = 0; x < 320; x++) {
-        const uint8_t *c = &eng_m.dac[p[y * 320 + x] * 3];
-        const int more = lit && lit[y * 320 + x] ? light : 0;
+    for (int x = 0; x < w; x++) {
+        const uint8_t *c = &eng_m.dac[p[y * w + x] * 3];
+        const int more = lit && lit[y * w + x] ? light : 0;
         for (int i = 0; i < 3; i++) {
             const int v = c[i] << 2 | c[i] >> 4;
             *rgb++ = (uint8_t)(v + ((255 - v) * more >> 8));
@@ -158,31 +158,72 @@ static void row(const uint8_t *p, const uint8_t *lit, int light, int y, uint8_t 
    whole number, then smoothly to the exact size, which keeps their edges sharp */
 static int shakes;                              /* display frames left */
 static int rewinding;
+static int holds;                               /* a fight was loaded: the last picture stays until there is a wide one */
+
+/* how many columns of the game's pixels fill the window, which is ow x oh. 320: no more than the game's own */
+static int columns(int ow, int oh)
+{
+    if (!extras.wide || ow <= 0 || oh <= 0) return 320;
+    const int times = oh / 200, wide = (extras.whole && times ? ow / times : ow * 240 / oh) & ~1;
+    return wide < 320 ? 320 : wide > WIDE_MOST ? WIDE_MOST : wide;
+}
+
+static uint8_t *keep_picture(void)
+{
+    int ow = 0, oh = 0;
+    SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    return smooth_keep(columns(ow, oh));
+}
+
+/* when it is turned on, a window gets the shape for it */
+static void widen(void)
+{
+    static int was;
+    if (extras.wide == was) return;
+    was = extras.wide;
+    pic.again = 1;
+    int w, h;
+    SDL_GetWindowSize(window, &w, &h);
+    if (SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN_DESKTOP | SDL_WINDOW_MAXIMIZED)) return;
+    if (was ? w * 3 > h * 4 + 4 : abs(w * 9 - h * 16) > 16) return;     /* it has a shape of the player's own */
+    const int to = was ? h * 16 / 9 : h * 4 / 3;
+    int x, y;
+    SDL_GetWindowPosition(window, &x, &y);
+    x -= (to - w) / 2;
+    SDL_SetWindowSize(window, to, h);
+    SDL_SetWindowPosition(window, x < 0 ? 0 : x, y);
+}
+
 static void show(void)
 {
     int w, h, ow, oh;
-    const uint8_t *p = !rewinding ? smooth_picture(extras.smooth) : NULL;
+    SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    const int most = columns(ow, oh);
+    int wide = most;
+    const uint8_t *p = smooth_picture(extras.smooth && !rewinding, &wide);
+    if (holds && most > 320 && wide == 320 && !smooth_is_narrow()) { holds--; return; }
+    holds = 0;
     int light = 0;
     const uint8_t *const lit = p ? flash_picture(&light) : NULL;
-    const uint32_t hash = (p ? hash_of(p) : eng_vga_hash()) + (uint32_t)light;
+    const uint32_t hash = (p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
     if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
     pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
-    SDL_GetRendererOutputSize(renderer, &ow, &oh);
     SDL_Rect to = { 0, 0, ow, oh };
     if (eng_vga_size(&w, &h) && ow > 0 && oh > 0) {
-        const int times = ow / w < oh / h ? ow / w : oh / h;
+        if (p) w = wide;
+        const int times = ow / w < oh / h ? ow / w : oh / h, across = p ? wide : 320;
         if (extras.whole && times) { to.w = w * times; to.h = h * times; }
-        else if (ow * 3 > oh * 4) to.w = oh * 4 / 3;
-        else to.h = ow * 3 / 4;
+        else if (ow * 240 > oh * across) to.w = oh * across / 240;
+        else to.h = ow * 240 / across;
         to.x = (ow - to.w) / 2; to.y = (oh - to.h) / 2;
         if (shakes && !menu_open) {             /* less and less, up to 3 of the game's pixels */
             const int far = (shakes * to.h / 200 + 3) / 4;
             to.x += shakes & 2 ? far : -far;
             to.y += shakes & 1 ? far / 2 : -far / 2;
         }
-        const int part = extras.edges && w == 320 ? 3 : 1, pw = w * part, ph = h * part;       /* the texture's size */
+        const int part = extras.edges && h == 200 ? 3 : 1, pw = w * part, ph = h * part;       /* the texture's size */
         int zoom = (to.h + ph - 1) / ph;
         if (zoom < 1) zoom = 1;
         if (zoom * pw > 4096) zoom = 4096 / pw;
@@ -197,8 +238,8 @@ static void show(void)
             pic.w = pw; pic.h = ph; pic.zoom = zoom;
             if (!pic.pc) stop(SDL_GetError());
         }
-        static uint8_t rgb[1024 * 768 * 3], large[320 * 200 * 9 * 3];
-        for (int y = 0; y < h; y++) row(p, lit, light, y, rgb + y * w * 3);
+        static uint8_t rgb[1024 * 768 * 3], large[WIDE_MOST * 200 * 9 * 3];
+        for (int y = 0; y < h; y++) row(p, w, lit, light, y, rgb + y * w * 3);
         screen_colours(extras.colours, rgb, w * h);
         if (part == 3) screen_round(rgb, w, h, large);
         void *q; int pitch;
@@ -420,6 +461,9 @@ static void fights(void)
     all_up(1);
     for (int n = 0; n < 3; n++) source_up(n);
     if (!set_up || !state_load(fight_slot)) { menu_say(set_up ? "NOTHING TO LOAD" : "NOT YET"); return; }
+    smooth_put_back(NULL);
+    holds = 30;
+    rewind_skip = extras.wide;                  /* there is no wide picture yet */
     audio_again(0);
     repeats = 0;
     shakes = 0;
@@ -570,13 +614,14 @@ static void on_frame(void)
 {
     if (in_attract == 0xFF) set_up = 1;
     static int left_out;
+    widen();
     if (shakes) shakes--;
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
     sound();
     pace();
     press_again();
     events();
-    while (menu_open) { show(); pace(); events(); }     /* the game stands still */
+    while (menu_open) { widen(); show(); pace(); events(); }     /* the game stands still */
     if (menu_said()) pic.again = 1;
     fights();
     go_back();
@@ -645,6 +690,8 @@ int main(int argc, char **argv)
     find_tracks();
     audio_begin();
     smooth_begin();
+    rewind_picture = keep_picture;
+    rewind_show = smooth_put_back;
     on_hit = hit;
     pads_find();
     eng_clock_on_frame(on_frame);
