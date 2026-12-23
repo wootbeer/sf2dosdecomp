@@ -9,7 +9,7 @@ enum {
     WATCH_TEXTS,                        /* the stage is drawn. The texts and the health bars are next */
     WATCH_OBJECTS,                      /* the objects are next. What is in the picture is behind them */
     WATCH_OBJECT,                       /* the object a is next */
-    WATCH_SPRITE,                       /* a sprite, a wide, b high, goes to c, d. Its pixels are at segment e */
+    WATCH_SPRITE,                       /* a sprite, a wide, b high, goes to c, d. Its pixels are at segment e: sprite f, with g added to its colours, turned as h says */
     WATCH_OBJECTS_END,
     WATCH_PIXELS,                       /* pixels go to offset a, from segment b, offset c: d wide, e high, f left out after each row. g: 0 is clear */
     WATCH_BOX,                          /* a box at offset a, b wide, c high, in the two colours d */

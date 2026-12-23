@@ -171,16 +171,21 @@ Picture. To begin, get the game's own as PNG files, which needs Python 3:
 ```
 python3 tools/sf2res.py png
 ```
-They are in `extracted/png/`. Change what you like, and copy only those into `pictures`, with the same names and sizes.
+They are in `extracted/png/`. Change what you like, and copy only those into `pictures`, with the same names.
+
+Sprites and stages can have the same size, or be exactly 2, 3 or 4 times as wide and high, for sharper pictures. You can mix
+them. `python3 tools/sf2res.py png --times 4` gives you the game's own that large, to draw on.
 
 | | |
 |---|---|
-| `sprRYUTT001.png` and so on | Sprites: `T` is the top half of a fighter and `B` the bottom one. They have the 16 colours of their palette, the first clear. Other colours become the nearest |
-| `stageJAP1.png` and so on | Stages, 640 x 232. New colours are fine: about 140 in all, and more become the nearest |
+| `sprRYUTT001.png` and so on | Sprites: `T` is the top half of a fighter and `B` the bottom one. They have the 16 colours of their palette, the first clear. Other colours become the nearest. Larger ones can also have what is between two of the 16, and soft edges |
+| `stageJAP1.png` and so on | Stages, 640 x 232. New colours are fine: about 140 in all, and more become the nearest. Larger ones can have any |
 | `palRYUTT001.png`, `palRYUTT002.png` and so on | Palettes, a pixel for each colour: these are the fighters' for player 1 and player 2 |
 
-- Turn it off and on to read the files again. A stage in the middle of a fight gets its new palette in the next fight.
-- They change only what you see. Online they are off.
+- Turn it off and on to read the files again.
+- Larger pictures are seen in fights and bonus stages. While you rewind, and in the menus and endings, they are as small as the game's.
+- Texts, health bars and all that you have no larger picture of keep the game's pixels.
+- They change only what you see, so online each player sees their own, in the fights.
 - On Android, add them as the music.
 - Share only what you drew yourself: the game's own pictures are Capcom's.
 

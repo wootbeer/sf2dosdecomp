@@ -215,20 +215,24 @@ static void show(void)
     SDL_GetRendererOutputSize(renderer, &ow, &oh);
     const int most = columns(ow, oh);
     int wide = most;
-    const uint8_t *p = smooth_picture(extras.smooth && !rewinding, &wide);
+    int n = extras.pictures ? pictures_times() : 0;
+    if (n > (oh + 199) / 200) n = (oh + 199) / 200;     /* no more than the window shows */
+    uint32_t key = 0;
+    const uint8_t *const big = n > 0 ? smooth_large(extras.smooth && !rewinding, &wide, n, &key) : NULL;
+    const uint8_t *p = big ? NULL : smooth_picture(extras.smooth && !rewinding, &wide);
     if (holds && most > 320 && wide == 320 && !smooth_is_narrow()) { holds--; return; }
     holds = 0;
     int light = 0;
     const uint8_t *const lit = p ? flash_picture(&light) : NULL;
-    const uint32_t hash = (p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
+    const uint32_t hash = (big ? key : p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
     if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
     pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     SDL_Rect to = { 0, 0, ow, oh };
     if (eng_vga_size(&w, &h) && ow > 0 && oh > 0) {
-        if (p) w = wide;
-        const int times = ow / w < oh / h ? ow / w : oh / h, across = p ? wide : 320;
+        if (p || big) w = wide;
+        const int times = ow / w < oh / h ? ow / w : oh / h, across = p || big ? wide : 320;
         if (extras.whole && times) { to.w = w * times; to.h = h * times; }
         else if (ow * 240 > oh * across) to.w = oh * across / 240;
         else to.h = ow * 240 / across;
@@ -238,7 +242,7 @@ static void show(void)
             to.x += shakes & 2 ? far : -far;
             to.y += shakes & 1 ? far / 2 : -far / 2;
         }
-        const int part = extras.edges && h == 200 ? 3 : 1, pw = w * part, ph = h * part;       /* the texture's size */
+        const int part = big ? n : extras.edges && h == 200 ? 3 : 1, pw = w * part, ph = h * part;       /* the texture's size */
         int zoom = (to.h + ph - 1) / ph;
         if (zoom < 1) zoom = 1;
         if (zoom * pw > 4096) zoom = 4096 / pw;
@@ -253,13 +257,16 @@ static void show(void)
             pic.w = pw; pic.h = ph; pic.zoom = zoom;
             if (!pic.pc) stop(SDL_GetError());
         }
-        static uint8_t rgb[1024 * 768 * 3], large[WIDE_MOST * 200 * 9 * 3];
-        for (int y = 0; y < h; y++) row(p, w, lit, light, y, rgb + y * w * 3);
-        screen_colours(extras.colours, rgb, w * h);
-        if (part == 3) screen_round(rgb, w, h, large);
+        static uint8_t rgb[1024 * 768 * 3], large[WIDE_MOST * PICTURES_MOST * 200 * PICTURES_MOST * 3];
+        if (big) { memcpy(large, big, (size_t)pw * ph * 3); screen_colours(extras.colours, large, pw * ph); }
+        else {
+            for (int y = 0; y < h; y++) row(p, w, lit, light, y, rgb + y * w * 3);
+            screen_colours(extras.colours, rgb, w * h);
+            if (part == 3) screen_round(rgb, w, h, large);
+        }
         void *q; int pitch;
         if (!SDL_LockTexture(pic.pc, NULL, &q, &pitch)) {
-            for (int y = 0; y < ph; y++) memcpy((uint8_t *)q + y * pitch, (part == 3 ? large : rgb) + y * pw * 3, (size_t)pw * 3);
+            for (int y = 0; y < ph; y++) memcpy((uint8_t *)q + y * pitch, (big || part == 3 ? large : rgb) + y * pw * 3, (size_t)pw * 3);
             SDL_UnlockTexture(pic.pc);
         }
         SDL_Texture *from = pic.pc;
@@ -596,14 +603,22 @@ static void take_events(void)
 static void rules(void)
 {
     static int own;
-    const int wanted = extras.pictures && !online;      /* they are in the PC's memory, which is compared */
+    static int seen = -1;
+    const int wanted = extras.pictures;
     if (wanted != own) {
         own = wanted;
+        if (set_up && !wanted) smooth_stage_again(0);
         const int n = pictures_on(wanted, game);
+        if (set_up && wanted) smooth_stage_again(1);
         smooth_art_again();
         static char s[32];
         if (n) snprintf(s, sizeof s, "%d PICTURE%s OF YOURS", n, n == 1 ? "" : "S"); else snprintf(s, sizeof s, "NO PICTURES FOUND");
         if (wanted) { menu_say(s); pic.again = 1; }
+    }
+    if (seen != !online) {              /* the PC's memory is compared online, so there they are only shown */
+        seen = !online;
+        pictures_in_game(seen);
+        smooth_art_again();
     }
     if (online) {
         const NetRules r = net_rules();
@@ -885,6 +900,7 @@ static void online_again(uint32_t from)
         moment_keep(from);
     }
     audio_forward();
+    smooth_large_again();
 }
 
 /* what has come of the other's input: was it as guessed? */

@@ -2,11 +2,12 @@
 
   python3 tools/sf2res.py list    [--dir GAMEFILES] [PREFIX...]
   python3 tools/sf2res.py extract [--dir GAMEFILES] [--out extracted] [PREFIX...]
-  python3 tools/sf2res.py png     [--dir GAMEFILES] [--out extracted] [PREFIX...]
+  python3 tools/sf2res.py png     [--dir GAMEFILES] [--out extracted] [--times N] [PREFIX...]
   python3 tools/sf2res.py check   [--dir GAMEFILES]
 
 png writes the sprites, the stages and the palettes as pictures (sprites with colour 0 clear), in png/. Changed ones
-can be used in the port: see My Pictures in README.md.
+can be used in the port: see My Pictures in README.md. --times 2, 3 or 4 makes the sprites and stages so many times as wide
+and high, to draw on with more detail.
 
 INDEX.SF2 names every resource and says where it is. The format is in docs/FORMATS.md.
 """
@@ -153,19 +154,24 @@ class Resources:
         return n * 64, 232, b''.join(rows), bytes(768 - len(pal)) + pal
 
 
-def pictures(r, pick, out):
+def enlarged(w, h, pixels, n):
+    rows = [bytes(p for p in pixels[y * w:y * w + w] for _ in range(n)) for y in range(h)]
+    return w * n, h * n, b''.join(row for row in rows for _ in range(n))
+
+
+def pictures(r, pick, out, times):
     done = 0
     os.makedirs(out, exist_ok=True)
     stages = sorted({m[1] for e in pick for m in [re.match(r'lin(\w+)TOP0$', e.name)] if m})
     for name in stages:
         w, h, px, pal = r.stage(name)
-        write_png(os.path.join(out, 'stage%s.png' % name), w, h, px, pal)
+        write_png(os.path.join(out, 'stage%s.png' % name), *enlarged(w, h, px, times), pal)
         done += 1
     for e in pick:
         if e.name.startswith('spr'):
             w, h, px = sprite(r.load(e))
             if w and h:
-                write_png(os.path.join(out, e.name + '.png'), w, h, px, r.sprite_palette(e.name), clear=0)
+                write_png(os.path.join(out, e.name + '.png'), *enlarged(w, h, px, times), r.sprite_palette(e.name), clear=0)
                 done += 1
         elif e.name.startswith('pal'):
             colours = rgb(r.load(e))
@@ -183,11 +189,17 @@ def main():
         raise SystemExit(__doc__)
     cmd = args.pop(0)
     folder, out = os.path.join(ROOT, 'gamefiles'), os.path.join(ROOT, 'extracted')
-    for opt in ('--dir', '--out'):
+    given = {'--dir': folder, '--out': out, '--times': '1'}
+    for opt in given:
         if opt in args:
             k = args.index(opt)
-            folder, out = (args[k + 1], out) if opt == '--dir' else (folder, args[k + 1])
+            if k + 1 == len(args):
+                raise SystemExit(__doc__)
+            given[opt] = args[k + 1]
             del args[k:k + 2]
+    folder, out = given['--dir'], given['--out']
+    if given['--times'] not in ('1', '2', '3', '4'):
+        raise SystemExit('--times is 1, 2, 3 or 4')
     r = Resources(folder)
     pick = [e for e in r.entries if not args or e.name.lower().startswith(tuple(a.lower() for a in args))]
     if cmd == 'list':
@@ -195,7 +207,7 @@ def main():
             print('%-11s %-12s %7d %6d  %s' % (e.name, r.names[e.file], e.offset, e.size, 'packed' if e.method else 'stored'))
         return
     if cmd == 'png':
-        return pictures(r, pick, os.path.join(out, 'png'))
+        return pictures(r, pick, os.path.join(out, 'png'), int(given['--times']))
     bad = 0
     total = collections.Counter()
     for e in pick:

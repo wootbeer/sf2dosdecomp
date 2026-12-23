@@ -224,7 +224,7 @@ static void draw_sprite(uint16_t sprite, int16_t x, int16_t y, uint16_t colours,
     obj_unpack(sprite, picture, colours, w, h);
     if (flip & OBJ_FLIP_Y) obj_flip_y(picture, *w, *h);
     if (flip & OBJ_FLIP_X) obj_flip_x(picture, *w, *h);
-    WATCH(WATCH_SPRITE, *w, *h, x, y, picture);
+    WATCH(WATCH_SPRITE, *w, *h, x, y, picture, sprite, colours, flip);
     gfx_draw(picture, 0, x, y, *w, *h);
     mem_unlock(unpack_buffer, CHANGED);
 }
