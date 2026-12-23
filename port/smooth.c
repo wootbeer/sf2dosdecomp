@@ -1,8 +1,7 @@
-/* smooth.c - smooth motion (smooth.h). In a fight, the game draws the stage, the objects on it and what lies
- * over them, 10 times a second. This keeps the three apart, for the last two frames. Until the next, the
- * stage and the objects glide from where they were to where they are; the fighters' poses are the
- * game's own. As all of a stage is in the game's memory, this can also show more of it to the left and the right.
- * Nothing here is seen by the game. */
+/* smooth.c - smooth motion (smooth.h). The game draws a fight 10 times a second: the stage, the objects on it, and what
+ * lies over them. This keeps the three apart for the last two frames, and lets the stage and the objects glide from one to
+ * the other. The poses are the game's own. It also shows more of the stage at the sides, for a wide screen.
+ * The game sees nothing of this */
 #include "smooth.h"
 #include "audio.h"
 #include "moment.h"
@@ -384,9 +383,9 @@ static int faded(const uint8_t *const pal[2], int first)
         const uint8_t *const is = eng_m.dac + first * 3;
         const int n = (256 - first) * 3;
         for (int k = 0; k < n; k++) { both += is[k] * pal[i][k]; own += pal[i][k] * pal[i][k]; }
-        const double part = own ? both / own : 1;
-        for (int k = 0; k < n; k++) off += (is[k] - part * pal[i][k]) * (is[k] - part * pal[i][k]);
-        if (off < best) { best = off; level = part > 0.97 ? 256 : (int)(part * 256); }
+        const double level_now = own ? both / own : 1;
+        for (int k = 0; k < n; k++) off += (is[k] - level_now * pal[i][k]) * (is[k] - level_now * pal[i][k]);
+        if (off < best) { best = off; level = level_now > 0.97 ? 256 : (int)(level_now * 256); }
     }
     return level;
 }
@@ -449,20 +448,20 @@ static void compose_large(int k, int of, int wide, int n, int light)
     for (int i = 0; i < now->n; i++) {
         const Thing *t = &now->thing[i];
         if (!t->w || (t->gone && wide == W)) continue;
-        int mx = 0, my = 0, times = 1;
+        int mx = 0, my = 0, size = 1;
         if (moves) { thing_moved(t, dx_, dy_, &mx, &my); mx = part_of(mx * n, k, of); my = part_of(my * n, k, of); }
         const int lit_up = t->player >= 0 && hit_shown >> t->player & 1 ? light : 0;
         const int x0 = t->x * n + mx + (art_there ? now->x * n - left : -sx), y0 = t->y * n + sy + my;
-        const Mixed *const own = pictures_sprite(t->sprite, t->w, t->h, &times);
-        const int high = t->h * times, across = t->w * times;
+        const Mixed *const drawn = pictures_sprite(t->sprite, t->w, t->h, &size);
+        const int high = t->h * size, across = t->w * size;
         for (int y = y0 < 0 ? -y0 : 0; y < t->h * n && y0 + y < H * n; y++) {
-            const int v = t->turned & OBJ_FLIP_Y ? high - 1 - y * times / n : y * times / n;
+            const int v = t->turned & OBJ_FLIP_Y ? high - 1 - y * size / n : y * size / n;
             uint8_t *to = large + ((y0 + y) * row + x0) * 3;
             for (int x = x0 < 0 ? -x0 : 0; x < t->w * n && x0 + x < row; x++) {
                 uint8_t c[3];
                 int seen = 255;
-                if (own) {
-                    const Mixed m = own[v * across + (t->turned & OBJ_FLIP_X ? across - 1 - x * times / n : x * times / n)];
+                if (drawn) {
+                    const Mixed m = drawn[v * across + (t->turned & OBJ_FLIP_X ? across - 1 - x * size / n : x * size / n)];
                     if (!(seen = m.seen)) continue;
                     const uint8_t *const p = rgb[(m.colour + t->colours) & 255], *const q = rgb[(m.other + t->colours) & 255];
                     for (int j = 0; j < 3; j++) c[j] = (uint8_t)(p[j] + (q[j] - p[j]) * m.part / 255);

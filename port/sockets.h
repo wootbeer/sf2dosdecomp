@@ -10,6 +10,7 @@
 typedef SOCKET sock_t;
 #define NO_SOCK INVALID_SOCKET
 static inline void sock_start(void) { static int on; WSADATA d; if (!on) on = !WSAStartup(MAKEWORD(2, 2), &d); }
+#define MSG_NOSIGNAL 0
 static inline void sock_close(sock_t s) { closesocket(s); }
 static inline void sock_no_wait(sock_t s) { u_long yes = 1; ioctlsocket(s, FIONBIO, &yes); }
 static inline void sock_timeout(sock_t s, int ms) { DWORD t = (DWORD)ms; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&t, sizeof t); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&t, sizeof t); }
@@ -30,6 +31,9 @@ static inline void sock_start(void) {}
 static inline void sock_close(sock_t s) { close(s); }
 static inline void sock_no_wait(sock_t s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
 static inline void sock_timeout(sock_t s, int ms) { struct timeval t = { ms / 1000, ms % 1000 * 1000 }; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t); }
+#ifndef MSG_NOSIGNAL                     /* a Mac has none */
+#define MSG_NOSIGNAL 0
+#endif
 static inline int sock_was_reset(void) { return errno == ECONNREFUSED || errno == EINTR; }
 #endif
 

@@ -1,6 +1,5 @@
-/* rewind.c - going back in a fight (rewind.h). At each frame of a fight the whole virtual PC is kept. From one frame to
- * the next most of its memory is the same, so that is kept in pages, and frames share those that are alike. The game's
- * side is as with saved fights: game/resume.h */
+/* rewind.c - going back in a fight (rewind.h). The whole virtual PC is kept at each frame of a fight, in pages: frames share
+ * those that are alike. The game's side is as with saved fights: game/resume.h */
 #include "rewind.h"
 #include <stddef.h>
 #include <stdio.h>

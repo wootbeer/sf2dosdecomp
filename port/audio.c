@@ -165,9 +165,9 @@ static void do_it(int kind, uint32_t x, uint32_t y, uint32_t z, const uint8_t *b
     }
 }
 
-/* ---- online, the game may go back and do the last frames again, and then other things may sound ----
- * So what it sends waits until its frame is over. `now` has what sounds, as far as it can be told from that. When the
- * game has gone back and is where it was, only what is different is put right: mostly nothing */
+/* ---- online ----
+ * The game may go back and do the last frames again, so what it sends waits until its frame is over. `now` is what sounds
+ * by then. After going back only the difference is put right: mostly nothing */
 #define DRUMS_AT 0xBD
 typedef struct {
     uint8_t opl[256], keys[9], drums[5];        /* the chip's registers, and how often each voice began */

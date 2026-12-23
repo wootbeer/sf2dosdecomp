@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main():
     h = hashlib.sha256()
     names = [n for d in ('game', 'game/regs', 'engine') for n in glob.glob(os.path.join(ROOT, d, '*.[ch]'))]
-    names += [os.path.join(ROOT, 'port', n) for n in ('main.c', 'moment.c', 'net.c', 'net.h')]
+    names += [os.path.join(ROOT, 'port', n) for n in ('main.c', 'input.c', 'online.c', 'moment.c', 'net.c', 'net.h')]
     for name in sorted(os.path.relpath(n, ROOT).replace(os.sep, '/') for n in names):
         if name != 'game/lifted.c':
             h.update(name.encode() + b'\0' + open(os.path.join(ROOT, name), 'rb').read().replace(b'\r\n', b'\n'))

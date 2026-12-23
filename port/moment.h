@@ -1,5 +1,5 @@
-/* moment.h - all of the game at a display frame, to go back to it exactly (moment.c): the virtual PC, the stack the game
- * has of its own (stack.h), and what its C keeps besides. For online play, when what the other player did comes late */
+/* moment.h - all of the game at a display frame, to go back to it exactly (moment.c): the virtual PC, the game's stack
+ * (stack.h), and what the C keeps besides. For online play */
 #ifndef PORT_MOMENT_H
 #define PORT_MOMENT_H
 #include <stddef.h>

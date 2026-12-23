@@ -5,10 +5,12 @@ ref/
 *.[Ee][Xx]_
 *.[Ss][Ff]2
 *.[Dd][Rr][Vv]
+*.[Vv][Oo][Cc]
 *.[Rr][Oo][Mm]
 mt32/
 *.exo
 *.zip
+*.7z
 *.pdf
 
 # made from your game files, never committed
@@ -25,21 +27,35 @@ build-*/
 dist/
 *.apk
 *.aab
+*.o
+*.tar.gz
 __pycache__/
 *.pyc
 
+# your own music, pictures and SoundFonts
+/music/
+/pictures/
+*.ogg
+*.mp3
+*.wav
+*.mid
+*.sf3
+LICENSE-soundfont.txt
+
 # settings, saves and logs
+extras.txt
 *.ini
+*.sav
 saves/
 *.log
-
-LICENSE-soundfont.txt
 
 # signing keys and local settings
 *.jks
 *.keystore
+*.p12
+*.pem
 local.properties
-.env
+.env*
 
 # editors
 .vs/

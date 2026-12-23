@@ -1,11 +1,9 @@
-/* verify.c - checks the C routines against the original (rig -v). At each call of one: the machine
- * is saved, the original runs to its return with no interrupts, its result is saved, the machine goes
- * back, the C runs, and the two results are compared. Then it goes back once more and the original
- * runs as usual, so a run with checks is the same as one without.
+/* verify.c - checks the C routines against the original (rig -v). At each call the original runs first, with no
+ * interrupts, then the machine goes back and the C runs, and the two results are compared. Then the original runs as
+ * usual, so a run with checks is the same as one without.
  *
- * A byte the original writes with the value it already had would not show if the C left it out. So
- * when there are such bytes, and the original did not read them first, they are changed and the C is
- * run and compared once more. */
+ * If the original writes a byte with the value it already had, a C routine that forgot it would pass. So those bytes
+ * are changed, and the C is run and compared once more. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

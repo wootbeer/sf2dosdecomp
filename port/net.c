@@ -1,9 +1,9 @@
 /* net.c - two PCs that play together (net.h).
  *
- * The one who joins says HELLO until the host answers: WELCOME, or NO and why. Then he times a few PINGs, and says READY
- * with how long they took. The host picks the delay from that and begins, and answers each READY with START. From then
- * on each sends PLAYED at each frame, with all the other has not said he has, so a lost packet does no harm.
- * What comes is from anywhere: its lengths are checked, and once two play only the other's address counts. */
+ * Joining: HELLO until the host answers WELCOME or NO, a few PINGs, then READY with how long they took. The host picks
+ * the delay and answers START. From then on each PC sends PLAYED at each frame, with all the other has not confirmed, so
+ * a lost packet does no harm.
+ * Packets can come from anyone: lengths are checked, and once two play only the other's address counts. */
 #include "net.h"
 #include "sockets.h"
 #include <SDL.h>
@@ -18,7 +18,7 @@ enum { NO_VERSION = 1, NO_ROOM };
 #define MOST 600
 #define RING 256                        /* frames */
 #define SEND_MOST 64
-#define HELLO_SIZE 128                  /* no answer to one who is not known is longer than what he sent */
+#define HELLO_SIZE 128                  /* no answer to a stranger is longer than what they sent */
 #define PINGS 8
 #define DELAY_LEAST 2                   /* frames: 29 ms, and the game looks at the keys every 100 */
 #define GIVE_UP 10000                   /* ms */
@@ -35,8 +35,8 @@ static struct {
     double ping; int pings;
     int delay;
     NetInput mine[RING], theirs[RING];
-    uint32_t next, has, theirs_next;    /* of mine: the next frame, and up to which he has them. Up to which his are here */
-    uint32_t their_frame, their_at;     /* which he was at, and when that came */
+    uint32_t next, has, theirs_next;    /* frames: the next of mine, how far the other has them, and how far theirs are here */
+    uint32_t their_frame, their_at;     /* which they were at, and when that came */
     uint64_t hash[8]; uint32_t hash_at[8], hashes;      /* the last ones of this PC */
     uint64_t their_hash; uint32_t their_hash_at; int differs;
     char say[8][NET_TEXT]; uint32_t say_first, say_next, say_sent, heard_next;
@@ -296,12 +296,12 @@ static void take_input(Packet *p)
         NetInput in;
         in.what = (uint8_t)get(p, 1); in.six = (uint8_t)get(p, 1); in.more = (uint8_t)get(p, 1);
         in.raw[0] = (uint8_t)get(p, 1); in.raw[1] = (uint8_t)get(p, 1);
-        /* the next one only, and no more than there is room for */
+        /* only the next one, and only while there is room */
         if (first + i == n.theirs_next && (int32_t)(n.theirs_next - n.next) < RING / 2) n.theirs[n.theirs_next++ % RING] = in;
     }
 }
 
-/* ---- chat: each line is sent until he says he has it, one after the other ---- */
+/* ---- chat: each line is sent until the other confirms it, one after the other ---- */
 void net_say(const char *s)
 {
     if (n.state != NET_PLAYS || n.say_next - n.say_first >= 8) return;
@@ -324,7 +324,7 @@ static void take_say(Packet *p)
     get_text(p, s, sizeof s);
     if (p->bad || (int32_t)(which - n.heard_next) > 0) return;
     if (which == n.heard_next) {
-        if (n.in_n == 8) return;        /* he will send it again */
+        if (n.in_n == 8) return;        /* it will be sent again */
         n.heard_next++;
         snprintf(n.inbox[n.in_n++], NET_TEXT, "%s", s);
     }
@@ -414,7 +414,7 @@ static void take(Packet *p, const struct sockaddr_storage *from, socklen_t size)
         if (!n.is_host || p->bad) return;
         if (n.state == NET_HOSTS) {
             n.ping = ms;
-            /* the way there and some for the times it takes longer, in frames, without what can be guessed */
+            /* in frames: the way there and a margin, less what can be guessed */
             n.delay = (int)((ms / 2.0 + ms / 8.0 + 8) * 70.09 / 1000) + 2 - (NET_GUESS - 2);
             if (n.delay < DELAY_LEAST) n.delay = DELAY_LEAST;
             if (n.delay > 24) n.delay = 24;
@@ -470,7 +470,7 @@ int net_poll(void)
         }
     } else if (n.state == NET_PLAYS) {
         if (now - n.heard > GIVE_UP) { end("THE CONNECTION WAS LOST"); return NET_OFF; }
-        if (now - n.sent >= 30) send_input();   /* it waits: what he lacks may be lost */
+        if (now - n.sent >= 30) send_input();   /* it waits: what they lack may be lost */
         if (now - pinged >= 1000) { Packet p = new_packet(PING, n.session); put(&p, now, 4); send_it(&p); pinged = now; }
         send_say();
     }

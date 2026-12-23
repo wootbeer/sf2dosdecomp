@@ -18,9 +18,8 @@ void audio_again(int same_song);
 int audio_take(int16_t *out, int most, double stretch);
 
 void audio_song(int song, int where);   /* as tracks_song, at its time */
-/* Online: what the game sends waits for audio_frame, after each frame. audio_back is called before the game goes back a
- * few frames, then for each audio_frame(1), which makes no sound, and at last audio_forward: what sounds then is put
- * right. The state goes back with the game (moment.h) */
+/* Online: what the game sends waits for audio_frame, after each frame. To go back a few frames: audio_back, then
+ * audio_frame(1) for each, which makes no sound, then audio_forward. The state goes back with the game (moment.h) */
 extern int audio_waits;
 void audio_frame(int again);
 void audio_state(void **p, size_t *n);

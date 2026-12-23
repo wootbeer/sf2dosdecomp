@@ -86,13 +86,13 @@ Or from the command line: `sf2 --host`, and `sf2 --join 203.0.113.5`.
   "Open UDP Port 47200", forward that port to your PC in the router's settings. Your provider may also share one address
   between customers; then let the other host, or use a VPN such as Tailscale. The one who joins needs nothing.
 - T opens the chat, Enter sends and Esc closes. On a touch screen there is a button, and with a gamepad it is on the Online page.
-- Each plays with his own keys of player 1, a gamepad or the screen. The host works the menus, and can pause (P).
+- Each plays with their own keys of player 1, a gamepad or the screen. The host works the menus, and can pause (P).
 - The host's six buttons, bosses, hit stop, same fighters, time limit and sound card count for both. Training, rewind, saved fights, the speed
   and the other cheats are off. The picture and the volumes are each player's own.
 - It has rollback: what you press counts after 2 frames of 70 a second, whatever the ping. The other's moves come later, so the game
   guesses that they still hold what they held. If that was wrong it goes back and plays those frames again before the next picture,
   so a move may begin a step late. Above a ping of about 330 ms the delay gets longer, and if nothing comes for 16 frames, the game waits.
-- "Leave" on the Online page ends it. Each then has his own game back, from the title. High scores made online are not kept.
+- "Leave" on the Online page ends it. Each then has their own game back, from the title. High scores made online are not kept.
 - Only play with people you trust: each sees the other's IP address, and nothing that is sent is encrypted.
 
 ## Extras
@@ -127,7 +127,7 @@ rewind and the cheats change how the game plays.
 
 ### Playing as the Bosses
 From the next choice of fighters on, for one player or two. Alone, a boss has the other eight to beat and then the
-other bosses. M. Bison is last, also for himself.
+other bosses. M. Bison is last, also when you play him.
 
 The game has the bosses only for the computer. Which button does what, how much a hit takes and the special moves
 are this port's. They have fewer moves than the others, so some buttons do the same. Facing right:

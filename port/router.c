@@ -54,8 +54,8 @@ static char *ask(const Url *u, const char *action, const char *body)
     n += snprintf(head + n, sizeof head - n, "\r\n");
     char *text = malloc(TEXT_MOST);
     int got = 0;
-    if (text && n < (int)sizeof head && !connect(s, (struct sockaddr *)&a, sizeof a) && send(s, head, n, 0) == n &&
-        (!action || send(s, body, (int)strlen(body), 0) == (int)strlen(body))) {
+    if (text && n < (int)sizeof head && !connect(s, (struct sockaddr *)&a, sizeof a) && send(s, head, n, MSG_NOSIGNAL) == n &&
+        (!action || send(s, body, (int)strlen(body), MSG_NOSIGNAL) == (int)strlen(body))) {
         const uint32_t from = SDL_GetTicks();
         int k;
         while (got < TEXT_MOST - 1 && SDL_GetTicks() - from < 5000 && (k = (int)recv(s, text + got, TEXT_MOST - 1 - got, 0)) > 0) got += k;

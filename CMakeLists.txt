@@ -29,7 +29,7 @@ add_custom_command(OUTPUT ${CMAKE_SOURCE_DIR}/game/lifted.c
 file(GLOB HEADERS CONFIGURE_DEPENDS game/*.h engine/*.h)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/version.h
   COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_version.py ${CMAKE_BINARY_DIR}/version.h
-  DEPENDS ${GAME} ${ENGINE} ${HEADERS} port/main.c port/moment.c port/net.c port/net.h tools/gen_version.py)
+  DEPENDS ${GAME} ${ENGINE} ${HEADERS} port/main.c port/input.c port/online.c port/moment.c port/net.c port/net.h tools/gen_version.py)
 include_directories(${CMAKE_BINARY_DIR})
 
 # an exact MT-32, from Munt

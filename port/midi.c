@@ -1,6 +1,5 @@
-/* midi.c - the MT-32 (midi.h). If the player has the ROMs of one, Munt's mt32emu is exactly that. It gets all the game sends.
- * Else a SoundFont plays, by TinySoundFont (tsf.h). SoundFonts have the instruments of General MIDI, or GS, so those the game
- * asks an MT-32 for are looked up here. */
+/* midi.c - the MT-32 (midi.h): Munt's mt32emu if the player has the ROMs, else a SoundFont by TinySoundFont (tsf.h). A SoundFont has
+ * the instruments of General MIDI or GS, so those the game asks an MT-32 for are looked up here */
 #include "midi.h"
 #include <SDL.h>
 #include <c_interface/c_interface.h>

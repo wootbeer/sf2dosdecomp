@@ -1,12 +1,11 @@
-/* calls.c - rig -C: writes down what the game draws, loads and plays: the calls of some routines with
- * their registers. tools/calls.py compares the original's list with the C's, for the routines that
- * wait for the player and so cannot be checked call by call.
+/* calls.c - rig -C: writes down what the game draws, loads and plays, for tools/calls.py. It is for the routines that wait
+ * for the player and so cannot be checked call by call.
  *
- * The original's calls are seen by their addresses. For the C, `make calls` builds the game as a library, whose
- * calls of these come here first: see "the C's calls". Nothing is written while the clock of a round runs.
+ * The original's calls are seen by their addresses. For the C, `make calls` builds the game as a library, whose calls
+ * come here first. Nothing is written while the clock of a round runs.
  *
- * The C takes no time here, so the original is made fast as well: else it would show fewer frames. And
- * as a round then goes differently, the random numbers start again at each fade and each stage. */
+ * The C takes no time here, so the original is made fast as well, or it would show fewer frames. A round then goes
+ * differently, so the random numbers start again at each fade and each stage. */
 #define _GNU_SOURCE                    /* RTLD_NEXT */
 #include <dlfcn.h>
 #include <stdio.h>

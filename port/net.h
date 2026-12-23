@@ -1,6 +1,5 @@
-/* net.h - two PCs that play together, straight to each other by UDP (net.c). Both run the whole game, from the same
- * start and with the same input at the same frame, so only what the players press is sent. What the other pressed comes
- * late: until then main.c guesses it */
+/* net.h - two PCs that play together, by UDP straight to each other (net.c). Both run the whole game from the same start
+ * and with the same input at the same frame, so only what the players press is sent. online.c does the rest */
 #ifndef PORT_NET_H
 #define PORT_NET_H
 #include <stdint.h>
@@ -11,7 +10,7 @@
 #define NET_ADDRESS 64
 #define NET_DIFFERS "THE GAMES ARE NOT THE SAME ANY MORE"
 
-typedef struct { uint8_t what, six, more, raw[2]; } NetInput;   /* what a player does in a display frame: see main.c */
+typedef struct { uint8_t what, six, more, raw[2]; } NetInput;   /* what a player does in a display frame: online_input in online.c */
 /* how the game is set for both. two: a player has a button for punch and one for kick. seed: for its random numbers */
 typedef struct { uint8_t card, six, bosses, stop, same, limit, two[2]; uint32_t seed; } NetRules;
 
@@ -30,8 +29,7 @@ const char *net_other(void);            /* the other player's name */
 int net_ping(void);                     /* ms, there and back */
 
 #define NET_GUESS 16                    /* frames: no more than this are played on a guess */
-/* frames count from 0. What this player does counts net_delay() frames later. That is little, and more only if NET_GUESS is
- * not enough */
+/* frames count from 0. What this player does counts net_delay() frames later */
 int net_delay(void);
 void net_put(uint32_t frame, NetInput in);
 int net_get(uint32_t frame, NetInput *in);      /* the other's. 0: not here yet */

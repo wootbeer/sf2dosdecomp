@@ -323,7 +323,7 @@ static void step_flight(Player *me, int16_t *by_x, int16_t *by_y)
     f->pose = ani_frame(me, by_x, by_y);
     f->speed_y += 0x38000;              /* he falls faster */
     if (f->frame_way) {                 /* the frame is by how fast he goes up or down */
-        const int16_t sum = f->rise + (int16_t)(f->speed_y >> 13 << 3), twice = f->rise * 2;
+        const int16_t sum = f->rise + (int16_t)((f->speed_y >> 13) * 8), twice = f->rise * 2;
         uint16_t n = 4 - (twice ? sum / twice : 0);
         if (n > 7) n = 7;
         if (f->frame_way != 4) n = 7 - n;
