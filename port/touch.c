@@ -4,7 +4,7 @@
 #include <math.h>
 #include <string.h>
 
-int touch_shown, touch_changed;
+int touch_shown, touch_changed, touch_chat;
 static struct { SDL_FingerID id; int down, on_pad; float x, y; } finger[10];
 static int w, h;                        /* the screen */
 
@@ -15,6 +15,7 @@ static const Button six[] = {
     { "LK", .45f, .87f, .076f, 0, 8 }, { "MK", .27f, .79f, .076f, 0, 16 }, { "HK", .09f, .74f, .076f, 0, 32 } };
 static const Button top[] = { { "START", .13f, .09f, .06f, TOUCH_START, 0 }, { "BACK", .30f, .09f, .06f, TOUCH_BACK, 0 } };
 static const Button menu = { "EXTRAS", -.13f, .09f, .06f, 0, 0 };
+static const Button chat_button = { "CHAT", -.30f, .09f, .06f, 0, 0 };
 static const Button rewind_button = { "REWIND", -.30f, .09f, .06f, TOUCH_REWIND, 0 };
 #define PAD_X .26f
 #define PAD_Y .70f
@@ -48,6 +49,7 @@ int touch_event(const SDL_Event *e)
         for (int i = 0; f < 0 && i < 10; i++) if (!finger[i].down) f = i;
         if (f < 0) return 0;
         if (on(&menu, x, y)) return 1;
+        if (touch_chat && !menu_open && on(&chat_button, x, y)) return 2;
         if (menu_open) { menu_touch((int)x, (int)y); touch_changed = 1; return 0; }
         finger[f].id = e->tfinger.fingerId; finger[f].down = 1;
         finger[f].on_pad = inside(x, y, PAD_X * h, PAD_Y * h, PAD_R * h * 1.5f);
@@ -62,7 +64,7 @@ Touch touch_now(void)
 {
     static Touch last;
     Touch t = { 0, 0 };
-    const Button *const b = extras.six ? six : two;
+    const Button *const b = six_buttons() ? six : two;
     for (int i = 0; i < 10; i++) if (finger[i].down) {
         const float x = finger[i].x, y = finger[i].y;
         if (finger[i].on_pad) { t.what |= pad_ways(x, y); continue; }
@@ -70,7 +72,7 @@ Touch touch_now(void)
         if (extras.rewind && on(&rewind_button, x, y)) t.what |= TOUCH_REWIND;
         /* the nearest, as they are close together */
         const Button *best = NULL; float near = 0;
-        for (int k = 0; k < (extras.six ? 6 : 2); k++) {
+        for (int k = 0; k < (six_buttons() ? 6 : 2); k++) {
             const float dx = x - at_x(&b[k]), dy = y - b[k].y * h, d = dx * dx + dy * dy;
             if (on(&b[k], x, y) && (!best || d < near)) { best = &b[k]; near = d; }
         }
@@ -116,8 +118,9 @@ void touch_draw(SDL_Renderer *r)
         SDL_SetRenderDrawColor(r, 255, 255, 255, t.what & ways[i].way ? 190 : 70);
         disc(r, (PAD_X + ways[i].x * PAD_R * .65f) * h, (PAD_Y + ways[i].y * PAD_R * .65f) * h, PAD_R * .22f * h);
     }
-    if (extras.rewind) button(r, &rewind_button, t.what & TOUCH_REWIND);
+    if (touch_chat) button(r, &chat_button, 0);
+    else if (extras.rewind) button(r, &rewind_button, t.what & TOUCH_REWIND);
     for (int k = 0; k < 2; k++) button(r, &top[k], t.what & top[k].what);
-    if (extras.six) for (int k = 0; k < 6; k++) button(r, &six[k], t.six & six[k].six);
+    if (six_buttons()) for (int k = 0; k < 6; k++) button(r, &six[k], t.six & six[k].six);
     else for (int k = 0; k < 2; k++) button(r, &two[k], t.what & two[k].what);
 }

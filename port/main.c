@@ -6,8 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "audio.h"
+#include "chat.h"
 #include "extras.h"
 #include "midi.h"
+#include "net.h"
+#include "router.h"
 #include "smooth.h"
 #include "rewind.h"
 #include "screen.h"
@@ -21,11 +24,14 @@
 #include "../engine/ports.h"
 #include "../engine/vga.h"
 #include "../game/x86.h"
+#include "../game/controls.h"
 #include "../game/six.h"
 #include "../game/train.h"
 #include "../game/boss.h"
 #include "../game/cheat.h"
 #include "../game/stop.h"
+#include "../game/resume.h"
+#include "version.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -35,6 +41,8 @@ static SDL_Renderer *renderer;
 static SDL_AudioDeviceID audio;
 static char *save_dir;
 static jmp_buf done;
+enum { RUN, QUIT, EXITED, GO_ON, SESSION, ALONE };      /* why it was jumped to */
+static int online;                              /* this is a game that two PCs play */
 
 static void stop(const char *text)
 {
@@ -116,14 +124,14 @@ static int set_up;
 static void save_options(void)
 {
     char path[1024];
-    if (!save_dir || !set_up) return;
+    if (!save_dir || !set_up || online) return;
     snprintf(path, sizeof path, "%sCONFIG.SF2", save_dir);
     FILE *f = fopen(path, "wb");
     if (!f) return;
     for (int i = 0; i < CONFIG_SIZE; i++) fputc(V8(CONFIG + i), f);
     fclose(f);
 }
-static void save(void) { if (save_dir) eng_dos_save_written(save_dir); }
+static void save(void) { if (save_dir && !online) eng_dos_save_written(save_dir); }
 
 /* what the game prints as it ends */
 static char said[512];
@@ -255,6 +263,7 @@ static void show(void)
         }
         screen_draw(renderer, from, to, h, extras.screen);
     }
+    if (online) chat_draw(renderer, to);
     menu_draw_over(renderer, to);
     touch_draw(renderer);
     SDL_RenderPresent(renderer);
@@ -294,13 +303,13 @@ static uint8_t pc_key(SDL_Scancode k)
 /* six buttons on the keyboard, if the key is not one that is chosen in the game: U I O and J K L for player 1,
    R T Y and F G H for player 2 */
 static uint8_t six_keys[2];
+static const SDL_Scancode sixes[2][6] = {
+    { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L },
+    { SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H } };
 static void six_key(SDL_Scancode k, int down)
 {
-    static const SDL_Scancode keys[2][6] = {
-        { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L },
-        { SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H } };
     for (int i = 0; i < 6; i++) if (down && (V8(KEYS_1 + i * 2) == pc_key(k) || V8(KEYS_2 + i * 2) == pc_key(k))) return;
-    for (int n = 0; n < 2; n++) for (int i = 0; i < 6; i++) if (keys[n][i] == k) {
+    for (int n = 0; n < 2; n++) for (int i = 0; i < 6; i++) if (sixes[n][i] == k) {
         if (down) six_keys[n] |= 1 << i; else six_keys[n] &= ~(1 << i);
     }
 }
@@ -341,11 +350,14 @@ static struct { SDL_GameController *c; } pad[2];
 static struct { uint8_t now[128], six; int let_go; } source[3];
 #define TOUCH_SCREEN 2
 
+typedef struct { int what, six, start, back; } Pressed;
+
 static void source_up(int n) { all_up(2 << n); memset(source[n].now, 0, sizeof source[n].now); source[n].six = 0; }
 
 /* source n does this for the player */
-static void play(int n, int player, int what, int six_now, int start, int back)
+static void play(int n, int player, Pressed p)
 {
+    const int what = p.what, six_now = p.six, start = p.start, back = p.back;
     uint8_t now[128] = { 0 };
     for (int i = 0; i < 6; i++) {
         const uint16_t k = (player ? KEYS_2 : KEYS_1) + i * 2;
@@ -368,30 +380,48 @@ static void pads_find(void)
     }
 }
 
+/* what is held on gamepad n. 0: there is none */
+static int pad_now(int n, Pressed *p)
+{
+    SDL_GameController *c = pad[n].c;
+    if (!c) return 0;
+#define B(b) SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_##b)
+    const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
+    int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) | (B(DPAD_RIGHT) || x > far ? RIGHT : 0);
+    int six_now = 0;
+    const uint8_t down[PAD_BUTTONS] = { [PAD_BX] = B(X), [PAD_BY] = B(Y), [PAD_BA] = B(A), [PAD_BB] = B(B), [PAD_LB] = B(LEFTSHOULDER), [PAD_RB] = B(RIGHTSHOULDER),
+        [PAD_LT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > far, [PAD_RT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far };
+    for (int i = 0; i < PAD_BUTTONS; i++) {
+        const int does = pad_does[n][!!six_buttons()][i];
+        if (!down[i] || !does) continue;
+        if (six_buttons()) six_now |= 1 << (does - 1); else what |= does == 1 ? BUTTON_1 : BUTTON_2;
+    }
+    *p = (Pressed){ what, six_now, B(START), B(BACK) };
+#undef B
+    return 1;
+}
+
+static Pressed screen_now(void)
+{
+    const Touch t = touch_now();
+    return (Pressed){ t.what & 0xFF, t.six, t.what & TOUCH_START, t.what & TOUCH_BACK };
+}
+
+static void pads_gone(void)
+{
+    for (int n = 0; n < 2; n++) if (pad[n].c && !SDL_GameControllerGetAttached(pad[n].c)) {
+        SDL_GameControllerClose(pad[n].c);
+        pad[n].c = NULL;
+        if (!online) source_up(n);
+    }
+}
+
 static void pads_read(void)
 {
-    for (int n = 0; n < 2; n++) {
-        SDL_GameController *c = pad[n].c;
-        if (!c) continue;
-        if (!SDL_GameControllerGetAttached(c)) { SDL_GameControllerClose(c); pad[n].c = NULL; source_up(n); continue; }
-#define B(b) SDL_GameControllerGetButton(c, SDL_CONTROLLER_BUTTON_##b)
-        const int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY), far = 14000;
-        int what = (B(DPAD_UP) || y < -far ? UP : 0) | (B(DPAD_DOWN) || y > far ? DOWN : 0) | (B(DPAD_LEFT) || x < -far ? LEFT : 0) | (B(DPAD_RIGHT) || x > far ? RIGHT : 0);
-        int six_now = 0;
-        const uint8_t down[PAD_BUTTONS] = { [PAD_BX] = B(X), [PAD_BY] = B(Y), [PAD_BA] = B(A), [PAD_BB] = B(B), [PAD_LB] = B(LEFTSHOULDER), [PAD_RB] = B(RIGHTSHOULDER),
-            [PAD_LT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > far, [PAD_RT] = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > far };
-        for (int i = 0; i < PAD_BUTTONS; i++) {
-            const int does = pad_does[n][!!extras.six][i];
-            if (!down[i] || !does) continue;
-            if (extras.six) six_now |= 1 << (does - 1); else what |= does == 1 ? BUTTON_1 : BUTTON_2;
-        }
-        play(n, n, what, six_now, B(START), B(BACK));
-#undef B
-    }
-    if (touch_shown) {
-        const Touch t = touch_now();
-        play(TOUCH_SCREEN, 0, t.what & 0xFF, t.six, t.what & TOUCH_START, t.what & TOUCH_BACK);
-    }
+    Pressed p;
+    pads_gone();
+    for (int n = 0; n < 2; n++) if (pad_now(n, &p)) play(n, n, p);
+    if (touch_shown) play(TOUCH_SCREEN, 0, screen_now());
 }
 
 /* a hit: the one hit feels it, the one who did it a little, and a hard one shakes the picture */
@@ -413,10 +443,11 @@ static void hit(int player, int points, int left)
 static void menu_switch(void)
 {
     menu_open = !menu_open;
-    all_up(1);
     touch_none();
-    for (int n = 0; n < 3; n++) { source_up(n); source[n].let_go = 1; }
     pic.again = 1;
+    if (online) return;                         /* the game goes on, and what is held is in online_input */
+    all_up(1);
+    for (int n = 0; n < 3; n++) { source_up(n); source[n].let_go = 1; }
 }
 
 static int menu_event(const SDL_Event *e)
@@ -451,9 +482,10 @@ static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); pic.a
 static void fights(void)
 {
     const int asked = menu_asks;
+    if (asked != ASK_SAVE && asked != ASK_LOAD) return;
     menu_asks = 0;
-    if (!asked) return;
     pic.again = 1;
+    if (online) { menu_say("NOT ONLINE"); return; }
     if (asked == ASK_SAVE) {
         if (state_can_save()) state_save(fight_slot); else menu_say("ONLY IN A FIGHT");
         return;
@@ -469,7 +501,7 @@ static void fights(void)
     shakes = 0;
     menu_say("LOADED");
     same_song = 0;
-    longjmp(done, 3);                           /* out of whatever the game was doing */
+    longjmp(done, GO_ON);                       /* out of whatever the game was doing */
 }
 
 /* ---- each frame ---- */
@@ -477,56 +509,93 @@ static int wants_rewind(void)
 {
     int held_now = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_BACKSPACE] || (touch_shown && touch_now().what & TOUCH_REWIND);
     for (int n = 0; n < 2; n++) if (pad[n].c) held_now |= SDL_GameControllerGetButton(pad[n].c, SDL_CONTROLLER_BUTTON_LEFTSTICK);
-    return held_now && extras.rewind && !menu_open && !game_typing && rewind_can();
+    return held_now && extras.rewind && !online && !menu_open && !game_typing && rewind_can();
 }
 
-static void events(void)
+static int own_key(uint8_t pc);
+static void quit(void) { net_leave(); longjmp(done, QUIT); }
+
+/* a keyboard on the screen, where there is one */
+static void text_input(void)
+{
+    const int wanted = menu_typing() || chat_open || (game_typing && touch_shown);
+    if (wanted && !SDL_IsTextInputActive()) SDL_StartTextInput();
+    else if (!wanted && SDL_IsTextInputActive()) SDL_StopTextInput();
+}
+
+static void take_events(void)
 {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        if (menu_type(&e)) { pic.again = 1; continue; }
+        if (chat_open && !menu_open && (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT)) { chat_event(&e); continue; }
         if ((e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.scancode == SDL_SCANCODE_F12) ||
             (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) { menu_switch(); continue; }
-        if (touch_event(&e)) { menu_switch(); continue; }
-        if (touch_shown && !game_typing && ((e.type == SDL_KEYDOWN && e.key.keysym.scancode != SDL_SCANCODE_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)) { touch_shown = 0; touch_none(); source_up(TOUCH_SCREEN); pic.again = 1; }
+        const int button = touch_event(&e);
+        if (button == 1) { menu_switch(); continue; }
+        if (button == 2) { chat_begin(); continue; }
+        if (touch_shown && !game_typing && !online && ((e.type == SDL_KEYDOWN && e.key.keysym.scancode != SDL_SCANCODE_AC_BACK) || e.type == SDL_CONTROLLERBUTTONDOWN)) { touch_shown = 0; touch_none(); source_up(TOUCH_SCREEN); pic.again = 1; }
         if (menu_open && menu_event(&e)) continue;
         if (e.type == SDL_KEYDOWN && (e.key.keysym.scancode == SDL_SCANCODE_F7 || e.key.keysym.scancode == SDL_SCANCODE_F8)) {
             if (!e.key.repeat && !menu_open) menu_asks = e.key.keysym.scancode == SDL_SCANCODE_F7 ? ASK_SAVE : ASK_LOAD;
             continue;
         }
         switch (e.type) {
-        case SDL_QUIT: longjmp(done, 1);
+        case SDL_QUIT: quit(); break;
         case SDL_APP_WILLENTERBACKGROUND: save(); save_options(); break;    /* Android may end it there */
         case SDL_WINDOWEVENT:
             pic.again = 1;
-            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) all_up(1);
+            if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST && !online) all_up(1);
             break;
         case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET: pic.again = 1; pic.w = 0; break;
-        case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: pads_read(); pads_find(); break;
+        case SDL_CONTROLLERDEVICEADDED: case SDL_CONTROLLERDEVICEREMOVED: pads_gone(); pads_find(); break;
         case SDL_KEYDOWN:
             if (e.key.repeat) break;
             if (e.key.keysym.scancode == SDL_SCANCODE_F11 || (e.key.keysym.scancode == SDL_SCANCODE_RETURN && e.key.keysym.mod & KMOD_ALT)) { full_screen(); break; }
             if (e.key.keysym.scancode == SDL_SCANCODE_DELETE && e.key.keysym.mod & KMOD_CTRL && e.key.keysym.mod & KMOD_ALT) break;       /* it would restart the PC */
             if (e.key.keysym.scancode == SDL_SCANCODE_BACKSPACE && wants_rewind()) break;
+            if (online) { if (e.key.keysym.scancode == SDL_SCANCODE_T && !menu_open && !own_key(pc_key(SDL_SCANCODE_T))) chat_begin(); break; }
             if (!menu_open) { key(pc_key(e.key.keysym.scancode), 1, 1); six_key(e.key.keysym.scancode, 1); }
             break;
-        case SDL_KEYUP: key(pc_key(e.key.keysym.scancode), 1, 0); six_key(e.key.keysym.scancode, 0); break;
+        case SDL_KEYUP: if (online) break; key(pc_key(e.key.keysym.scancode), 1, 0); six_key(e.key.keysym.scancode, 0); break;
         }
     }
-    if (menu_open) return;
-    pads_read();
-    key_repeat();
-    if (game_typing && touch_shown && !SDL_IsTextInputActive()) SDL_StartTextInput();       /* the screen's keyboard */
-    else if (!game_typing && SDL_IsTextInputActive()) SDL_StopTextInput();
+    text_input();
+}
+
+/* the extras that change how the game plays */
+static void rules(void)
+{
+    if (online) {
+        const NetRules r = net_rules();
+        six.on = r.six;
+        training = 0;
+        boss.wanted = r.bosses;
+        rewind_on = 0;
+        hit_stop = r.stop;
+        cheats = (Cheats){ .same = r.same };
+        return;
+    }
     six.on = extras.six;
     training = (uint8_t)extras.training;
     boss.wanted = (uint8_t)extras.bosses;
     rewind_on = extras.rewind;
-    flash_on = extras.flash;
     hit_stop = (uint8_t)extras.stop;
     cheats = (Cheats){ extras.never_hurt, extras.one_hit, extras.opponent, extras.credits, extras.same, extras.health_keys };
+}
+
+static void events(void)
+{
+    take_events();
+    if (menu_open) return;
+    pads_read();
+    key_repeat();
+    rules();
     for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }
 
+static double slower = 1;                       /* online: the other PC is behind */
+static int speed(void) { return online ? 100 : extras.speed; }
 static int late;                                /* by more than a frame: a screen of 60 Hz can hold each picture back */
 
 /* wait until the next frame is due */
@@ -535,7 +604,7 @@ static void pace(void)
     static uint64_t due;
     const uint64_t second = SDL_GetPerformanceFrequency();
     uint64_t now = SDL_GetPerformanceCounter();
-    const uint64_t frame = (uint64_t)(second / FRAME_RATE * 100 / extras.speed);
+    const uint64_t frame = (uint64_t)(second / FRAME_RATE * 100 / speed() * slower);
     due += frame;
     late = now > due + frame;
     if (now > due + second / 10) due = now;     /* it was held up: do not hurry after it */
@@ -558,7 +627,7 @@ static void sound(void)
     /* the sound card's clock is not the PC's, so make a very little more or less */
     double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
     off = off > 1 ? 1 : off < -1 ? -1 : off;
-    const int n = audio_take(b, AUDIO_MOST, (1 + off * 0.005) * 100 / extras.speed);      /* the notes keep their pitch */
+    const int n = audio_take(b, AUDIO_MOST, (1 + off * 0.005) * 100 / speed());      /* the notes keep their pitch */
     if (!audio || waiting > AUDIO_AHEAD * 4) return;
     if (!waiting) { static const int16_t none[AUDIO_AHEAD * 2]; SDL_QueueAudio(audio, none, sizeof none / 2); }
     SDL_QueueAudio(audio, b, n * 4);
@@ -585,7 +654,7 @@ static void go_back(void)
         pace();
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_QUIT) longjmp(done, 1);
+            if (e.type == SDL_QUIT) quit();
             if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) pic.w = 0;
             touch_event(&e);
         }
@@ -596,7 +665,7 @@ static void go_back(void)
     audio_again(same_song);
     repeats = 0;
     keys_again = 1;
-    longjmp(done, 3);
+    longjmp(done, GO_ON);
 }
 
 static void press_again(void)
@@ -610,8 +679,224 @@ static void press_again(void)
     }
 }
 
+/* ---- online ---- */
+/* Both PCs begin the game anew, hurry through its title to where the fighters are chosen, and from then on do the same
+ * at each frame (net.h). The host is player 1, and his keyboard also works the menus */
+static int hurry;                               /* 1 and the frames so far */
+static uint32_t net_frame;
+static uint8_t own_keys[KEYS_SIZE];             /* the player's own, as KEYS_1 */
+static uint8_t raw_held[2];
+static int let_go;
+
+static int own_key(uint8_t pc)
+{
+    for (int i = 0; i < KEYS_SIZE; i += 2) if (own_keys[i] == pc) return own_keys[i + 1];
+    return 0;
+}
+
+/* the same start for both */
+static void online_begin(void)
+{
+    const NetRules r = net_rules();
+    uint8_t config[CONFIG_SIZE], was[CONFIG_SIZE];
+    for (int i = 0; i < CONFIG_SIZE; i++) was[i] = V8(CONFIG + i);
+    controls_1 = KIND_KEYS_1;
+    controls_2 = KIND_KEYS_2;
+    for (int n = 0; n < 2; n++) {
+        controls_of(n)->kind_before = n ? KIND_KEYS_2 : KIND_KEYS_1;
+        controls_of(n)->state = r.two[n] ? CTL_IS_TWO_BUTTONS : 0;
+    }
+    for (int i = 0; i < KEYS_SIZE; i++) { V8(KEYS_1 + i) = V8(KEYS_1_FIRST + i); V8(KEYS_2 + i) = V8(KEYS_2_FIRST + i); }
+    sound_card = r.card > 10 || r.card & 1 ? 6 : r.card;
+    for (int i = 0; i < CONFIG_SIZE; i++) { config[i] = V8(CONFIG + i); V8(CONFIG + i) = was[i]; }
+    eng_dos_give("CONFIG.SF2", config, sizeof config);
+    eng_dos_give("HIGHSCOR.SF2", "", 0);
+    time_limit = r.limit;
+    for (int i = 0; i < 4; i++) eng_m.mem[0x46C + i] = (uint8_t)(r.seed >> i * 8);     /* the clock, which its random numbers begin with */
+    six_ruled = r.six;
+    hurry = 1;
+    net_frame = 0;
+    let_go = 1;
+    raw_held[0] = raw_held[1] = 0;
+}
+
+static void online_hurry(void)
+{
+    static const struct { int at; uint8_t key; } taps[] = { { 620, 0x1C }, { 760, 0x1C }, { 900, 0x50 }, { 950, 0x1C } };      /* on, on, down to V.S., and it */
+    static int16_t unheard[AUDIO_MOST * 2];
+    const int n = hurry++;
+    audio_take(unheard, AUDIO_MOST, 1);
+    question_answered = 0xFF;
+    for (int i = 0; i < 4; i++) {
+        if (n == taps[i].at) key(taps[i].key, 1, 1);
+        if (n == taps[i].at + 5) key(taps[i].key, 1, 0);
+    }
+    if (n % 32 == 0) net_poll();
+    if (n > taps[3].at + 5 && (for_two == 0xFF || n > 4000)) {
+        hurry = 0;
+        set_up = 1;
+        repeats = 0;
+        pic.again = 1;
+        char s[40];
+        snprintf(s, sizeof s, "%.10s JOINED YOU", net_other());
+        menu_say(net_is_host() ? s : net_text());
+    }
+}
+
+/* what this player does now, from all he has */
+static NetInput online_input(void)
+{
+    const Uint8 *const k = SDL_GetKeyboardState(NULL);
+    Pressed all = { 0, 0, 0, 0 }, p;
+    NetInput in = { 0 };
+    int raws = 0, any = 0;
+    if (menu_open || chat_open || !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) { let_go = 1; return in; }
+    for (int n = 0; n < 2; n++) if (pad_now(n, &p)) { all.what |= p.what; all.six |= p.six; all.start |= p.start; all.back |= p.back; }
+    if (touch_shown) { p = screen_now(); all.what |= p.what; all.six |= p.six; all.start |= p.start; all.back |= p.back; }
+    for (int c = 0; c < SDL_NUM_SCANCODES; c++) if (k[c]) {
+        const uint8_t pc = pc_key(c);
+        int is_six = 0;
+        if (!pc) continue;
+        any = 1;
+        if (own_key(pc)) { all.what |= own_key(pc); continue; }
+        if (six_buttons()) for (int i = 0; i < 6; i++) if (sixes[0][i] == (SDL_Scancode)c) { all.six |= 1 << i; is_six = 1; }
+        if (pc == 0x01) all.back = 1;
+        else if (pc == 0x1C) all.start = 1;
+        else if (!is_six && raws < 2) in.raw[raws++] = pc;
+    }
+    if (let_go) {
+        if (any || all.what || all.six || all.start || all.back) return (NetInput){ 0 };
+        let_go = 0;
+    }
+    in.what = (uint8_t)all.what;
+    in.six = (uint8_t)all.six;
+    in.more = (uint8_t)(!!all.start | !!all.back << 1);
+    return in;
+}
+
+/* and what a player did, on both PCs. The other keys are the host's, but not those that the players fight with */
+static void online_play(int n, NetInput in)
+{
+    source[n].let_go = 0;
+    play(n, n, (Pressed){ in.what, in.six, !n && in.more & 1, !n && in.more & 2 });
+    six.now[n] = source[n].six;
+    if (n) return;
+    for (int i = 0; i < 2; i++) {
+        uint8_t pc = in.raw[i] & 0x7F;
+        if (pc == 0x53) pc = 0;                 /* with Ctrl and Alt it restarts the PC */
+        for (int k = 0; k < KEYS_SIZE; k += 2) if (!game_typing && (V8(KEYS_1 + k) == pc || V8(KEYS_2 + k) == pc)) pc = 0;
+        in.raw[i] = pc;
+    }
+    for (int i = 0; i < 2; i++) if (raw_held[i] && raw_held[i] != in.raw[0] && raw_held[i] != in.raw[1]) key(raw_held[i], 1, 0);
+    for (int i = 0; i < 2; i++) if (in.raw[i] && in.raw[i] != raw_held[0] && in.raw[i] != raw_held[1]) key(in.raw[i], 1, 1);
+    memcpy(raw_held, in.raw, sizeof raw_held);
+}
+
+#define HASH_EACH 64                            /* frames */
+static uint64_t pc_hash(void)
+{
+    uint64_t h = 14695981039346656037ull, v;
+    for (size_t i = 0; i < sizeof eng_m.mem; i += 8) { memcpy(&v, eng_m.mem + i, 8); h = (h ^ v) * 1099511628211ull; h ^= h >> 32; }
+    return h ^ eng_m.icount;
+}
+
+static void network(void);
+static void online_over(const char *why)
+{
+    menu_say(why);
+    longjmp(done, ALONE);
+}
+
+static void online_frame(void)
+{
+    NetInput mine, theirs;
+    static NetInput sent[64];                   /* what this player does, until it counts */
+    const int host = net_is_host(), later = net_delay();
+    take_events();
+    pads_gone();
+    if (menu_said()) pic.again = 1;
+    fights();
+    char s[NET_TEXT];
+    while (net_heard(s, sizeof s)) chat_line(net_other(), s);
+    if (chat_changed()) pic.again = 1;
+    if (net_frame % HASH_EACH == 0 && net_frame && !net_same(net_frame, pc_hash())) { net_leave(); online_over(NET_DIFFERS); }
+    if (!net_frame) memset(sent, 0, sizeof sent);
+    mine = online_input();
+    sent[(net_frame + later) % 64] = mine;
+    net_put(net_frame + later, mine);
+    const uint32_t from = SDL_GetTicks();
+    int told = 0;
+    while (!net_get(net_frame, &theirs)) {
+        network();
+        if (SDL_GetTicks() - from > 300) {
+            if (!told) menu_say("WAITING FOR THE OTHER PLAYER");
+            told = 1;
+            take_events();
+            pic.again = 1;
+            show();
+            SDL_Delay(10);
+        } else SDL_Delay(1);
+    }
+    if (told) menu_say("");
+    mine = sent[net_frame % 64];
+    online_play(0, host ? mine : theirs);
+    online_play(1, host ? theirs : mine);
+    key_repeat();
+    rules();
+    net_frame++;
+    const double ahead = net_ahead(net_frame) - 0.5;
+    slower = ahead <= 0 ? 1 : ahead > 5 ? 1.05 : 1 + ahead * 0.01;
+}
+
+static uint64_t game_version(void)
+{
+    static const char *const names[] = { "INDEX.SF2", "SPRITE1.SF2", "SPRITE2.SF2", "GENERAL.SF2", "BACKDROP.SF2", "EXTRAS.SF2", "SBDRIVER.DRV" };
+    uint64_t h = SOURCE_HASH;
+    for (int i = 0; i < 7; i++) h = (h ^ eng_dos_file_hash(names[i])) * 1099511628211ull;
+    return h;
+}
+
+/* at each frame, also while the menu is open */
+static void network(void)
+{
+    static int was, router;
+    const int asked = menu_asks;
+    if (asked >= ASK_HOST) {
+        menu_asks = 0;
+        const int two = !!(controls_of(0)->state & CTL_IS_TWO_BUTTONS);
+        if (asked == ASK_LEAVE) net_leave();
+        else if (asked == ASK_CHAT) { if (online) { menu_open = 0; chat_begin(); } }
+        else if (online) return;
+        else if (!set_up) menu_asks = asked;    /* its options are not loaded yet */
+        else if (asked == ASK_HOST)
+            net_host(game_version(), my_name, (NetRules){ sound_card, !!extras.six, !!extras.bosses, !!extras.stop, !!extras.same, time_limit, { (uint8_t)two, 0 }, 0 });
+        else net_join(game_version(), my_name, join_address, two);
+        if (!online) for (int i = 0; i < KEYS_SIZE; i++) own_keys[i] = V8(KEYS_1 + i);
+    }
+    const int state = net_poll();
+    if (state == NET_HOSTS && !router) { router = 1; router_open(NET_PORT, net_own_address()); }
+    if (state == NET_OFF && router) { router = 0; router_close(); }
+    char s[NET_LINES][40] = { "", "", "" }, outside[16];
+    const int opened = router_state(outside, sizeof outside);
+    if (state == NET_PLAYS) snprintf(s[1], 40, "PING %d MS, DELAY %d FRAMES", net_ping(), net_delay());
+    if (state == NET_HOSTS) {
+        if (net_own_address()[0]) snprintf(s[1], 40, "HERE: %.20s", net_own_address());
+        if (!opened) snprintf(s[2], 40, "ASKING THE ROUTER");
+        else if (opened == 1 && outside[0]) snprintf(s[2], 40, "INTERNET: %s", outside);
+        else snprintf(s[2], 40, opened == 1 ? "THE ROUTER IS OPEN" : "INTERNET: OPEN UDP PORT %d", NET_PORT);
+    }
+    snprintf(s[0], 40, "%.31s", net_text());
+    if (memcmp(s, net_lines, sizeof s)) { memcpy(net_lines, s, sizeof s); pic.again = 1; }
+    const int before = was;
+    was = state;
+    if (state == NET_PLAYS && !online) longjmp(done, SESSION);
+    if (state == NET_OFF && online) online_over(net_text());
+    if (state == NET_OFF && before != NET_OFF && !menu_open) menu_say(net_text());
+}
+
 static void on_frame(void)
 {
+    if (hurry) { online_hurry(); return; }
     if (in_attract == 0xFF) set_up = 1;
     static int left_out;
     widen();
@@ -619,15 +904,73 @@ static void on_frame(void)
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
     sound();
     pace();
+    flash_on = extras.flash;
+    network();
+    if (online) { online_frame(); return; }
     press_again();
     events();
-    while (menu_open) { widen(); show(); pace(); events(); }     /* the game stands still */
+    while (menu_open) { widen(); show(); pace(); network(); events(); }     /* the game stands still */
     if (menu_said()) pic.again = 1;
     fights();
     go_back();
 }
 
 /* ---- the start ---- */
+static const char *game;
+
+/* the PC, from the beginning. For two PCs, both are the same: with nothing of what a player has saved */
+static void power_on(void)
+{
+    eng_dos_files_again();
+    eng_machine_init(game);
+    eng_m.no_ems = 1;
+    eng_dos_saves(online ? "" : save_dir);
+    eng_dos_on_written = save;
+    if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
+    lift_init(LIFT_C);
+    set_up = 0;
+    said[0] = 0;
+    memset(&six, 0, sizeof six);
+    memset(boss_results, 0, sizeof boss_results);
+    boss_again();
+    all_still = 0;
+    resume.now = 0;
+    if (save_dir) state_begin(save_dir);
+    if (online) online_begin();
+    rules();
+}
+
+static void run(void)
+{
+    const int why = setjmp(done);
+    if (why == QUIT || (why == EXITED && !online)) return;
+    if (why == GO_ON) state_go_on(same_song);           /* it leaves by the others */
+    if (why) {
+        if (why == EXITED) net_leave();
+        else if (why == SESSION) { save(); save_options(); }
+        online = why == SESSION;
+        hurry = 0;
+        six_ruled = -1;
+        touch_chat = online;
+        slower = 1;
+        memset(held, 0, sizeof held);
+        memset(source, 0, sizeof source);
+        memset(six_keys, 0, sizeof six_keys);
+        repeats = 0;
+        shakes = holds = 0;
+        menu_open = 0;
+        touch_none();
+        chat_clear();
+        rewind_forget();
+        smooth_put_back(NULL);
+        game_typing = 0;
+        pic.again = 1;
+        power_on();
+        audio_again(0);
+    }
+    while (eng_clock_run_frame()) {}
+}
+
 #ifndef _WIN32
 #include "icon.h"
 static void set_icon(void)
@@ -642,7 +985,8 @@ static void set_icon(void)
 
 int main(int argc, char **argv)
 {
-    const char *asked = NULL;
+    const char *asked = NULL, *to_join = NULL;
+    int ask = 0;
     const char *deck = SDL_getenv("SteamDeck");         /* 1 on one */
     int full = deck && !strcmp(deck, "1");
 #ifdef __ANDROID__
@@ -653,14 +997,16 @@ int main(int argc, char **argv)
 #endif
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--full")) full = 1;
+        else if (!strcmp(argv[i], "--host")) ask = ASK_HOST;
+        else if (!strcmp(argv[i], "--join") && i + 1 < argc) { ask = ASK_JOIN; to_join = argv[++i]; }
         else if (argv[i][0] != '-' && !asked) asked = argv[i];
-        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full]\n"); return 2; }
+        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full] [--host | --join ADDRESS]\n"); return 2; }
     }
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) stop(SDL_GetError());       /* with no sound, then */
     }
-    const char *game = find_game(asked);
+    game = find_game(asked);
     if (!game) stop("The game's files were not found.\n\nPut SF2.EXE and the .SF2 files of your copy of the game in a folder called gamefiles, next to this program.");
     window = SDL_CreateWindow(TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
@@ -679,13 +1025,10 @@ int main(int argc, char **argv)
 
     save_dir = SDL_GetPrefPath("", "sf2dosdecomp");
     extras_load(save_dir);
-    eng_machine_init(game);
-    eng_m.no_ems = 1;
-    eng_dos_saves(save_dir);
-    eng_dos_on_written = save;
+    menu_asks = ask;
+    if (to_join) snprintf(join_address, NET_ADDRESS, "%s", to_join);
     eng_dos_print = print;
-    if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
-    lift_init(LIFT_C);
+    power_on();
     find_soundfont();
     find_tracks();
     audio_begin();
@@ -696,12 +1039,9 @@ int main(int argc, char **argv)
     pads_find();
     eng_clock_on_frame(on_frame);
     lift_on_exit(&done);
-    if (save_dir) state_begin(save_dir);
     state_saved = saved;
-    switch (setjmp(done)) {
-    case 0: while (eng_clock_run_frame()) {} break;
-    case 3: state_go_on(same_song); break;               /* it leaves by the others */
-    }
+    run();
+    router_close();
     save();
     if (!eng_m.exited) save_options();
     else if (!strstr(said, "Thank you for playing")) stop(said);

@@ -13,6 +13,7 @@ You need your own copy of the game.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
 - **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, CRT looks, colours, hit flash and hit stop, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
+- **Online:** V.S. battles for two, straight from one PC to the other, with chat. New, and not yet tried over the internet.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -62,6 +63,29 @@ Android 8 or later, 64-bit. At the first start, choose the folder or the zip wit
 copied into the app. Android does not let an app have the whole Download folder: choose the zip, or a folder
 inside it. Play with a gamepad, a handheld's own controls, or on the screen. The touch controls hide
 when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the extras.
+
+## Online
+V.S. battles between two PCs, straight from one to the other: there is no server and no list of players. One hosts, and
+tells the other the address. Both need the same version of the port and the same game files.
+
+1. The host opens the extras (F12), Online, and "Host a Game". The page shows the address in the local network, and the one in the
+   internet if the router tells it.
+2. The other types or pastes that address (Ctrl+V) there, and picks "Join That Address". It is remembered.
+3. Both games begin anew at the choice of fighters. The host is player 1.
+
+Or from the command line: `sf2 --host`, and `sf2 --join 203.0.113.5`.
+
+- Over the internet the host's router has to let UDP port 47200 in. The game asks it to by UPnP while you host. If the page says
+  "Open UDP Port 47200", forward that port to your PC in the router's settings. Your provider may also share one address
+  between customers; then let the other host, or use a VPN such as Tailscale. The one who joins needs nothing.
+- T opens the chat, Enter sends and Esc closes. On a touch screen there is a button, and with a gamepad it is on the Online page.
+- Each plays with his own keys of player 1, a gamepad or the screen. The host works the menus, and can pause (P).
+- The host's six buttons, bosses, hit stop, same fighters, time limit and sound card count for both. Training, rewind, saved fights, the speed
+  and the other cheats are off. The picture and the volumes are each player's own.
+- What you press counts after a short delay, set from the connection when you begin: about 3 frames of 70 a second in a
+  local network, 6 at a ping of 90 ms. If something is late, both games wait.
+- "Leave" on the Online page ends it. Each then has his own game back, from the title. High scores made online are not kept.
+- Only play with people you trust: each sees the other's IP address, and nothing that is sent is encrypted.
 
 ## Extras
 | | |

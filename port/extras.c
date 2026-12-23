@@ -1,5 +1,7 @@
 /* extras.c - the extras' settings and their menu (extras.h) */
 #include "extras.h"
+#include "chat.h"
+#include "net.h"
 #include "state.h"
 #include <stdio.h>
 #include <string.h>
@@ -8,6 +10,8 @@
 static const Extras as_original = AS_ORIGINALLY;
 Extras extras = AS_ORIGINALLY;
 int menu_open;
+int six_ruled = -1;
+int six_buttons(void) { return six_ruled < 0 ? extras.six : six_ruled; }
 
 static const char *const players[] = { "OFF", "PLAYER 1", "PLAYER 2", "BOTH" };
 static const char *const opponents[] = { "OFF", "RYU", "E.HONDA", "BLANKA", "GUILE", "KEN", "CHUN LI", "ZANGIEF", "DHALSIM", "BALROG",
@@ -50,7 +54,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
 };
 #define ALL_ITEMS ((int)(sizeof items / sizeof *items))
 enum { CHEATS = 6, LOOKS = 8, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
-enum { LOOK_PAGE = ITEMS, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
+enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 
 /* the second page: the gamepads' buttons */
@@ -68,7 +72,14 @@ enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
 static int fight_at;
 int fight_slot, menu_asks;
 
-static enum { MAIN, PADS, SAVED, PICTURE, SOUND, CHEATING } page;
+/* online */
+enum { MY_NAME, HOST, ADDRESS, JOIN, LEAVE, CHAT, NET_BACK, NET_ROWS };
+static int net_at;
+static int typing = -1;                 /* in this row */
+char my_name[NET_NAME], join_address[NET_ADDRESS], net_lines[NET_LINES][40];
+int menu_typing(void) { return menu_open && typing >= 0; }
+
+static enum { MAIN, PADS, SAVED, ONLINE, PICTURE, SOUND, CHEATING } page;
 
 /* the last three are only lists of items, then BACK */
 #define list_first (page == PICTURE ? ITEMS : page == SOUND ? ITEMS + LOOKS : ITEMS + LOOKS + SOUNDS)
@@ -76,8 +87,8 @@ static enum { MAIN, PADS, SAVED, PICTURE, SOUND, CHEATING } page;
 static int list_at;
 
 /* a word to the player, over the game */
-static const char *said_text; static int said_for;
-void menu_say(const char *text) { said_text = text; said_for = 100; }
+static char said_text[48]; static int said_for;
+void menu_say(const char *text) { snprintf(said_text, sizeof said_text, "%s", text); said_for = *text ? 80 + (int)strlen(text) * 5 : 1; }
 int menu_said(void) { return said_for && !--said_for; }
 
 /* ---- the file ---- */
@@ -97,6 +108,7 @@ static void save(void)
     FILE *f = path[0] ? fopen(path, "w") : NULL;
     if (!f) return;
     for (int i = 0; i < ALL_ITEMS; i++) fprintf(f, "%s=%d\n", items[i].name, *items[i].v);
+    fprintf(f, "myname=%s\naddress=%s\n", my_name, join_address);
     for (int i = 0; i < 4; i++) {
         fprintf(f, "pad %d %d", i / 2 + 1, i % 2 ? 6 : 2);
         for (int b = 0; b < PAD_BUTTONS; b++) fprintf(f, " %d", pad_does[i / 2][i % 2][b]);
@@ -107,7 +119,7 @@ static void save(void)
 
 void extras_load(const char *dir)
 {
-    char line[64], name[32];
+    char line[128], name[32];
     int v;
     if (!dir) return;
     snprintf(path, sizeof path, "%sextras.txt", dir);
@@ -115,6 +127,9 @@ void extras_load(const char *dir)
     if (!f) return;
     while (fgets(line, sizeof line, f)) {
         load_pad(line);
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "myname=", 7)) snprintf(my_name, sizeof my_name, "%s", line + 7);
+        if (!strncmp(line, "address=", 8)) snprintf(join_address, sizeof join_address, "%s", line + 8);
         if (sscanf(line, "%31[a-z]=%d", name, &v) != 2) continue;
         for (int i = 0; i < ALL_ITEMS; i++) if (!strcmp(items[i].name, name) && v >= items[i].least && v <= items[i].most) *items[i].v = v;
     }
@@ -151,8 +166,8 @@ static void change_pad(int by)
 {
     if (pad_at == WHICH_PAD) which_pad = !which_pad;
     if (pad_at < FIRST_BUTTON || pad_at >= USUAL_BUTTONS) return;
-    const int n = extras.six ? 7 : 3;
-    uint8_t *d = &pad_does[which_pad][!!extras.six][pad_at - FIRST_BUTTON];
+    const int n = six_buttons() ? 7 : 3;
+    uint8_t *d = &pad_does[which_pad][!!six_buttons()][pad_at - FIRST_BUTTON];
     *d = (uint8_t)((*d + n + by) % n);
     save();
 }
@@ -167,7 +182,7 @@ static void pad_key(int what)
     case MENU_BACK: page = MAIN; break;
     case MENU_OK:
         if (pad_at == BACK) page = MAIN;
-        else if (pad_at == USUAL_BUTTONS) { memcpy(pad_does[which_pad][!!extras.six], usual[!!extras.six], PAD_BUTTONS); save(); }
+        else if (pad_at == USUAL_BUTTONS) { memcpy(pad_does[which_pad][!!six_buttons()], usual[!!six_buttons()], PAD_BUTTONS); save(); }
         else change_pad(1);
         break;
     }
@@ -189,8 +204,35 @@ static void fight_key(int what)
     }
 }
 
+static void net_key(int what)
+{
+    switch (what) {
+    case MENU_UP: net_at = (net_at + NET_ROWS - 1) % NET_ROWS; break;
+    case MENU_DOWN: net_at = (net_at + 1) % NET_ROWS; break;
+    case MENU_BACK: page = MAIN; break;
+    case MENU_OK:
+        if (net_at == NET_BACK) page = MAIN;
+        else if (net_at == MY_NAME || net_at == ADDRESS) typing = net_at;
+        else menu_asks = net_at == HOST ? ASK_HOST : net_at == JOIN ? ASK_JOIN : net_at == LEAVE ? ASK_LEAVE : ASK_CHAT;
+        break;
+    }
+}
+
+int menu_type(const SDL_Event *e)
+{
+    int ends;
+    if (!menu_typing()) return 0;
+    const int size = typing == MY_NAME ? NET_NAME : NET_ADDRESS;
+    char *const text = typing == MY_NAME ? my_name : join_address;
+    if (!type_event(e, text, size, &ends)) return 0;
+    if (ends) { typing = -1; save(); }
+    return 1;
+}
+
 void menu_key(int what)
 {
+    typing = -1;
+    if (page == ONLINE) { net_key(what); return; }
     if (page == PADS) { pad_key(what); return; }
     if (page == SAVED) { fight_key(what); return; }
     if (page >= PICTURE) { list_key(what); return; }
@@ -203,6 +245,7 @@ void menu_key(int what)
     case MENU_OK:
         if (at == CLOSE) menu_open = 0;
         else if (at == GAMEPADS) { page = PADS; pad_at = 0; }
+        else if (at == NET_PAGE) { page = ONLINE; net_at = 0; }
         else if (at >= LOOK_PAGE && at <= CHEAT_PAGE) { page = PICTURE + at - LOOK_PAGE; list_at = 0; }
         else if (at == FIGHTS) { page = SAVED; fight_at = 0; }
         else if (at == AS_ORIGINAL) { extras = as_original; save(); }
@@ -214,7 +257,7 @@ void menu_key(int what)
 /* letters 5 wide and 7 high: a byte a row, the leftmost in bit 4 */
 static const uint8_t *glyph(char c)
 {
-    static const char known[] = "YVZACEFGHILMNOPSTUWXDRBK0123456789.<>";
+    static const char known[] = "YVZACEFGHILMNOPSTUWXDRBK0123456789.<>JQ-:/?!'\",()[]+=*&%#@;$_";
     static const uint8_t bits[][7] = {
         {17,17,10,4,4,4,4},{17,17,17,17,17,10,4},{31,1,2,4,8,16,31},
         {14,17,17,31,17,17,17},{14,17,16,16,16,17,14},{31,16,16,30,16,16,31},{31,16,16,30,16,16,16},{14,17,16,23,17,17,15},{17,17,17,31,17,17,17},{14,4,4,4,4,4,14},
@@ -222,7 +265,11 @@ static const uint8_t *glyph(char c)
         {17,17,17,17,17,17,14},{17,17,17,21,21,27,17},{17,17,10,4,10,17,17},{30,17,17,17,17,17,30},{30,17,17,30,20,18,17},{30,17,17,30,17,17,30},{17,18,20,24,20,18,17},
         {14,17,19,21,25,17,14},{4,12,4,4,4,4,14},{14,17,1,6,8,16,31},{31,2,4,2,1,17,14},{2,6,10,18,31,2,2},{31,16,30,1,1,17,14},{6,8,16,30,17,17,14},{31,1,2,4,8,8,8},{14,17,17,14,17,17,14},{14,17,17,15,1,2,12},
         {0,0,0,0,0,12,12},{2,4,8,16,8,4,2},{8,4,2,1,2,4,8},
+        {7,2,2,2,2,18,12},{14,17,17,17,21,18,13},{0,0,0,31,0,0,0},{0,12,12,0,12,12,0},{1,1,2,4,8,16,16},{14,17,1,2,4,0,4},{4,4,4,4,4,0,4},{4,4,8,0,0,0,0},{10,10,10,0,0,0,0},
+        {0,0,0,0,12,4,8},{2,4,8,8,8,4,2},{8,4,2,2,2,4,8},{14,8,8,8,8,8,14},{14,2,2,2,2,2,14},{0,4,4,31,4,4,0},{0,0,31,0,31,0,0},{0,4,21,14,21,4,0},{12,18,20,8,21,18,13},
+        {24,25,2,4,8,19,3},{10,10,31,10,31,10,10},{14,17,23,21,23,16,14},{0,12,12,0,12,4,8},{4,15,20,14,5,30,4},{0,0,0,0,0,0,31},
     };
+    if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
     const char *p = c ? strchr(known, c) : NULL;
     return p ? bits[p - known] : NULL;
 }
@@ -236,7 +283,7 @@ void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size)
     }
 }
 
-static int page_rows(void) { return page == PADS ? PAD_ROWS : page == SAVED ? FIGHT_ROWS : page == MAIN ? ROWS : list_items + 1; }
+static int page_rows(void) { return page == PADS ? PAD_ROWS : page == SAVED ? FIGHT_ROWS : page == ONLINE ? NET_ROWS : page == MAIN ? ROWS : list_items + 1; }
 
 static SDL_Rect box; static int box_row;         /* where it was drawn */
 
@@ -247,6 +294,7 @@ void menu_touch(int x, int y)
     const int by = x < box.x + box.w * 3 / 4 ? -1 : 1;
     if (down < 0 || i >= page_rows()) return;
     if (page == SAVED) { fight_at = i; fight_key(MENU_OK); return; }
+    if (page == ONLINE) { typing = -1; net_at = i; net_key(MENU_OK); return; }
     if (page == PADS) {
         pad_at = i;
         if (i < USUAL_BUTTONS) change_pad(1); else pad_key(MENU_OK);
@@ -272,18 +320,26 @@ static const char *row_text(int i, char *v, size_t most)
         if (!state_text(fight_slot, v, most)) snprintf(v, most, "EMPTY");
         return "LOAD";
     }
+    if (page == ONLINE) {
+        static const char *const labels[] = { "NAME", "HOST A GAME", "ADDRESS", "JOIN THAT ADDRESS", "LEAVE", "CHAT", "BACK" };
+        const char *const s = i == MY_NAME ? my_name : i == ADDRESS ? join_address : "";
+        const int n = (int)strlen(s), some = (int)most - 2;
+        if (*s || i == typing) snprintf(v, most, "%s%s", s + (n > some ? n - some : 0), i == typing ? "_" : "");
+        return labels[i];
+    }
     if (page == PADS) {
         if (i == WHICH_PAD) { snprintf(v, most, "%d", which_pad + 1); return "GAMEPAD"; }
         if (i == USUAL_BUTTONS) return "AS THEY WERE";
         if (i == BACK) return "BACK";
-        const int d = pad_does[which_pad][!!extras.six][i - FIRST_BUTTON];
-        snprintf(v, most, "%s", extras.six ? does_six[d] : does_two[d]);
+        const int d = pad_does[which_pad][!!six_buttons()][i - FIRST_BUTTON];
+        snprintf(v, most, "%s", six_buttons() ? does_six[d] : does_two[d]);
         return pad_names[i - FIRST_BUTTON];
     }
     if (page != MAIN) {
         if (i == list_items) return "BACK";
         i += list_first;
     }
+    else if (i == NET_PAGE) return "ONLINE";
     else if (i == LOOK_PAGE) return "PICTURE";
     else if (i == SOUND_PAGE) return "SOUND";
     else if (i == CHEAT_PAGE) return "CHEATS";
@@ -310,9 +366,9 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
         menu_text(r, said_text, sx + 6 * size, sy + 4 * size, size);
         return;
     }
-    const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : page == MAIN ? at : list_at;
-    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == PICTURE ? "PICTURE" : page == SOUND ? "SOUND" : page == CHEATING ? "CHEATS" : "EXTRAS";
-    const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2);
+    const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : page == ONLINE ? net_at : page == MAIN ? at : list_at;
+    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == ONLINE ? "ONLINE" : page == PICTURE ? "PICTURE" : page == SOUND ? "SOUND" : page == CHEATING ? "CHEATS" : "EXTRAS";
+    const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2 + (page == ONLINE ? NET_LINES : 0));
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
     box = (SDL_Rect){ x, y, w, h }; box_row = row;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -329,4 +385,6 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
         menu_text(r, label, x + 16 * size, ry, size);
         menu_text(r, v, x + w - (int)(strlen(v) * 6 + 8) * size, ry, size);
     }
+    SDL_SetRenderDrawColor(r, 110, 190, 255, 255);
+    if (page == ONLINE) for (int i = 0; i < NET_LINES; i++) menu_text(r, net_lines[i], x + 6 * size, y + row * (rows + 1 + i) + 9 * size, size);
 }

@@ -22,13 +22,17 @@
 - **For history.** The branch `original` has everything from before the extras, and `original-readable` the readable C
   without them.
 
+- **Online.** Two PCs play V.S. by IP address, with chat (`port/net.c`). Both run the whole game from the same start and send each other what is
+  pressed, with a fixed delay. Once a second they compare a hash of the PC's memory. It was run with gcc's and clang's builds
+  against each other, with lost and late packets. The router is asked to open the port by UPnP (`port/router.c`).
+
 ## Next
 1. **Extras**, all off by default.
-2. **Steam Deck** and **Android**: made. To be tried on real ones.
+2. **Online** between two homes: to be tried.
+3. **Steam Deck** and **Android**: made. To be tried on real ones.
 
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
 - **Picture:** replacement packs
 - **Sound:** an exact MT-32 with the player's own ROMs (Munt)
-- **Online:** rollback netplay. The game must run the same every time from the same input, which the
-  rig checks anyway
+- **Online:** rollback, which would hide the delay

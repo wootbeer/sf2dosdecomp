@@ -179,6 +179,28 @@ static int host_find(const char *name)
     return nhost++;
 }
 
+uint64_t eng_dos_file_hash(const char *name)
+{
+    const int f = host_find(name);
+    uint64_t h = 14695981039346656037ull;
+    if (f < 0) return 0;
+    for (uint32_t i = 0; i < host[f].size; i++) h = (h ^ host[f].data[i]) * 1099511628211ull;
+    return h;
+}
+
+void eng_dos_files_again(void) { while (nhost) free(host[--nhost].data); }
+
+void eng_dos_give(const char *name, const void *data, uint32_t size)
+{
+    if (nhost == 32) return;
+    HostFile *h = &host[nhost];
+    if (!(h->data = malloc(size + 1))) return;
+    memcpy(h->data, data, size);
+    h->size = size;
+    snprintf(h->name, sizeof h->name, "%.12s", name);
+    nhost++;
+}
+
 const char *eng_dos_file_name(int file) { return host[file].name; }
 int eng_dos_file_find(const char *name) { return host_find(name); }
 
