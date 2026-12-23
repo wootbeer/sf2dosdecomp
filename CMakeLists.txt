@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(sf2dosdecomp C)
+project(sf2dosdecomp C ASM)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -21,7 +21,7 @@ endif()
 # the table of the game's routines, from the markers in game/*.c and game/regs/*.c
 file(GLOB GAME CONFIGURE_DEPENDS game/*.c game/regs/*.c)
 list(REMOVE_ITEM GAME ${CMAKE_SOURCE_DIR}/game/lifted.c)
-file(GLOB PORT CONFIGURE_DEPENDS port/*.c)
+file(GLOB PORT CONFIGURE_DEPENDS port/*.c port/*.S)
 file(GLOB ENGINE CONFIGURE_DEPENDS engine/*.c)
 add_custom_command(OUTPUT ${CMAKE_SOURCE_DIR}/game/lifted.c
   COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_lifted.py
@@ -29,7 +29,7 @@ add_custom_command(OUTPUT ${CMAKE_SOURCE_DIR}/game/lifted.c
 file(GLOB HEADERS CONFIGURE_DEPENDS game/*.h engine/*.h)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/version.h
   COMMAND Python3::Interpreter ${CMAKE_SOURCE_DIR}/tools/gen_version.py ${CMAKE_BINARY_DIR}/version.h
-  DEPENDS ${GAME} ${ENGINE} ${HEADERS} port/main.c port/net.c port/net.h tools/gen_version.py)
+  DEPENDS ${GAME} ${ENGINE} ${HEADERS} port/main.c port/moment.c port/net.c port/net.h tools/gen_version.py)
 include_directories(${CMAKE_BINARY_DIR})
 
 if(ANDROID)

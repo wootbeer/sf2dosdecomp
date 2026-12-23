@@ -6,8 +6,7 @@
 
 #define M eng_m
 
-static uint64_t irqs;                           /* counts on through snapshots: only idle() uses it */
-uint64_t eng_clock_irqs(void) { return irqs; }
+uint64_t eng_clock_irqs;                        /* counts on through snapshots: only idle() uses it */
 static void (*on_frame)(void);
 void eng_clock_on_frame(void (*fn)(void)) { on_frame = fn; }
 void eng_clock_at(uint64_t when) { if (when < M.due) M.due = when; }
@@ -22,7 +21,7 @@ static void take_irq(void)
         if (M.pic_irr & ~M.pic_mask & (1 << n)) {
             M.pic_irr &= ~(1 << n);
             M.pic_isr |= 1 << n;
-            irqs++;
+            eng_clock_irqs++;
             cpu_interrupt(8 + n);
             return;
         }

@@ -23,8 +23,10 @@
   without them.
 
 - **Online.** Two PCs play V.S. by IP address, with chat (`port/net.c`). Both run the whole game from the same start and send each other what is
-  pressed, with a fixed delay. Once a second they compare a hash of the PC's memory. It was run with gcc's and clang's builds
-  against each other, with lost and late packets. The router is asked to open the port by UPnP (`port/router.c`).
+  pressed. What comes late is guessed, and if the guess was wrong the game goes back: the C runs on a stack of its own (`port/stack.c`), so
+  that all of the game can be kept at any frame and put back (`port/moment.c`; `tools/rollback.py` checks that this is exact). Only the
+  sounds that turn out different are put right. Once a second they compare a hash of the PC's memory. It was run with gcc's and clang's
+  builds against each other, with lost and late packets, up to a ping of 400 ms. The router is asked to open the port by UPnP (`port/router.c`).
 
 ## Next
 1. **Extras**, all off by default.
@@ -35,4 +37,3 @@
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
 - **Picture:** pictures of a higher resolution than the game's
 - **Sound:** an exact MT-32 with the player's own ROMs (Munt)
-- **Online:** rollback, which would hide the delay

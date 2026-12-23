@@ -20,17 +20,17 @@ enum { TABLE_SIZE = 0x4000, BUFFER = 0x8000 };
 enum { FIRST_WIDTH = 9, CONTROL = 0x100, FIRST_FREE = 0x101 };
 enum { WIDER = 0, START_OVER = 1 };     /* what comes after CONTROL. 2: the end */
 
-static struct { uint16_t seg, at; int bit; } in;
+DecIn dec_in;
 
 /* the next n bits */
 static uint16_t bits(int n)
 {
-    uint32_t v = M8(in.seg, in.at) | M8(in.seg, in.at + 1) << 8 | (uint32_t)M8(in.seg, in.at + 2) << 16;
-    v = v >> in.bit & ((1u << n) - 1);
-    in.bit += n;
-    in.at += in.bit >> 3;
-    in.bit &= 7;
-    set_cs_var(IN_AT, in.at);
+    uint32_t v = M8(dec_in.seg, dec_in.at) | M8(dec_in.seg, dec_in.at + 1) << 8 | (uint32_t)M8(dec_in.seg, dec_in.at + 2) << 16;
+    v = v >> dec_in.bit & ((1u << n) - 1);
+    dec_in.bit += n;
+    dec_in.at += dec_in.bit >> 3;
+    dec_in.bit &= 7;
+    set_cs_var(IN_AT, dec_in.at);
     return v;
 }
 
@@ -60,7 +60,7 @@ uint16_t dec_lzw(uint16_t from_seg, uint16_t to_seg, uint16_t to)
     const uint16_t strings = cs_var(STRINGS_BLOCK) - 0x40;      /* as if codes began at 0 */
     set_cs_var(STRINGS, strings);
     set_cs_var(IN_SEG, from_seg);
-    in.seg = from_seg; in.at = 0; in.bit = 0;
+    dec_in.seg = from_seg; dec_in.at = 0; dec_in.bit = 0;
     for (;;) {                          /* with an empty table */
         int width = FIRST_WIDTH;
         uint16_t next = FIRST_FREE * 4, before = 1;     /* how long the last string was */

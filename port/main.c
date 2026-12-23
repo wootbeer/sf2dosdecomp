@@ -9,10 +9,12 @@
 #include "chat.h"
 #include "extras.h"
 #include "midi.h"
+#include "moment.h"
 #include "net.h"
 #include "pictures.h"
 #include "router.h"
 #include "smooth.h"
+#include "stack.h"
 #include "rewind.h"
 #include "screen.h"
 #include "state.h"
@@ -432,7 +434,7 @@ static void pads_read(void)
 /* a hit: the one hit feels it, the one who did it a little, and a hard one shakes the picture */
 #define SHAKE_FRAMES 12
 #define HARD 17                                 /* health: a light one takes 8, a heavy one 17, and more at the higher levels */
-static void hit(int player, int points, int left)
+static void feel(int player, int points, int left)
 {
     if (extras.shake && (points >= HARD || !left)) shakes = SHAKE_FRAMES;
     if (extras.rumble) for (int n = 0; n < 2; n++) {
@@ -442,6 +444,28 @@ static void hit(int player, int points, int left)
         if (force > 0xFFFF) force = 0xFFFF;
         if (pad[n].c) SDL_GameControllerRumble(pad[n].c, (Uint16)force, (Uint16)(force / 2), left ? 100 + points * 10 : 500);
     }
+}
+
+/* Online, a hit waits until its frame is over. If the game went back and it happens again, it was felt already */
+static struct { int player, points, left; } hits[4];
+static int hits_n;
+static uint32_t felt[2];                        /* at which frame, from 1 */
+static void hit(int player, int points, int left)
+{
+    if (!online) { feel(player, points, left); return; }
+    if (hits_n == 4) return;
+    hits[hits_n].player = player; hits[hits_n].points = points; hits[hits_n++].left = left;
+}
+static void hits_felt(uint32_t frame, int again)
+{
+    for (int i = 0; i < hits_n; i++) {
+        uint32_t *const at = &felt[hits[i].player & 1];
+        const int far = (int)(frame + 1 - *at);
+        if (again && *at && far > -8 && far < 8) continue;
+        *at = frame + 1;
+        feel(hits[i].player, hits[i].points, hits[i].left);
+    }
+    hits_n = 0;
 }
 
 /* ---- the extras' menu ---- */
@@ -696,7 +720,10 @@ static void press_again(void)
 
 /* ---- online ---- */
 /* Both PCs begin the game anew, hurry through its title to where the fighters are chosen, and from then on do the same
- * at each frame (net.h). The host is player 1, and his keyboard also works the menus */
+ * at each frame (net.h). The host is player 1, and his keyboard also works the menus.
+ * What the other player does comes late, so the game goes on as if he still held what he held last. When something else
+ * comes, it goes back to that frame (moment.h) and does the ones since then again, before the next picture. For that it
+ * has a stack of its own (stack.h), and rests at each frame while this does the rest */
 static int hurry;                               /* 1 and the frames so far */
 static uint32_t net_frame;
 static uint8_t own_keys[KEYS_SIZE];             /* the player's own, as KEYS_1 */
@@ -808,13 +835,6 @@ static void online_play(int n, NetInput in)
 }
 
 #define HASH_EACH 64                            /* frames */
-static uint64_t pc_hash(void)
-{
-    uint64_t h = 14695981039346656037ull, v;
-    for (size_t i = 0; i < sizeof eng_m.mem; i += 8) { memcpy(&v, eng_m.mem + i, 8); h = (h ^ v) * 1099511628211ull; h ^= h >> 32; }
-    return h ^ eng_m.icount;
-}
-
 static void network(void);
 static void online_over(const char *why)
 {
@@ -822,11 +842,64 @@ static void online_over(const char *why)
     longjmp(done, ALONE);
 }
 
+static void whole_game(void) { while (eng_clock_run_frame()) {} for (;;) stack_rest(); }
+
+/* the game's next frame. again: it did it before, and what is heard and felt of it is put right after the last one */
+static void online_go(uint32_t frame, int again)
+{
+    if (!eng_m.exited) stack_go();
+    audio_frame(again);
+    hits_felt(frame, again);
+}
+
+#define SENT 64
+static NetInput sent[SENT], guess[SENT];        /* what this player does, and what the other was taken to do, by frame */
+static uint32_t checked;                        /* the first frame of which it is not known if the guess was right */
+
+static NetInput theirs_at(uint32_t frame)
+{
+    NetInput in = { 0 };
+    if (!net_get(frame, &in) && net_has()) net_get(net_has() - 1, &in);
+    return in;
+}
+
+static void online_play_both(uint32_t frame)
+{
+    const NetInput mine = sent[frame % SENT], theirs = guess[frame % SENT] = theirs_at(frame);
+    online_play(0, net_is_host() ? mine : theirs);
+    online_play(1, net_is_host() ? theirs : mine);
+    key_repeat();
+}
+
+static void online_again(uint32_t from)
+{
+    int ow = 0, oh = 0;
+    if (extras.wide) SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    audio_back();
+    moment_back(from);
+    while (from < net_frame) {
+        online_play_both(from);
+        online_go(from++, 1);
+        int wide = columns(ow, oh);
+        if (extras.wide) smooth_picture(extras.smooth, &wide);     /* a wide screen may still need it for the next one */
+        moment_keep(from);
+    }
+    audio_forward();
+}
+
+/* what has come of the other's input: was it as guessed? */
+static void online_check(void)
+{
+    while (checked < net_has() && checked < net_frame) {
+        const NetInput theirs = theirs_at(checked);
+        if (memcmp(&theirs, &guess[checked % SENT], sizeof theirs)) online_again(checked);
+        if (++checked % HASH_EACH == 0 && !net_same(checked, moment_hash(checked))) { net_leave(); online_over(NET_DIFFERS); }
+    }
+}
+
 static void online_frame(void)
 {
-    NetInput mine, theirs;
-    static NetInput sent[64];                   /* what this player does, until it counts */
-    const int host = net_is_host(), later = net_delay();
+    const int later = net_delay();
     take_events();
     pads_gone();
     if (menu_said()) pic.again = 1;
@@ -834,15 +907,16 @@ static void online_frame(void)
     char s[NET_TEXT];
     while (net_heard(s, sizeof s)) chat_line(net_other(), s);
     if (chat_changed()) pic.again = 1;
-    if (net_frame % HASH_EACH == 0 && net_frame && !net_same(net_frame, pc_hash())) { net_leave(); online_over(NET_DIFFERS); }
-    if (!net_frame) memset(sent, 0, sizeof sent);
-    mine = online_input();
-    sent[(net_frame + later) % 64] = mine;
-    net_put(net_frame + later, mine);
+    if (!net_frame) { memset(sent, 0, sizeof sent); memset(felt, 0, sizeof felt); checked = 0; }
+    moment_keep(net_frame);
+    sent[(net_frame + later) % SENT] = online_input();
+    net_put(net_frame + later, sent[(net_frame + later) % SENT]);
+    online_check();
     const uint32_t from = SDL_GetTicks();
     int told = 0;
-    while (!net_get(net_frame, &theirs)) {
+    while (net_frame - checked >= NET_GUESS) {
         network();
+        online_check();
         if (SDL_GetTicks() - from > 300) {
             if (!told) menu_say("WAITING FOR THE OTHER PLAYER");
             told = 1;
@@ -853,10 +927,8 @@ static void online_frame(void)
         } else SDL_Delay(1);
     }
     if (told) menu_say("");
-    mine = sent[net_frame % 64];
-    online_play(0, host ? mine : theirs);
-    online_play(1, host ? theirs : mine);
-    key_repeat();
+    if (eng_m.exited && checked == net_frame) longjmp(done, EXITED);        /* and it is no guess */
+    online_play_both(net_frame);
     rules();
     net_frame++;
     const double ahead = net_ahead(net_frame) - 0.5;
@@ -883,6 +955,7 @@ static void network(void)
         else if (asked == ASK_CHAT) { if (online) { menu_open = 0; chat_begin(); } }
         else if (online) return;
         else if (!set_up) menu_asks = asked;    /* its options are not loaded yet */
+        else if (!stack_there) menu_say("NOT ON THIS PROCESSOR");
         else if (asked == ASK_HOST)
             net_host(game_version(), my_name, (NetRules){ sound_card, !!extras.six, !!extras.bosses, !!extras.stop, !!extras.same, time_limit, { (uint8_t)two, 0 }, 0 });
         else net_join(game_version(), my_name, join_address, two);
@@ -928,6 +1001,20 @@ static void on_frame(void)
     if (menu_said()) pic.again = 1;
     fights();
     go_back();
+}
+
+/* online, on_frame is called by online_run */
+static void game_frame(void) { if (online) stack_rest(); else on_frame(); }
+static void game_ended(void) { while (online) stack_rest(); longjmp(done, EXITED); }
+
+static void online_run(void)
+{
+    stack_begin(whole_game);
+    for (;;) {
+        online_go(net_frame - 1, 0);
+        if (eng_m.exited && hurry) longjmp(done, EXITED);
+        on_frame();
+    }
 }
 
 /* ---- the start ---- */
@@ -976,12 +1063,16 @@ static void run(void)
         touch_none();
         chat_clear();
         rewind_forget();
+        moment_forget();
+        audio_waits = online;
+        hits_n = 0;
         smooth_put_back(NULL);
         game_typing = 0;
         pic.again = 1;
         power_on();
         audio_again(0);
     }
+    if (online) online_run();
     while (eng_clock_run_frame()) {}
 }
 
@@ -1051,8 +1142,14 @@ int main(int argc, char **argv)
     rewind_show = smooth_put_back;
     on_hit = hit;
     pads_find();
-    eng_clock_on_frame(on_frame);
-    lift_on_exit(&done);
+    eng_clock_on_frame(game_frame);
+    lift_ended = game_ended;
+    void *sounds; size_t sounds_size;
+    audio_state(&sounds, &sounds_size);
+    moment_part(sounds, sounds_size, NULL);
+    moment_part(held, sizeof held, NULL); moment_part(source, sizeof source, NULL); moment_part(raw_held, sizeof raw_held, NULL);
+    moment_part(&repeats, sizeof repeats, NULL); moment_part(&repeat_in, sizeof repeat_in, NULL);
+    smooth_parts();
     state_saved = saved;
     run();
     router_close();

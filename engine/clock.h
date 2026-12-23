@@ -14,7 +14,7 @@ void eng_clock_reset(void);
 /* what is due between two instructions: timer tick, key, sound interrupt, the frame's end */
 void eng_clock_service(void);
 void eng_clock_at(uint64_t when);       /* have eng_clock_service look again at this time */
-uint64_t eng_clock_irqs(void);          /* hardware interrupts taken so far */
+extern uint64_t eng_clock_irqs;         /* hardware interrupts taken so far */
 void eng_clock_on_frame(void (*fn)(void));      /* called at the end of each display frame */
 int eng_clock_run_frame(void);          /* run to the next display frame; 0: back in DOS */
 /* called before each step (the C routines' dispatch, lift.c); 1 if it ran something */

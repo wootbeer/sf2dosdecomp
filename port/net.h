@@ -1,5 +1,6 @@
 /* net.h - two PCs that play together, straight to each other by UDP (net.c). Both run the whole game, from the same
- * start and with the same input at the same frame, so only what the players press is sent. Each waits for the other's */
+ * start and with the same input at the same frame, so only what the players press is sent. What the other pressed comes
+ * late: until then main.c guesses it */
 #ifndef PORT_NET_H
 #define PORT_NET_H
 #include <stdint.h>
@@ -28,13 +29,16 @@ NetRules net_rules(void);
 const char *net_other(void);            /* the other player's name */
 int net_ping(void);                     /* ms, there and back */
 
-/* frames count from 0. What this player does counts net_delay() frames later, so that it is there in time */
+#define NET_GUESS 16                    /* frames: no more than this are played on a guess */
+/* frames count from 0. What this player does counts net_delay() frames later. That is little, and more only if NET_GUESS is
+ * not enough */
 int net_delay(void);
 void net_put(uint32_t frame, NetInput in);
 int net_get(uint32_t frame, NetInput *in);      /* the other's. 0: not here yet */
+uint32_t net_has(void);                 /* the first frame whose input of the other is not here yet */
 int net_silent(void);                   /* ms since anything came */
 double net_ahead(uint32_t frame);       /* how many frames the other is behind this one */
-/* a hash of the PC at a frame. 0: the other had a different one, so the games are not the same any more */
+/* a hash of the PC at a frame that is no guess. 0: the other had a different one, so the games are not the same any more */
 int net_same(uint32_t frame, uint64_t hash);
 
 void net_say(const char *text);

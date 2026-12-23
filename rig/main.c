@@ -17,6 +17,8 @@
 #include "../game/boss.h"
 #include "../game/cheat.h"
 #include "../game/stop.h"
+#include "../port/moment.h"
+#include "../port/stack.h"
 #include "../port/state.h"
 #include "../port/rewind.h"
 #include "rig.h"
@@ -171,12 +173,50 @@ static void on_frame(void)
     apply_events(fr);
 }
 
+/* ---- going back at every frame (port/moment.h), as online play does when input comes late ---- */
+static void whole_game(void) { while (eng_clock_run_frame()) {} for (;;) stack_rest(); }
+static void rest_for_good(void) { for (;;) stack_rest(); }
+
+static void no_print(char c) {}
+
+/* From every frame, or every few if n is more, go on for n frames with keys that nobody pressed. Then go back, and play one frame as it should be.
+   All must be as if the rest had never happened */
+static void go_back_always(int n)
+{
+    static const uint8_t some[] = { 0x48, 0x50, 0x4B, 0x4D, 0x1C, 0x39, 0x1E, 0x2C, 0x10, 0x01 };
+    uint32_t r = 1;
+    eng_clock_on_frame(stack_rest);
+    lift_ended = rest_for_good;
+    stack_begin(whole_game);
+    stack_go();
+    while (!eng_m.exited) {
+        void (*const log)(int, uint32_t, uint32_t, uint32_t) = eng_sound_log;
+        const uint32_t at = (uint32_t)eng_m.frame_no;
+        moment_keep(at);
+        eng_sound_log = NULL;
+        eng_dos_print = no_print;
+        for (int i = 0; at % ((n + 1) / 2) == 0 && i < n && !eng_m.exited; i++) {
+            r = r * 1664525 + 1013904223;
+            eng_input_key(some[(r >> 20) % sizeof some] | (r >> 28 & 1 ? 0x80 : 0));
+            six.now[0] = r >> 8 & 0x3F;
+            stack_go();
+        }
+        moment_back(at);
+        eng_sound_log = log;
+        eng_dos_print = NULL;
+        on_frame();
+        stack_go();
+    }
+}
+
 static FILE *out(const char *path)
 {
     FILE *f = !strcmp(path, "-") ? stdout : fopen(path, "w");
     if (!f) { perror(path); exit(1); }
     return f;
 }
+
+static void ended(void) { longjmp(done, 2); }
 
 static int usage(void)
 {
@@ -187,7 +227,7 @@ static int usage(void)
 int main(int argc, char **argv)
 {
     const char *exe = NULL, *args = NULL, *cov = NULL, *mem = NULL;
-    int mode = LIFT_OFF, only_c = 0, strict = 0, limit = 100, trace = 0;
+    int mode = LIFT_OFF, only_c = 0, strict = 0, limit = 100, trace = 0, back = 0;
     long last = 0;
     FILE *volatile calls = NULL;
     if (argc < 2 || argv[1][0] == '-') return usage();
@@ -210,6 +250,7 @@ int main(int argc, char **argv)
         else if (!strcmp(o, "-A")) run.sound = out(argv[++i]);
         else if (!strcmp(o, "-C")) calls = out(argv[++i]);
         else if (!strcmp(o, "-n")) limit = atoi(argv[++i]);
+        else if (!strcmp(o, "-b")) back = atoi(argv[++i]);
         else if (!strcmp(o, "-S")) state_begin(argv[++i]);
         else if (!strcmp(o, "-w")) run.save = argv[++i];
         else if (!strcmp(o, "-d")) run.dump = argv[++i];
@@ -239,10 +280,10 @@ int main(int argc, char **argv)
     if (calls) calls_init(calls);
     apply_events(0);
     eng_clock_on_frame(on_frame);
-    lift_on_exit(&done);
+    lift_ended = ended;
     state_saved = saved;
     switch (setjmp(done)) {
-    case 0: while (eng_clock_run_frame()) {} break;
+    case 0: if (back) go_back_always(back); else while (eng_clock_run_frame()) {} break;
     case 3: state_go_on(same_song); break;
     }
     if (run.hash) fflush(run.hash);

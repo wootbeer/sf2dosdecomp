@@ -132,17 +132,17 @@ static void face_make(uint8_t f, int x, int y, int size)
     }
 }
 
-static int made;
-void boss_again(void) { made = 0; boss = (Boss){ 0, 0 }; }
+int boss_faces_made;
+void boss_again(void) { boss_faces_made = 0; boss = (Boss){ 0, 0 }; }
 
 void boss_faces_make(void)
 {
-    if (made) return;
+    if (boss_faces_made) return;
     face_make(BALROG, 28, 18, 76);
     face_make(VEGA, 6, 26, 72);
     face_make(SAGAT, 14, 22, 80);
     face_make(M_BISON, 20, 24, 88);
-    made = 1;
+    boss_faces_made = 1;
 }
 
 void boss_face_draw(uint8_t f, int grey, int x, int y)

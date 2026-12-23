@@ -16,7 +16,7 @@ rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
 python3 tools/verify.py
 ```
 The second checks every routine in C over every script in `tests/`. `tools/six.py`, `tools/bosses.py`, `tools/states.py`,
-`tools/rewind.py`, `tools/stop.py` and `tools/cheats.py` check six of the extras. A script's first line can give
+`tools/rewind.py`, `tools/stop.py` and `tools/cheats.py` check six of the extras, and `tools/rollback.py` what online play needs. A script's first line can give
 options for the rig: `#! -m xms`.
 
 | Option | |
@@ -36,6 +36,7 @@ options for the rig: `#! -m xms`.
 | `-A FILE` | what is sent to the sound hardware, with times in ms |
 | `-d FILE` | save the data segment at the end |
 | `-cov FILE` | which code ran: a byte for each offset |
+| `-b N` | at every frame, or every few, play N more with other keys and go back (`port/moment.h`): the run must stay the same |
 | `-S DIR/` | keep saved fights there, for `save` and `load` |
 | `-w DIR` | save the files the game wrote |
 | `-t` | show DOS calls |

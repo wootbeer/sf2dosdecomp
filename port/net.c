@@ -13,13 +13,14 @@
 enum { HELLO = 1, WELCOME, NO, PING, PONG, READY, START, PLAYED, SAY, SAID, BYE };
 enum { NO_VERSION = 1, NO_ROOM };
 #define MAGIC 0x32464E53u               /* SNF2 */
-#define PROTOCOL 1
+#define PROTOCOL 2
 #define HEAD 14                         /* magic, protocol, type, session */
 #define MOST 600
 #define RING 256                        /* frames */
 #define SEND_MOST 64
 #define HELLO_SIZE 128                  /* no answer to one who is not known is longer than what he sent */
 #define PINGS 8
+#define DELAY_LEAST 2                   /* frames: 29 ms, and the game looks at the keys every 100 */
 #define GIVE_UP 10000                   /* ms */
 
 static struct {
@@ -261,6 +262,8 @@ int net_get(uint32_t frame, NetInput *in)
     return 1;
 }
 
+uint32_t net_has(void) { return n.theirs_next; }
+
 int net_silent(void) { return (int)(SDL_GetTicks() - n.heard); }
 
 double net_ahead(uint32_t frame)
@@ -411,8 +414,9 @@ static void take(Packet *p, const struct sockaddr_storage *from, socklen_t size)
         if (!n.is_host || p->bad) return;
         if (n.state == NET_HOSTS) {
             n.ping = ms;
-            /* the way there and some for the times it takes longer, in frames */
-            n.delay = (int)((ms / 2.0 + ms / 8.0 + 8) * 70.09 / 1000) + 2;
+            /* the way there and some for the times it takes longer, in frames, without what can be guessed */
+            n.delay = (int)((ms / 2.0 + ms / 8.0 + 8) * 70.09 / 1000) + 2 - (NET_GUESS - 2);
+            if (n.delay < DELAY_LEAST) n.delay = DELAY_LEAST;
             if (n.delay > 24) n.delay = 24;
             play();
         }

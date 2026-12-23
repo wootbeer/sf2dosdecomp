@@ -21,6 +21,8 @@ void ems_unlock(uint16_t page, int changed), xms_unlock(uint16_t page, int chang
 /* res.c and dec.c. An entry is an offset in the table of resources */
 uint16_t res_entry(uint16_t res);
 void res_free_entry(uint16_t entry);
+typedef struct { uint16_t seg, at; int bit; } DecIn;
+extern DecIn dec_in;                    /* what is unpacked, and how far */
 uint16_t dec_lzw(uint16_t from_seg, uint16_t to_seg, uint16_t to);
 void dec_load_lzw(uint16_t entry, int file);
 

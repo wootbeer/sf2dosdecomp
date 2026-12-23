@@ -25,6 +25,7 @@ uint8_t boss_damage(uint8_t f, uint8_t move);
 extern uint16_t boss_results[2][4 * 4]; /* bou.c: their rows of the table of results */
 
 void boss_faces_make(void);             /* the small faces, from the large ones */
+extern int boss_faces_made;
 void boss_again(void);                  /* the PC was turned off */
 void boss_face_draw(uint8_t f, int grey, int x, int y);
 void boss_ending(uint8_t f);

@@ -20,9 +20,8 @@ static int seg_of(uint16_t cs)
     if (cs == (uint16_t)(lift_code_seg + 0x1086)) return SEG_FX;
     return cs && cs == M16(lift_code_seg, 0x9CD4) ? SEG_SB : -1;    /* where the game loaded it */
 }
-static int jumped;                              /* the routine left with jmp_far */
-static jmp_buf *exit_to;
-void lift_on_exit(jmp_buf *j) { exit_to = j; }
+int lift_jumped;
+void (*lift_ended)(void);
 
 void lift_init(int mode)
 {
@@ -35,15 +34,15 @@ void lift_init(int mode)
 
 void lift_run_c(const Lifted *l)
 {
-    int outer = jumped, how = l->ret & 0xFF;
-    jumped = 0;
+    int outer = lift_jumped, how = l->ret & 0xFF;
+    lift_jumped = 0;
     l->fn();
-    if (!jumped) {
+    if (!lift_jumped) {
         cpu.ip = pop16();
         if (how != RET_NEAR) cpu.s[CS] = pop16();
         if (how == RET_IRET) cpu.flags = (pop16() & 0x0FD5) | 0xF002;
     }
-    jumped = outer;
+    lift_jumped = outer;
 }
 
 int lift_hook(void)
@@ -73,7 +72,7 @@ static void service(void)
 {
     if (lift_verifying || lift_busy) return;
     eng_clock_service();
-    if (eng_m.exited && exit_to) longjmp(*exit_to, 2);
+    if (eng_m.exited && lift_ended) lift_ended();
 }
 
 /* run the machine until what was called has returned, with the stack at s0 */
@@ -114,7 +113,7 @@ void dos_int(int n)
     cpu.ip = ip; cpu.s[CS] = cs;
 }
 
-void jmp_far(uint16_t seg, uint16_t off) { cpu.s[CS] = seg; cpu.ip = off; jumped = 1; }
+void jmp_far(uint16_t seg, uint16_t off) { cpu.s[CS] = seg; cpu.ip = off; lift_jumped = 1; }
 
 /* let n instructions' time pass, and run the interrupts that come due */
 void spend(int n)
@@ -130,6 +129,6 @@ void spend(int n)
 
 void idle(void)
 {
-    uint64_t n = eng_clock_irqs();
-    do spend(8); while (eng_clock_irqs() == n && !lift_verifying);
+    uint64_t n = eng_clock_irqs;
+    do spend(8); while (eng_clock_irqs == n && !lift_verifying);
 }

@@ -4,7 +4,8 @@
  * game's own. As all of a stage is in the game's memory, this can also show more of it to the left and the right.
  * Nothing here is seen by the game. */
 #include "smooth.h"
-#include "tracks.h"
+#include "audio.h"
+#include "moment.h"
 #include "../game/x86.h"
 #include "../game/watch.h"
 #include "../game/fight.h"
@@ -52,6 +53,7 @@ static int active;
 static uint8_t kept[WIDE_MOST * H];        /* a wide picture that was put back, and how wide */
 static int kept_wide, out_wide;             /* out_wide: out is a wide one */
 int game_typing;
+static uint32_t version, out_version;       /* they change when all this does: moment.h */
 long smooth_shown, smooth_wrong;
 
 static int place_of(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
@@ -151,6 +153,7 @@ void (*on_hit)(int player, int points, int left);
 static void watch(int what, const uint16_t *v)
 {
     const uint16_t a = v[0], b = v[1], c = v[2], d = v[3];
+    version++;
     Thing *t = now->n ? &now->thing[now->n - 1] : NULL;
     const int draws = part == OVER || part == TEXTS || (part == NOTHING && now->whole);
     uint8_t *const to = part == TEXTS ? now->text : over, *const set = part == TEXTS ? now->text_set : over_set;
@@ -211,7 +214,7 @@ static void watch(int what, const uint16_t *v)
         }
         break;
     case WATCH_HIT: hit_now |= 1 << a; if (on_hit) on_hit(a, b, c); break;
-    case WATCH_SONG: tracks_song(a == 0xFFFF ? -1 : a, b == 0xFFFF ? -1 : b / 2); break;
+    case WATCH_SONG: audio_song(a == 0xFFFF ? -1 : a, b == 0xFFFF ? -1 : b / 2); break;
     case WATCH_TYPING: game_typing = a; break;
     case WATCH_SHOW: show(); break;
     }
@@ -234,6 +237,7 @@ static void lay(const uint8_t *p, const uint8_t *set, int wide)
 /* the picture k/of of the way back from this frame to the one before. Wider than the game's, it needs has_art */
 static void compose(int k, int of, int wide)
 {
+    out_version++;
     memset(lit, 0, sizeof lit);
     int dx_ = last->x - now->x, dy_ = last->y - now->y;         /* the scroll's change */
     const int moves = k && last->whole && last->where == now->where && near_to(dx_) && near_to(dy_);
@@ -346,3 +350,16 @@ void smooth_put_back(const uint8_t *k)
 }
 
 int smooth_is_narrow(void) { return stage >= FIGHTS; }
+
+void smooth_parts(void)
+{
+    moment_part(frames, sizeof frames, &version);
+    moment_part(over, sizeof over, &version); moment_part(over_set, sizeof over_set, &version);
+    moment_part(base, sizeof base, &version); moment_part(flat, sizeof flat, &version);
+    moment_part(out, sizeof out, &out_version);
+    moment_part(&now, sizeof now, NULL); moment_part(&last, sizeof last, NULL);
+    moment_part(&part, sizeof part, NULL); moment_part(&shown_at, sizeof shown_at, NULL);
+    moment_part(&hit_now, sizeof hit_now, NULL); moment_part(&hit_shown, sizeof hit_shown, NULL);
+    moment_part(&active, sizeof active, NULL); moment_part(&out_wide, sizeof out_wide, NULL);
+    moment_part(&kept_wide, sizeof kept_wide, NULL); moment_part(&game_typing, sizeof game_typing, NULL);
+}
