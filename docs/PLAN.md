@@ -3,7 +3,8 @@
 ## Done
 - **Decomp.** `SF2.EXE` and the earlier `SF2.EX_` build from assembly to the original bytes. Every
   byte of the code segment is known to be code, a table, a message number or a variable.
-- **Names.** About 50 routines have their original names, from the game's own messages.
+- **Names.** Every routine and variable in the assembly has a name, that of the C, and records have their fields. About 50
+  routines have their original names, from the game's own messages.
 - **Resources.** All 3749 unpack to the size they say. Sprites, stages and palettes are decoded.
   Music is MIDI and the effects are VOC files.
 - **Test rig.** The original runs from input scripts on a small virtual PC, the same every time, and

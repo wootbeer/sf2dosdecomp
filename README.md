@@ -17,10 +17,12 @@ You need your own copy of the game.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
-Two branches are kept without any extras, and are not to be changed:
+Three branches are kept without any extras, and are not to be changed:
 - [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original), for history: the decomp that builds the exact
   bytes, and the first C, which passes values in the original's registers.
 - [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable): the same game in the readable C.
+- [`original-named`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named): the readable C, and the same names in the
+  assembly that builds the exact bytes.
 
 ## Playing
 Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
@@ -280,7 +282,25 @@ pip install capstone
 python tools/build.py
 ```
 It writes `decomp/SF2.ASM` from your `SF2.EXE`, assembles it to `build/SF2.EXE` and compares the
-SHA-1. The assembly is the game's own code, so it is not in the repo.
+SHA-1. The assembly is the game's own code, so it is not in the repo. The names in it are: `decomp/names.txt` has those of
+its 750 routines and tables and 550 variables, and `decomp/records.inc` the records:
+```
+damage:                         ; 857C  fgt.c
+        push ax
+        push bx
+        push cx
+        cmp word [stage], byte 0x18
+        jc short .next1
+        jmp near .done
+.next1:
+        push bx
+        mov ax, 0xa
+        xor_r bh, bh
+        mov bl, byte [di + Player.hit_by]
+        mov byte [hit_move], bl
+        call ai_info
+```
+They are the names of the C, so the two can be read side by side. No name changes a byte.
 
 ## Resources
 ```

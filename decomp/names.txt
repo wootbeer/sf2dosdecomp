@@ -1,0 +1,1493 @@
+# names.txt - the names in the assembly that tools/gen_asm.py makes.
+#
+# They are those of the C (game/*.c), and none of them changes a byte: tools/build.py checks that. Addresses are SF2.EXE's.
+# Numbers are hex. SF2.EX_, the earlier build, has the same names: tools/games.py says how far its code is moved.
+#
+# The original's own names, where one of its error messages tells one (_resLoad), come first, with the C's behind them.
+# A name with a dot goes with the routine before it.
+
+[routines]
+# address, name, C file, what it is
+0000 errors_begin                       sys.c
+003E quit                               sys.c
+007C errors_end                         sys.c
+0094 _errDOSCritical                    -            DOS calls it when a disk or drive fails
+012E divide_error                       -            the processor calls it
+0134 fatal                              -            stops with a message and the registers
+02AF put_hex_word                       -            as text, in the message
+02B6 put_hex_byte
+02C3 put_hex_digit
+04E6 game_start                         sys.c
+04FB ai_range                           ai.c
+0524 ai_choose                          ai.c
+05B1 ai_attack                          ai.c
+0623 ai_set_wait                        ai.c
+0645 ai_block                           ai.c
+068D ai_answer                          ai.c
+073A ai_chance                          ai.c
+075A ctl_move                           ai.c
+08C6 _aiGetInfo=ai_idle                 ai.c
+08D8 ai_info                            regs/fight.c
+08FA ai_turned_action                   regs/fight.c
+0918 ai_info_routines
+0920 ai_action_forwards                 ai.c
+092B ai_action_back                     ai.c
+0936 ai_action_forwards_2               -            not made
+093C empty_ai_1                         -            does nothing
+093D ai_action_back_2                   -            not made
+0943 empty_ai_2                         -            does nothing
+0944 ai_load                            ai.c
+09C0 empty_ani                          -            does nothing
+09C1 part_1                             regs/fight.c
+09C8 part_2                             regs/fight.c
+09CF _aniHandleAll=part_show            ani.c
+0A8A part_shadow                        ani.c
+0AB1 ani_move                           ani.c
+0B07 .unused                            -            nothing goes here
+0B7F ani_frame                          ani.c
+0BFD ani_hurt_pose                      ani.c
+0C26 ani_attacks                        regs/fight.c
+0C32 _aniGetFlags=ani_kind              ani.c
+0C5D ani_step                           ani.c
+10CA push_back                          ani.c
+1114 knock_down                         ani.c
+1172 move_limits                        ani.c
+12B0 floor_reached                      ani.c
+1306 face_other_unless_2                ani.c
+1317 face_other                         ani.c
+133D args_read                          -            the command line
+1356 args_help
+1394 args_credits
+13A3 args_skip_spaces                   -            carry: there is no more
+13B1 args_skip_word
+13BF args_option                        -            looks for one, and does what it says
+1421 args_skip_settings
+1432 setting_none
+1434 setting_byte
+143D setting_word
+1446 setting_call
+1453 setting_byte_to
+145C setting_word_to
+1465 dos_exit
+1470 file_open                          dosfile.c
+1476 file_create                        dosfile.c
+147F file_read                          dosfile.c
+148A file_write                         dosfile.c
+1495 file_close                         dosfile.c
+149A file_size                          dosfile.c
+14C8 file_tell                          dosfile.c
+14D6 file_seek                          dosfile.c
+14DE dos_alloc                          dosfile.c
+14FF dos_free                           dosfile.c
+1507 font_text                          fnt.c
+150D _fntChar=font_char                 fnt.c
+1584 _strInit=str_init                  fnt.c
+15B8 str_close                          fnt.c
+15D7 str_add                            bon.c
+160A str_free                           fnt.c
+161F str_remove                         fnt.c
+1628 _strDispStrings=str_draw_all       fnt.c
+16A0 str_wipe_all                       fnt.c
+16E8 font_info_bp                       regs/lib.c
+16F0 font_info                          fnt.c
+1708 font_find                          fnt.c
+1717 _gfxInit=gfx_begin                 sys.c
+177A gfx_end                            sys.c
+17A6 gfx_clear                          gfx.c
+17C1 clip_set                           -            to the 4 words at si
+17D6 clip_keep
+17EE clip_back                          -            to what clip_keep kept
+1806 gfx_clear_clip
+185C gfx_box                            gfx.c
+18A3 gfx_frame
+18CA gfx_line_and_move                  -            the end is where the next begins
+18D2 gfx_line                           gfx.c
+1921 gfx_plot                           gfx.c
+1959 gfx_wait_retrace                   gfx.c
+196B pal_load_all
+1970 pal_load                           gfx.c
+199C pal_grey                           gfx.c
+19E1 pal_fade_in_all                    bou.c
+19F1 pal_fade_in_part
+19FD pal_fade_in                        gfx.c
+1A4D pal_fade_out_all                   bou.c
+1A5D pal_fade_out_part                  gfx.c
+1A88 pal_fade_out                       gfx.c
+1AF9 pal_keep_and_dim                   gfx.c
+1B14 pal_dim                            gfx.c
+1B55 pal_show_all                       gfx.c
+1B65 pal_show                           gfx.c
+1B94 gfx_mark_all                       gfx.c
+1B9A gfx_mark_clip
+1BBA gfx_show                           gfx.c
+1C39 gfx_mark_none                      gfx.c
+1C5D gfx_show_vesa
+1CB2 gfx_draw_small                     regs/lib.c
+1CE3 .columns                           -            entered in the middle, for the width
+1D89 .columns_2                         -            the same
+1E28 gfx_draw                           gfx.c
+1E9B gfx_draw_res                       gfx.c
+1EB7 _gfxDrawBlockIDfX
+1EFE gfx_draw_solid                     gfx.c
+1FB3 gfx_grab                           gfx.c
+2014 gfx_clip                           gfx.c
+20A5 gfx_mark_box                       regs/lib.c
+20B9 gfx_mark                           gfx.c
+2103 gfx_mirror_block
+2127 empty_gfx_1                        -            does nothing
+2128 empty_gfx_2                        -            does nothing
+2129 empty_gfx_3                        -            does nothing
+212A hit_load                           hit.c
+2131 hit_all                            hit.c
+21A0 hit_player                         hit.c
+22B3 hit_rules
+22CB rule_none                          regs/fight.c
+22CF rule_chun_li                       regs/fight.c
+22E4 rule_zangief                       regs/fight.c
+22F7 rule_blanka                        regs/fight.c
+2302 rule_vega                          regs/fight.c
+2312 rule_m_bison                       regs/fight.c
+232B hit_player_car                     hit.c
+237D hit_player_things                  hit.c
+23EA hit_player_shots                   hit.c
+24EE obj_position                       hit.c
+250D hit_players_touch                  hit.c
+2594 hit_shots                          hit.c
+26B1 _hitInitAStar=hit_star             hit.c
+26F9 hit_star_run                       hit.c
+2712 hit_player_boxes                   hit.c
+281E hit_boxes                          hit.c
+2855 hit_circle                         hit.c
+289F .unused                            -            nothing goes here
+28AE hit_shape                          hit.c
+2913 _hitGeneralObj=piece_frame         hit.c
+2959 piece_place                        hit.c
+2970 piece_falls                        hit.c
+2990 dizzy_stars                        hit.c
+29AB dizzy_stars_run                    hit.c
+29EA timer_begin                        sys.c
+2A63 timer_end                          sys.c
+2A8B ticks_start                        clk.c
+2A9D frame_begin                        clk.c
+2AA7 frame_wait                         clk.c
+2AAF frame_end                          clk.c
+2AF2 countdown_start                    clk.c
+2B0E countdown_stop                     clk.c
+2B14 timer_interrupt                    sys.c
+2B41 .compare_old                       -            its numbers and the address are filled in by timer_begin
+2B4C .take_old
+2B54 .jump_old
+2B59 timer_sound
+2B74 game_tick                          sys.c
+2BA9 countdown_tick                     clk.c
+2BC4 blink_tick                         clk.c
+2BF9 stick_begin_again
+2BFC stick_begin                        sys.c
+2C2A stick_none                         ctl.c
+2C30 stick_centre                       ctl.c
+2C43 stick_tick                         sys.c
+2C86 stick_read                         sys.c
+2D2C stick_set_reach
+2D39 stick_place                        ctl.c
+2D6E stick_bits                         ctl.c
+2DDA keyboard_begin                     sys.c
+2E27 keyboard_end                       sys.c
+2E40 keyboard_interrupt                 sys.c
+2EE6 key_any                            ctl.c
+2EF3 key_clear_all                      ctl.c
+2F11 key_pressed                        ctl.c
+2F25 key_char                           ctl.c
+2F40 key_code                           opt.c
+2F4E key_name                           opt.c
+2F84 key_find                           ctl.c
+2FA2 mem_begin                          sys.c
+2FE6 mem_end                            sys.c
+2FED mem_paged_on
+2FF3 mem_dos_only                       mem.c
+2FF9 mem_keep_choice                    mem.c
+300E mem_choice_back                    mem.c
+3023 _memAlloc=mem_alloc                mem.c
+3054 mem_alloc_paged                    mem.c
+30C8 mem_alloc_evict                    mem.c
+30E1 mem_free                           mem.c
+30F5 mem_free_paged                     mem.c
+310E mem_lock_ax                        regs/lib.c
+3118 mem_lock                           mem.c
+3138 mem_unlock_same_ax                 regs/lib.c
+3141 mem_unlock_ax                      regs/lib.c
+3149 mem_unlock                         mem.c
+314A mem_unlock_cf                      regs/lib.c
+316E _memCreateTable=mem_tables         sys.c
+31CC _memRemoveTable=mem_tables_free    sys.c
+31EF mem_table_free
+31FB _memFindFreeBlk=mem_take_buffer    mem.c
+321E _memFindOldBlk=mem_give_buffer     mem.c
+3242 mem_block                          regs/lib.c
+3248 mem_block_pages                    mem.c
+3266 mem_paged_room                     -            bytes free in EMS or XMS
+32A5 ems_begin                          sys.c
+3319 ems_end                            sys.c
+3334 ems_room
+3364 empty_ems_1                        -            does nothing
+3365 empty_ems_2                        -            does nothing
+3366 ems_lock                           mem.c
+3395 ems_unlock                         mem.c
+33CA ems_show                           mem.c
+3424 _emsCheckError
+342F xms_begin                          sys.c
+34A0 xms_end                            sys.c
+34BE xms_room
+34F2 empty_xms_1                        -            does nothing
+34F3 empty_xms_2                        -            does nothing
+34F4 xms_lock                           mem.c
+352D xms_unlock                         mem.c
+356A _xmsCheckError
+3575 _resIdxInit=res_begin              sys.c
+36AA _resIdxClose=res_end               sys.c
+36E5 res_tick                           res.c
+36F0 _resLoad=res_load                  res.c
+37AF _resRemove=res_remove              res.c
+37C8 res_evict                          res.c
+3846 res_free_entry                     res.c
+3867 res_free_all                       res.c
+3880 res_free_most                      res.c
+38A0 res_load_list                      res.c
+38B3 res_remove_list                    res.c
+38C6 res_load_some                      res.c
+38D5 res_remove_some                    res.c
+38E4 _resOpen=res_open                  ani.c
+391C _resClose=res_close                res.c
+3960 res_keep                           res.c
+3974 res_copy                           res.c
+398F res_entry                          res.c
+39A4 _resiReadIdx
+3A00 empty_res_1                        -            does nothing
+3A01 empty_res_2                        -            does nothing
+3A02 floor_x                            -            where a place on the floor is drawn
+3A32 _sprInit=obj_init                  spr.c
+3A81 obj_close                          spr.c
+3ACB obj_restart                        spr.c
+3AD9 obj_add_big                        spr.c
+3ADC _sprInitSprite=obj_add             spr.c
+3B1D _sprMakeCopy=obj_copy              spr.c
+3B4A obj_free                           spr.c
+3B6C obj_frame                          spr.c
+3B89 obj_frame_no_keep                  spr.c
+3BA3 obj_wipe_all                       spr.c
+3BF3 obj_forget_behind                  spr.c
+3C07 obj_run_all                        spr.c
+3C46 obj_sort                           spr.c
+3C7A _spriSaveBack=obj_keep_behind      spr.c
+3D29 obj_draw_all                       spr.c
+3DAA sprite_draw                        spr.c
+3DEC obj_unpack                         spr.c
+3E55 _spriConvertLR
+3E5B obj_flip_x                         spr.c
+3E94 obj_flip_y                         spr.c
+3EF9 sprite_size_cx                     regs/lib.c
+3F05 sprite_size                        extras.c
+3F28 back_load                          bak.c
+3F76 stage_nothing                      -            no stage has a routine of its own
+3F77 back_palette                       bak.c
+3F88 back_close                         bak.c
+3FAB back_frame                         bak.c
+3FDE _bakiMoveObject
+401B back_draw                          bak.c
+4083 empty_bak                          -            does nothing
+4084 extras_clear                       extras.c
+4093 extras_add                         extras.c
+40B0 extras_draw                        extras.c
+40D2 extras_restore                     extras.c
+40F9 tournament                         bou.c
+4379 versus                             bou.c
+4485 versus_names                       bou.c
+44C9 versus_table                       bou.c
+4573 round_and_result                   bou.c
+45C0 round_results
+45C8 round_double_ko                    bou.c
+45F6 round_drawn                        bou.c
+4613 round_won                          bou.c
+4749 round_quit                         regs/game.c
+474B bonus_points_count                 bou.c
+47AD points_count                       bou.c
+4850 side_begin                         bou.c
+4857 levels_against_computer            bou.c
+4877 levels_versus                      bou.c
+4886 level_copy                         regs/game.c
+488D _bouDispRound=round_announce       bou.c
+4993 winner_speaks                      bou.c
+49D7 both_faces                         bou.c
+4A05 side_face                          bou.c
+4A18 ask_continue                       bou.c
+4AED countdown_draw                     bou.c
+4B41 credits_draw                       bou.c
+4B58 countdown_dot                      regs/game.c
+4B65 ctl_defaults                       ctl.c
+4BE6 ctl_missing                        ctl.c
+4C04 ctl_assign                         ctl.c
+4C27 log_clear_both                     ctl.c
+4C42 log_clear                          ctl.c
+4C64 ctl_reset_keys                     ctl.c
+4CCA ctl_buttons_or_enter               ctl.c
+4CE2 ctl_buttons_pressed                ctl.c
+4D06 ctl_button                         ctl.c
+4D15 ctl_directions                     ctl.c
+4D29 ctl_stop                           ctl.c
+4D3D ctl_clear                          ctl.c
+4D52 ctl_tick                           sys.c
+4D72 log_add                            ctl.c
+4DBD ctl_read_both                      ctl.c
+4DD5 ctl_read                           ctl.c
+4E1B _ctlCheckRecord=ctl_find_special   ctl.c
+4F15 ctl_none                           regs/ctl.c
+4F16 ctl_read_none                      regs/ctl.c
+4F19 ctl_read_stick_1                   regs/ctl.c
+4F1D ctl_read_stick_2                   regs/ctl.c
+4F21 ctl_read_keys_1                    regs/ctl.c
+4F26 ctl_read_keys_2                    regs/ctl.c
+4F4F game_begin                         gme.c
+4F93 game_end                           gme.c
+4FB9 game_run                           gme.c
+4FF0 menu                               gme.c
+5029 menu_routines
+5031 menu_tournament
+506B menu_versus
+506F menu_options
+5076 game_quit                          gme.c
+5083 round_play                         gme.c
+52B3 run_for                            gme.c
+52D2 frame_draw                         gme.c
+52EE frame_run                          gme.c
+52FE demo_fight                         gme.c
+5357 loading_screen                     gme.c
+53C4 options                            opt.c
+542A options_draw                       opt.c
+549A options_move                       opt.c
+5525 options_press                      regs/game.c
+5554 options_items                      opt.c
+55C4 option_number                      opt.c
+55F7 options_cursor                     opt.c
+5635 option_level_1                     regs/game.c
+5657 option_level_2                     regs/game.c
+5679 option_level_change                opt.c
+5697 option_bar                         opt.c
+56D6 option_bar_part                    regs/game.c
+56E7 option_controls_1                  regs/game.c
+5745 option_controls_2                  regs/game.c
+57A3 option_set_controls                opt.c
+57F9 _gmeFindInput=option_find_controls opt.c
+5820 option_sound                       regs/game.c
+5890 card_screen                        opt.c
+5973 cards_draw                         opt.c
+59A8 option_time_limit                  regs/game.c
+59E0 option_exit                        regs/game.c
+59E9 pal_general                        gme.c
+59FF joystick_screen                    opt.c
+5A90 stick_squares                      opt.c
+5AAF stick_square                       opt.c
+5B5B stick_dot                          opt.c
+5B89 line_on                            regs/game.c
+5B91 stick_centre_1                     regs/game.c
+5BA0 stick_centre_2                     regs/game.c
+5BB7 keys_screen                        opt.c
+5CFC credits_screen                     gme.c
+5D83 pause_for                          gme.c
+5DB5 wait_for                           gme.c
+5DC3 logo_background                    gme.c
+5DE8 drugs_screen                       gme.c
+5E4A high_scores_screen                 gme.c
+5E8D cheat_typed                        gme.c
+5ED1 cheat_is                           gme.c
+5F09 config_load                        gme.c
+5F50 config_save                        gme.c
+5F70 empty_gme_1                        -            does nothing
+5F71 empty_gme_2                        -            does nothing
+5F72 empty_gme_3                        -            does nothing
+5F73 barrels_begin                      bon.c
+5FE9 barrels_end                        bon.c
+5FF0 barrel_run                         bon.c
+602C barrel_routines
+6036 barrel_new                         bon.c
+6091 barrel_on_top                      bon.c
+60AF barrel_drops                       bon.c
+60FD barrel_bounces                     bon.c
+6191 barrel_rolls                       bon.c
+61A9 barrel_move                        bon.c
+61C0 barrel_place                       bon.c
+61D0 barrel_hit                         bon.c
+6233 barrels_frame                      bon.c
+62A6 counter_number                     bon.c
+62B5 counter_digit                      bon.c
+62C9 car_begin                          bon.c
+63A0 car_end                            bon.c
+63A7 wheel_run                          bon.c
+63DC wheel_bounces                      bon.c
+642A car_run                            bon.c
+64A4 car_frame                          bon.c
+64EC smoke_add                          bon.c
+6502 smoke_place                        bon.c
+6528 smoke_run                          bon.c
+6566 car_reset                          hit.c
+6570 hit_car                            hit.c
+6660 _bonDrumInit=drums_begin           bon.c
+6749 drums_end                          bon.c
+6750 drum_run                           bon.c
+685E drum_hit                           bon.c
+68B6 drum_place_below                   bon.c
+68BD drum_place                         bon.c
+68D0 drum_flame                         bon.c
+6927 drum_flame_out                     bon.c
+693B drums_frame                        bon.c
+6993 ryu_special                        regs/fight.c
+6998 ryu_nothing
+6999 ryu_routines
+69A3 ryu_move                           chr.c
+69D7 ryu_frame                          chr.c
+6A87 ryu_shot                           chr.c
+6ABD ryu_shot_hit                       chr.c
+6AF3 dhalsim_special                    regs/fight.c
+6AF8 dhalsim_nothing
+6AF9 dhalsim_routines
+6B03 dhalsim_move                       chr.c
+6B12 dhalsim_action                     chr.c
+6B28 dhalsim_frame                      chr.c
+6C4F _chrDHALAniProg=dhalsim_flame      chr.c
+6CA7 empty_chr_1                        -            does nothing
+6CA8 flame_gone                         -            nothing goes here
+6CB3 dhalsim_shot                       chr.c
+6CE9 dhalsim_shot_hit                   chr.c
+6D1F guile_special                      regs/fight.c
+6D24 guile_nothing
+6D25 guile_routines
+6D2F guile_move                         chr.c
+6D42 guile_frame                        chr.c
+6DF3 guile_shot                         chr.c
+6E2D guile_shot_hit                     chr.c
+6E63 blanka_special                     regs/fight.c
+6E68 blanka_nothing
+6E69 blanka_routines
+6E73 blanka_move                        chr.c
+6E80 .unused                            -            only SF2.EX_ goes here
+6E91 blanka_wins                        chr.c
+6EA4 sagat_special                      regs/fight.c
+6EA9 sagat_nothing
+6EAA sagat_routines
+6EB4 sagat_move                         chr.c
+6ED4 sagat_frame                        chr.c
+6FA4 sagat_shot                         chr.c
+6FDA sagat_shot_hit                     chr.c
+7016 chun_li_special                    regs/fight.c
+701B chun_li_nothing
+701C chun_li_routines
+7026 chun_li_move                       chr.c
+7039 chun_li_frame                      chr.c
+705F chun_li_wins                       chr.c
+707B honda_special                      regs/fight.c
+7080 honda_nothing
+7081 honda_routines
+708B honda_move                         chr.c
+70A5 honda_wins                         chr.c
+70B3 vega_special                       regs/fight.c
+70B8 vega_nothing
+70B9 vega_routines
+70C3 vega_move                          chr.c
+70CE vega_frame                         chr.c
+70E8 no_special                         regs/fight.c
+70E9 empty_chr_2                        -            does nothing
+70EA shot_depths                        chr.c
+70F8 clock_set                          clk.c
+7119 _clkInitDraw=clock_show            clk.c
+7140 clock_tick                         clk.c
+717D empty_clk_1                        -            does nothing
+717E empty_clk_2                        -            does nothing
+717F clock_go                           clk.c
+7185 clock_stop                         clk.c
+718B clock_check                        clk.c
+719F intro                              gme.c
+737E intro_move                         gme.c
+73B4 intro_run                          gme.c
+7413 fighters_ready                     regs/fight.c
+7416 fighters_begin                     fgt.c
+7466 fighter_load                       fgt.c
+746E fighter_begin                      fgt.c
+7587 empty_fgt                          -            does nothing
+7588 fighter_colours                    fgt.c
+75C5 fighters_camera                    fgt.c
+7620 fighter_edges                      fgt.c
+7665 fighter_run                        fgt.c
+76CA fighter_think                      fgt.c
+76E0 fighter_turned_action              fgt.c
+76FC fighter_step                       fgt.c
+7737 fighter_dizzy                      regs/fight.c
+77B3 fighter_won                        regs/fight.c
+7803 fighter_out                        regs/fight.c
+7830 fighter_hit_timer                  fgt.c
+7849 fighter_was_hit                    fgt.c
+7929 fighter_choose                     fgt.c
+79B7 fighter_try_move                   fgt.c
+7BB6 fighter_begin_move                 fgt.c
+7BD7 fighter_react                      fgt.c
+7BE1 _logGetANIMove=fighter_action      fgt.c
+7C31 fighter_block_action               fgt.c
+7C4C fighter_set_move                   fgt.c
+7C9E fighter_hit_time                   fgt.c
+7CB5 fighter_throw                      fgt.c
+7D74 fighter_car_side                   fgt.c
+7D94 debug_dump                         -            the game's variables, when it stops with an error
+7E05 debug_list
+7E10 debug_nothing
+7E11 debug_routines
+7E1B debug_byte
+7E2B debug_word
+7E3B debug_gap
+7E44 debug_long
+7E65 text_to_number                     -            $ before it: in hex
+7ECD draw_hex_word
+7ED4 draw_hex_byte
+7EE1 draw_hex_digit
+7EF2 text_length                        util.c
+7F01 text_copy                          util.c
+7F0A print_text
+7F15 print_hex_word
+7F1C print_hex_byte
+7F29 print_hex_digit
+7F31 print_char
+7F3C rand_seed                          util.c
+7F49 rand_next                          util.c
+7F64 gfx_line_steps_from_0              regs/lib.c
+7F68 gfx_line_steps                     gfx.c
+7FDA num_to_text                        util.c
+8018 angle                              util.c
+8024 angle_half
+8033 angle_quarter
+8044 angle_eighth                       util.c
+8075 sine                               util.c
+80D8 cosine                             util.c
+813F divide32                           regs/lib.c
+814F map_set                            util.c
+8166 map_clear                          util.c
+817F map_test                           util.c
+8196 mem_clear                          util.c
+81A3 show_memory                        -            for testing: how much is free
+81FF show_frame_time                    -            for testing
+8233 _scoInit=scores_init               sco.c
+827B score_lines                        sco.c
+82CA score_line                         sco.c
+831B scores_load                        sco.c
+834B scores_save                        sco.c
+836B score_hit                          sco.c
+8382 score_add                          sco.c
+83B3 high_score_enter                   sco.c
+84A6 high_scores_show                   sco.c
+84E9 number_draw                        bou.c
+850A _damInit=bars_init                 sco.c
+8521 bars_draw                          sco.c
+857C damage                             fgt.c
+864E health_bar                         sco.c
+86F5 win_mark                           sco.c
+8709 ko_sign                            sco.c
+872D bar_name                           sco.c
+874A _decInit=dec_init                  dec.c
+8788 _decClose=dec_close                dec.c
+87B6 dec_load                           dec.c
+87C7 _decMth3=dec_load_lzw              dec.c
+8850 dec_lzw                            dec.c
+893F select_reset                       sel.c
+8953 select_screen                      sel.c
+8A34 select_choices                     sel.c
+8A4F cursor_choices                     regs/game.c
+8A6B cursor_choice                      sel.c
+8A9D select_opponent                    sel.c
+8B4C select_stage                       sel.c
+8B8F pick_level                         sel.c
+8BBF pick_stage                         sel.c
+8BF8 level_bars                         sel.c
+8C0D level_bar                          sel.c
+8C44 plane_fly                          sel.c
+8CEA flag_middle                        sel.c
+8D20 plane_run                          sel.c
+8D34 map_draw                           sel.c
+8D6F marks_add                          regs/game.c
+8D7C mark_add                           sel.c
+8D9C mark_run                           regs/game.c
+8D9D mark_place                         regs/game.c
+8DC1 flags_draw                         sel.c
+8EC0 small_faces_draw                   sel.c
+8F1E small_face_draw                    sel.c
+8F68 large_faces                        sel.c
+8FAE large_face                         sel.c
+906D large_face_label                   sel.c
+907D faces_grab                         sel.c
+908B _selGrabBack=face_grab             sel.c
+90C2 faces_free                         sel.c
+90D3 faces_colours                      sel.c
+90E9 small_faces_place                  regs/game.c
+90FE cursors_begin                      sel.c
+915D cursor_add                         sel.c
+9184 cursor_stays                       regs/game.c
+9185 cursor_run                         sel.c
+920E cursor_up                          regs/game.c
+9215 cursor_down                        regs/game.c
+921C cursor_left                        regs/game.c
+9223 cursor_right                       regs/game.c
+9230 versus_screen                      sel.c
+929E _selDispCharFace=select_face       sel.c
+92E4 menu_draw                          gme.c
+933B menu_move                          gme.c
+93BB menu_mark                          gme.c
+93D8 ending                             end.c
+9457 story_picture                      end.c
+94B7 type_text                          end.c
+9505 word_length                        end.c
+9520 manual_check                       end.c
+9587 _manDispPos=question_draw          end.c
+965A question_open                      end.c
+966D question_read                      end.c
+96E3 text_block                         end.c
+9720 word_length_2                      regs/game.c
+973B question_check                     regs/game.c
+9762 number_short                       end.c
+979C music_back                         snd.c
+97B1 _mfxInitSwap=music_text            snd.c
+97D6 music_text_off                     snd.c
+97E4 music_keys                         snd.c
+9843 music_text_set                     snd.c
+985D sound_begin                        snd.c
+9874 sound_begin_none
+9875 sound_begin_routines
+9881 mt32_and_sb_begin                  snd.c
+9892 mt32_begin                         snd.c
+98B9 _mfxInit=sb_begin                  snd.c
+993B adlib_begin                        snd.c
+9950 speaker_begin                      snd.c
+9961 sound_end                          snd.c
+996A sound_end_none
+996B sound_end_routines
+9977 mt32_and_sb_end                    snd.c
+997A sb_end                             snd.c
+99AB song_end                           snd.c
+99D4 speaker_end                        regs/sound.c
+99E0 music_to_effects                   snd.c
+99F5 sound_effects_begin                snd.c
+99FE sound_effects_begin_none
+99FF sound_effects_begin_routines
+9A0B mt32_effects                       snd.c
+9A10 adlib_effects                      snd.c
+9A1A speaker_effects                    snd.c
+9A20 sound_effects_end                  snd.c
+9A29 sound_effects_end_none
+9A2A sound_effects_end_routines
+9A36 mt32_effects_end                   snd.c
+9A5A adlib_effects_end                  snd.c
+9A65 speaker_effects_end
+9A66 play_sound                         snd.c
+9A8D play_sound_none
+9A8E play_sound_routines
+9A9A mt32_sound                         snd.c
+9AA2 _sfxPlay=sb_sound                  snd.c
+9AED speaker_sound                      snd.c
+9B0E adlib_sound                        snd.c
+9B1A sound_test                         snd.c
+9B41 sound_test_none
+9B42 sound_test_routines
+9B4E mt32_sound_test                    snd.c
+9B52 _sfxPlayFixed=sb_sound_test        snd.c
+9B9D speaker_sound_test                 snd.c
+9BBE adlib_sound_test                   snd.c
+9BC6 song_load                          snd.c
+9BF5 song_free                          snd.c
+9C04 music_stop                         snd.c
+9C12 music_stop_none
+9C13 music_stop_routines
+9C1F song_stop                          snd.c
+9C45 speaker_stop                       snd.c
+9C51 speaker_tick                       snd.c
+9CBF speaker_pitch                      snd.c
+9CD6 music_play                         snd.c
+9D42 song_read_2                        regs/sound.c
+9D47 midi_effects_begin                 midi.c
+9DAF midi_effect                        midi.c
+9DD1 .unused                            -            nothing goes here
+9E0E midi_reset_1                       midi.c
+9E1E midi_quiet_1                       midi.c
+9E29 midi_reset_9                       midi.c
+9E39 midi_quiet_9                       midi.c
+9E49 midi_quiet_all                     midi.c
+9E78 midi_effects_play                  midi.c
+9F17 midi_effect_event_2                regs/sound.c
+9F1B midi_effect_event                  midi.c
+9F82 midi_end_2                         regs/sound.c
+9F86 fm_song_2                          regs/sound.c
+9F8A song_read                          snd.c
+9FB8 midi_song                          midi.c
+9FD8 midi_song_begin                    midi.c
+A010 midi_end                           midi.c
+A021 track_headers                      midi.c
+A06B midi_play                          midi.c
+A0DE .unused                            -            nothing goes here
+A0E7 midi_received                      midi.c
+A229 track_number                       midi.c
+A244 track_meta                         midi.c
+A27C midi_long                          midi.c
+A29C midi_command                       midi.c
+A2CE midi_send                          midi.c
+A2E2 midi_receive                       midi.c
+A2F4 midi_uart                          midi.c
+A305 midi_reset                         midi.c
+A30B mt32_message                       midi.c
+A34B mt32_parts                         midi.c
+A37C midi_quiet_8                       midi.c
+A397 fm_song                            fm.c
+A405 fm_song_begin                      fm.c
+A42D fm_end                             fm.c
+A439 song_play                          snd.c
+A5D3 .unused                            -            nothing goes here
+A5DC voice_on                           fm.c
+A658 voice_off                          fm.c
+A6A7 voices_off                         fm.c
+A6C3 fm_clear                           fm.c
+A6E7 voice_sounds_reset                 fm.c
+A710 drum_sounds                        fm.c
+A741 voice_sounds                       fm.c
+A77A voice_sound                        fm.c
+A7B6 fm_operator                        fm.c
+A864 fm_feedback                        fm.c
+A87A fm_mode                            fm.c
+A88B fm_drums                           fm.c
+A8AF fm_pitch                           fm.c
+A8CC .unused                            -            nothing goes here
+A9A4 fm_write                           fm.c
+A9DF sound_tick                         sys.c
+
+[variables]
+# address in the data segment, size (w: a table of words, 0: other tables, texts and records), name, what it is
+0004 2 dos_version
+0006 2 critical_device
+0008 2 critical_error
+000A 2 old_errors             the interrupt for dividing by 0, as it was
+000C 2 old_errors_seg
+000E 1 is_quitting            FFh
+000F 1 errors_on              FFh
+0010 1 critical_happened
+0011 1 critical_class
+0012 1 critical_action
+0013 1 critical_place
+0014 0 TEXT_CRITICAL
+004A 2 data_seg               the data segment itself
+004C 2 fighters_apart
+004E 2 range                  how far apart the fighters are, 0 (near) to 8
+0050 w range_limit
+0060 w fighter_ai             resources
+0078 0 specials_of            the steps of the special moves, by fighter
+023C 0 move_by_direction
+0254 0 other_way              the direction bits with left and right swapped
+0264 1 ai_on                  FFh: the computer chooses moves. It always is
+0265 1 range_word             the same times 2, to index word tables
+0266 w fighter_poses
+027E w fighter_animations
+0296 w hold_push              how far his second hold throws the other back
+02AE w jump_rise
+02C6 w jump_speed
+02DE w fighter_files          a list of all else he needs
+0320 2 SETTING_SIZE           a word, and a routine: by kind
+0322 w SETTING_RUN
+0338 0 ARGS                   the options: name, what it does, its settings
+03E0 0 TEXT_GAME
+043E 0 TEXT_TAB
+0442 0 TEXT_GAME_CREDITS
+0586 0 STRINGS_EXTRA          what extras_add is given: they are drawn over the stage
+058A 0 STRINGS
+060A 0 FONTS
+063A 1 strings_on
+063C 2 screen_buf             segment of the picture being drawn, 320 x 200
+063E 2 screen_vga             segment of the screen
+0642 2 clip_x0
+0644 2 clip_y0
+0646 2 clip_x1                one past the end
+0648 2 clip_y1
+064A 0 clip_kept
+0652 w row_at                 offset of a row in the picture
+07E2 w small_code_at          where to begin, for each width
+0802 0 ZEROS                  256 of them, to find how much is clear
+0902 0 span_from
+0904 0 span_to
+0F42 2 fade_first             which colours fade
+0F44 2 fade_count
+0F46 0 PAL                    red, green, blue: 0 to 63
+0F47 1 colour_0_green
+1246 0 PAL_KEPT               a copy, while it fades
+1546 2 line_colour
+1548 4 line_x                 in 65536ths
+154C 4 line_y
+1550 1 has_vesa
+1551 1 wants_vesa             FFh: /vesa105 on the command line
+1552 1 mode_before            FFh: put back
+1553 1 dirty_all              the whole picture has changed
+1554 w star_sprite
+1560 w dizzy_star_sprite      i: 0, 2, 4 or 6
+1568 0 HIT_FILES              resources: the stars
+1576 0 hitters                player 1, player 2, and player 1 again
+158E w head_height
+15A6 1 shot_box
+15B0 0 boxes_1
+15D8 0 boxes_2
+1600 0 sizes                  of the boxes
+1618 0 size_wide
+1619 0 size_high
+1638 0 hit_sound              FFh: none
+1684 1 bodies_touch           FFh: the fighters do
+1685 1 player_1_first         FFh: for him the hits are looked for first
+1686 2 timer_before           what it counted from
+1688 2 timer_for_old          adds up until the BIOS is due its interrupt
+168A 2 timer_count            and does now
+168C 2 timer_for_tick
+168E 2 countdown              ticks left
+1690 2 frame_average          halfway between the longest and the shortest
+1692 2 frame_length           the last frame, in ticks
+1694 2 frame_time             the same in 70ths of a second: what moves goes further in a long one
+1696 2 frame_longest
+1698 2 frame_shortest
+169A 1 timer_on
+169B 1 blink_slow             FFh for 30 ticks of every 50, then 0
+169C 1 blink_fast             FFh for 10 ticks of every 20, then 0
+169D 1 countdown_on
+169E 1 countdown_done         FFh: it reached 0
+169F 1 blink_slow_tick
+16A0 1 blink_fast_tick
+16A1 1 frame_ticks            since this frame began
+16A2 1 frames_to_reset        until the longest and the shortest start over
+16A3 1 frame_odd              changes with each frame
+16A4 0 STICK_1                their records: 22 bytes
+16BA 0 STICK_2
+16D0 1 sticks_on              FFh: the timer reads the joysticks
+16D1 1 joysticks              bits 0 and 1: there is one
+16D2 1 stick_turn             bit 0: which one is next
+16D4 0 key_state              by scan code. bit 0: pressed since last asked, bit 1: held
+1752 1 shift_state            as key_state: either Shift
+1754 0 key_letters            what it types. From 80h on: with shift
+1854 0 KEY_NAMES              12 bytes: scan code, name. FFh ends them
+1975 1 any_key                FFh: one was pressed
+1976 1 keyboard_on
+1977 1 bios_keys_too          FFh: DOS gets the keys as well
+1978 4 size_kept
+197C 2 page_count             pages of 128 bytes in EMS or XMS
+197E 2 used_map               segment of a bit for each page: used
+1980 2 ends_map               and of one that marks where blocks begin and end
+1982 0 BUFFERS
+198A 2 ems_handle
+198C 2 ems_frame              segment
+198E 2 xms_handle
+1990 0 XMS_TO_BUFFER          what the XMS driver is told to copy: size, from, to
+19A0 0 XMS_FROM_BUFFER
+19B0 1 has_ems
+19B1 1 has_xms
+19B2 1 use_paged              FFh: new blocks may be paged
+19B3 1 use_paged_kept
+19B4 1 is_kept
+19B5 0 ems_name               EMMXXXX0
+19BE 2 index_file
+19C0 2 file_now               a handle
+19C2 2 res_table              segment of the entries, 11 bytes each
+19C4 2 res_count
+19C6 4 res_clock              goes up with each timer interrupt
+19CA 0 INDEX_ENTRY            the one just read
+19DB 0 FILES                  16 bytes each: the name, and at 0Eh the handle
+1A5B 1 res_loading            FFh: now, so the ticks do not count
+1A5C 1 index_on               FFh
+1A5D 0 INDEX_NAME             INDEX.SF2
+1A72 0 floor_lean             by row
+1B50 2 shadows_extra
+1B52 0 SHADOWS                what extras_add is given for them
+1B56 2 unpack_buffer          a block with room for one sprite
+1B58 2 draw_count
+1B5A 0 OBJECTS                48h bytes each
+245A 0 DRAW_LIST              the addresses of those that are drawn, the back ones first
+249A 2 draw_list_end
+249C 0 row_buffer
+259C 1 spr_ready
+259D 1 sprites_marked         FFh: with boxes around them, for testing. It never is
+259E 0 EXTRAS
+25BE 2 stage                  times 2
+25C0 2 back_colours           resource
+25C4 2 back_info
+25C6 2 back_x                 how far it is scrolled
+25C8 2 back_scroll_y
+25CA 2 camera_max
+25CC w stage_begin_routines
+25EA w stage_frame_routines
+2608 w stage_end_routines
+2636 0 DRUM_PIECES
+2646 w info_of
+2917 1 back_unused
+2918 2 behind_text            a block: what is behind the two lines
+291C 2 last_fighters          of the last match, the first in the high byte
+291E 2 winner_side
+2920 4 points_to_add
+2924 w winner_text            what he says when he wins: two for each
+2954 0 RESULTS_1
+2994 0 RESULTS_2
+29D4 w total_of
+29DC 0 COUNTDOWN_DOTS         a byte for each row of a digit
+2A2C 0 SIDE_1
+2A32 0 SIDE_2
+2A38 1 battle                 counts all rounds
+2A39 1 he_goes_on             FFh: he lost, and goes on
+2A3A 1 round_number
+2A3B 1 now_stage
+2A3C 1 who_plays              1, 2 or both
+2A3D 1 last_shown             the seconds left to go on, as shown
+2A3E 1 credits
+2A3F 1 skip_counting          FFh: a button was pressed, so do not show each step
+2A40 0 TEXT_ROUND
+2A48 0 TEXT_BATTLE
+2A52 0 TEXT_FIGHT
+2A59 0 TEXT_PERFECT
+2A61 0 TEXT_TIME_OVER
+2A6B 0 TEXT_DRAW_GAME
+2A75 0 TEXT_TIME
+2A7C 0 TEXT_TIME_DIGITS
+2A82 0 TEXT_VITAL
+2A89 0 TEXT_VITAL_DIGITS
+2A8F 0 TEXT_BONUS
+2A96 0 TEXT_BONUS_DIGITS
+2A9C 0 TEXT_WINS
+2AA2 0 TEXT_YOU_LOSE
+2AAB 0 TEXT_WHO_WINS
+2AB7 0 TEXT_CONTINUE
+2AC2 0 TEXT_CREDITS
+2ACC 0 TEXT_GAME_OVER
+2F08 0 CONFIG                 from here to 2F37h is saved in CONFIG.SF2
+2F0A 2 controls_2
+2F0C 0 CONTROLS_1
+2F15 0 CONTROLS_2
+2F1E 0 KEYS_1                 6 pairs: scan code, and what it does
+2F2A 0 KEYS_2
+2F36 1 sound_card             times 2
+2F37 w ctl_routines           by kind of controls
+2F4B 0 LOG_1                  what was done lately, to find special moves in (log_...)
+2F95 0 LOG_2
+2FDF 0 direction              of the 4 direction bits: 0 to 7, 8 for none, FFh for what cannot be
+2FEF 0 written_mirrored
+2FFF 0 written
+300F 0 KEYS_1_FIRST           as they come with the game
+301B 0 KEYS_2_FIRST
+3027 1 mirror_steps           FFh: look for special moves the other way round
+3028 1 skip_neutral
+3029 1 ctl_paused             FFh: the clock leaves the controls alone
+302A 1 simple_controls
+302B 1 controls_there         a bit for each kind
+307A 0 KEY_TEXTS              the addresses of the texts for what keys do, 0 ends them
+3088 2 config_file
+308A 2 demo_length            frames left
+308C 2 typed_at
+308E 0 items_of               a sprite 0 ends them
+3174 2 options_card_sprite    what the options show
+3180 1 music_item
+318C 1 effect_item
+31B6 1 cards                  the items
+3200 w card_sprite
+320C 0 option_ways            by direction
+321C 0 effect_most
+3228 0 new_key
+322E 1 round_over
+322F 1 is_paused
+3230 1 same_fighters          FFh: both may choose the same fighter
+3231 1 cheats_on              FFh: F1, F2, F5 and F6 set the health
+3232 1 in_attract             FFh: the title, credits and demo play in turn
+3233 1 in_demo                FFh: a fight of the computer against itself
+3234 1 item                   where the cursor is
+3235 1 time_limit             FFh: rounds have one
+3236 1 next_stage             FFh: none. Else the next stage and opponent, for testing
+3237 1 pause_key              with Ctrl
+323A 1 last_directions
+323B 1 effect_test
+323C 1 music_test             numbers
+323D 1 music_now              the song
+323E 0 TEXT_OPTION            two digits
+328F 0 TEXT_DEFINE            DEFINE CONTROLS
+329F 0 TEXT_ESC_ABORT
+32D3 0 CHEAT_SAME_FIGHTERS    3months
+32DB 0 CHEAT_HEALTH           jenniemarie
+32E7 0 TYPED                  what was typed. FFh is after its room
+32F4 0 TEXT_CODED_BY
+331C 0 TEXT_CREATIVE
+3340 0 TEXT_COPYRIGHT
+3369 0 TEXT_RIGHTS
+338F 0 TEXT_TRADEMARK
+33B0 0 CONFIG_NAME            CONFIG.SF2
+33BB 0 TEXT_STICK_1
+33C8 0 TEXT_STICK_2
+33D5 0 TEXT_F1                to calibrate
+33E6 0 TEXT_F2
+33F7 0 TEXT_ESC_DONE
+340A 0 TEXT_PLEASE_WAIT
+3416 0 TEXT_LOADING
+3432 w answer_chance          how likely he answers an attack, of 8000h
+34F2 w CAR_FILES              resources: the car by its damage come first
+3514 w smoke_sprite
+3528 w BARREL_FILES           resources. The digits of the counters come first
+353C w barrel_sprite          the four ways up
+354A 0 BARREL_PIECES
+355A w DRUM_FILES             resources: a drum by how bent it is comes first
+3564 w flame_sprite
+356C w part_shape             a count and that many corners
+3620 2 car_x
+3622 2 car_y
+3624 0 CAR_SHAPE              the one that is tested, where the car is
+363E 0 CAR_STRENGTH           of each part: a byte for hits at first, and one for hits left
+364E 2 car_shake              how it shakes now: 7 pairs of bytes
+3650 8 tested                 the box that is tested against it: x, y, wide, high
+3658 4 bonus_points
+365C w part_shake             how the car shakes when it is hit there
+366C 0 CAR_SHAKE_NONE
+3696 0 next_damage            the picture when it breaks
+3716 0 parts_left
+3726 0 DRUM_SHAKES
+3732 0 DRUM_FALLS_LEFT
+3740 0 DRUM_FALLS_RIGHT
+374E 0 place
+3754 0 drum_row_at            where its places start
+3758 1 drums_most
+3759 1 barrel_gone            FFh: time for another
+375A 1 barrels                there now
+375B 1 barrels_broken
+375C 1 barrels_thrown
+375D 1 car_parts              a bit for each part that can still be hit, the top bit first
+375E 1 car_damage             which of its pictures
+375F 1 car_shakes             FEh: it was just hit, FFh: it shakes
+3760 1 car_shake_step
+3761 1 smoke_left             puffs until the round ends
+3762 1 drums                  left
+3763 1 drum_burns             FFh: one has a flame
+3764 1 perfect                FFh: everything is broken
+3766 0 POINTS_TEXT
+376C w RYU_SHOT_SPRITES
+3770 0 flames_at              by the frame he is in, less 14h. Sprite 0: none
+3796 w DHALSIM_SHOT_SPRITES
+379A w GUILE_SHOT_SPRITES
+37A2 w SAGAT_SHOT_SPRITES
+37A6 1 said_once              FFh: this move's sound was played
+37A7 1 said_once_2
+37A8 1 clock_ticks            left in this second
+37A9 1 clock_seconds          left
+37AA 1 clock_second           how many ticks one has
+37AB 1 clock_runs
+37AC 1 clock_out              FFh: time is up
+37AD 1 clock_unused
+37AE 0 CLOCK_TEXT             its two digits
+37B2 0 title_y                -200 to 0
+37B4 2 title_speed
+37B6 2 intro_left             the two objects
+37B8 2 intro_right
+37BA 0 LEFT_PATH
+37DE 0 RIGHT_PATH
+3802 0 LEFT_PATH_2
+3840 0 INTRO_FILES
+3858 1 intro_landed           FFh: one is at the end of its movement
+385A 0 DEBUG_CONTROLS
+38CB 0 DEBUG_PLAYERS
+3A4C 0 DEBUG_OBJECTS
+3B9D 0 DEBUG_GAP
+3B9E 0 DEBUG_COLON
+3BA0 0 DEBUG_LINE
+3BA3 2 camera_x
+3BA5 2 camera_y
+3BA7 2 camera_next            where it will be, if camera_moved
+3BA9 0 PLAYER_1
+3BCC 0 PLAYER_2
+3BEF 0 TURNED_FIGHTERS
+3BF9 w fighter_routines
+3C11 0 fighter_colours_of     resources
+3C29 0 fighter_colours_2
+3C41 w shot_colours
+3C59 0 dizzy_ends
+3C61 1 both_same              FFh: the same fighter twice, so the second has other colours
+3C62 1 camera_moved
+3C63 1 follows_jumps          FFh: the camera goes up with those who jump. It never is
+3C64 0 can_hold               1: he has it
+3CC4 0 knocks_down            the move of each fighter that does
+3CD0 2 rand_a                 their state
+3CD2 2 rand_b
+3CD4 0 bit_mask               80h >> n, from a table
+3CDC 0 TENS
+3CE6 0 SIXTEENS
+3CEE w arc_tangent            by 128ths
+3DEE w SINES                  a quarter of a circle, 512 steps
+41F0 0 TEXT_NO_MEMORY
+41FE 4 high_score
+4202 0 high_score_at
+425C 0 TEXT_NUMBER
+4266 2 scores_file
+4268 0 SCORES_NAME            HIGHSCOR.SF2
+4275 0 TEXT_SCORE_1           1PLR and 7 digits
+4282 0 TEXT_SCORE_2
+428F 0 TEXT_NOTHING
+429B 0 TEXT_PAUSED
+42A7 0 TEXT_PRESS_FIRE
+42B3 0 TEXT_HIGH              HIGH and 7 digits
+42C0 0 TEXT_TOP_1             what is there now: one of these
+42CD 0 TEXT_TOP_2
+42DA 1 high_score_changed     FFh: its text has to be made again
+42DB 0 NEW_NAME
+42E5 0 TEXT_ANON              for those who type no name
+42EF 0 TEXT_RANKING
+42FD 0 TEXT_YOUR_NAME
+4314 2 bars_extra             and what it gave
+4316 0 BARS                   what extras_add is given for them
+431A w fighter_name
+4332 w name_length
+434A w name_x                 to have it in the middle of his picture
+43B9 1 low_health             FFh: one is nearly out, so KO flashes
+43BA 1 hit_move
+43BB 1 dizzies_less           FFh: the one who hits is one of the three whose hits do
+43BC 2 in_buffer              a block for what is read
+43BE 0 UNPACKED_SIZE
+43C0 1 dec_ready
+43C2 2 behind_1               blocks: what is behind them
+43C4 2 behind_2
+43C6 4 plane_x                65536ths
+43CA 4 plane_y
+43CE w plane_sprite           8
+43DE 0 MENU_TEXTS             the addresses of the texts, 0 ends them
+43E8 w LARGE_FACES            resources: his picture
+4400 0 LARGE_FACES_BEATEN
+4430 w FACE_PALETTES
+4448 w flag_sprite
+4464 w small_face             resources
+447C w small_face_grey
+4494 w cursor_routines        by direction
+44B4 0 fighter_at
+44C0 0 face_of                his place among the faces
+44CC 0 face_x                 and the byte after: y
+44CD 0 face_y
+44E4 0 flag_of
+4514 1 for_two                FFh: a V.S. match. The map gives way to the stages
+4515 1 any_face               FFh: those already beaten may be chosen too
+4516 1 picks_stage            FFh: now the stage is chosen
+4517 1 face_colours           FFh: the colours of the large faces have changed
+4518 1 before_2
+4519 1 before_1               the fighters of the last bout
+451A 1 faces_open             8, then 11 and 12 with the bosses
+451B 1 choosers               who may choose: 1, 2 or both
+451C 1 marked
+451D 1 opponent_chosen        0: he has to be found
+451E 1 goes_on                FFh: he lost and goes on
+451F 1 opponent               the computer's place
+4520 1 stage_picked           times 2
+4522 1 menu_last              the directions before
+4523 1 cursor_1
+4527 1 cursor_2
+452B 0 OPPONENTS_BEATEN       a byte for each of 12, FFh: beaten
+4537 0 TEXT_1UP
+453A 0 TEXT_2UP
+453D 0 TEXT_SELECT            PLAYER SELECT
+457A 0 TEXT_CALIBRATE         press F1 to
+459A 0 TEXT_STAGE
+45A2 2 typed_x
+45A4 2 typed_y
+45A6 2 picture_x
+45A8 2 picture_y
+45AA 2 picture_now            resource
+45AC w ending_scenes
+4E38 2 block_x
+4E3A 2 question_file
+4E3C 2 question_count
+4E3E 1 question_answered      FFh: the one from the manual
+4E3F 1 answer_length
+4E40 0 EXTRAS_NAME            EXTRAS.SF2, with the questions
+4E4B 0 QUESTION               with %p, %l and %w
+4E74 0 QUESTION_FILLED
+4EF4 0 KEY                    the four
+4EF8 0 ANSWER                 what is typed, mixed the same way
+4F0C 0 RECORD
+4F26 2 speaker_at             FFFFh: nothing
+4F28 2 speaker_start
+4F2C 2 speaker_left
+4F2E 1 speaker_off            port 61h as it was
+4F32 w speaker_song
+4F3E 2 swap_string
+4F40 2 song_res
+4F42 2 song_seg               the song that is read
+4F4C 2 song_wait              ticks until the next event
+4F4E 2 sound_now              the card in use, times 2
+4F50 2 driver_file
+4F52 2 sample_buffer
+4F54 w SOUND_FILES            the sound effects' resources
+4F92 w sample_size
+4FCE 0 mt32_effect
+4FEC w speaker_effect
+5028 w speaker_test_effect    as the options number them
+5040 1 fx_driver_on           FFh: the AdLib's effects (adl.c) get the ticks
+5041 1 speaker_once           FFh: an effect. Music starts again
+5042 1 does_both              FFh: the card plays music and effects at once
+5043 1 does_music             FFh: it is set for music, 0: for effects
+5044 1 song_busy              set while a tick is played
+5045 1 song_loaded            FFh
+508A 0 SWAP_TEXT
+50A7 0 TEXT_PRESS_S
+50C4 0 TEXT_PRESS_M
+50E1 1 sample_playing         FFh
+50E2 0 DRIVER_NAME
+50EF 1 with_opl               the music goes to an AdLib and not to MIDI
+50F0 1 card_unused
+50F1 1 song_midi              the song
+50F2 1 song_opl               and 15 more
+50F3 2 fx_repeats             1
+50F5 2 fx_now
+50FD 1 status_now             the last event's first byte, for those that leave it out
+50FE 1 channel_now
+50FF w notes_played
+511F 2 data_length            bytes after that
+5121 0 data_length_of
+5131 0 MT32_PARTS             of 13 bytes, one for each part
+5199 0 MT32_EFFECT_PART
+51AA 1 song_playing           FFh
+51AB 1 track_unused
+51AC 1 track_stopped          FFh: the MPU-401 said so
+51AD 0 MIDI_IN                what it said
+51BD 2 received               bytes after the first two
+51BF 2 mpu_wait               ticks still to come
+51C1 2 track_seg
+51C3 2 track_at               the next event
+51C5 2 track_size
+51C7 2 track_start
+51C9 0 TRACK_BUFFER
+51DC 2 track_tempo            not used
+51DE 1 effects_from_midi      1: the ticks are for the effects
+51DF 1 fx_busy                1: leave them alone
+51E0 1 fx_status_2
+51E1 2 fx_length_2
+51E3 1 fx_status_1
+51E4 2 fx_length_1
+51E6 1 fx_first               1: the second
+51E7 1 fx_on_2
+51E8 2 fx_at_2
+51EA 2 fx_wait_2
+51EC 1 fx_on_1
+51ED 2 fx_at_1
+51EF 2 fx_wait_1
+51F1 2 track_beat             not used
+51F3 0 v_note
+51FE w v_since                where in the track its note began, 0: none
+5214 0 v_loud                 kept, but not used
+521F 0 VOICE_COUNTS
+5227 0 VOICES
+5247 0 TRANSPOSE
+5250 0 SONG_SOUNDS            a sound for each voice
+525F 0 drum_voice
+5275 2 bend_range
+5277 1 deep_tremolo
+5278 1 deep_vibrato
+5279 1 keyboard_split
+527A 1 with_drums             voices 6 to 10 are drums
+527B 1 voice_now
+527C 1 pitch_note
+527D 2 pitch_bend
+527F 1 pitch_on
+5280 1 drums_on               bits
+5281 0 drum_bit
+528B w note_pitch
+540B 0 octave_of
+546B 0 semitone_of
+54CB 0 operator_slot
+54FC 0 PLAIN_SOUND
+5518 0 DRUM_SOUNDS
+5570 w sound_data
+5A98 0 OPERATORS              the two of each voice
+5AAA 0 OPERATORS_DRUMS
+5AC0 2 opl_song
+5AC2 w song_file              resources
+5AFE w effect_place
+5B46 0 song_tempo             not used
+5BCF w SONG_COUNTS
+5BDB w SONG_VOICES
+5BE7 w SONG_INSTRUMENTS
+5BF3 w SONG_TRANSPOSE
+5BFF 0 song_has_drums
+5E20 0 ADLIB_FX               the driver for effects on an AdLib. It is code, only shown as bytes here
+634F 0 adlib_fx_begin
+6375 0 adlib_fx_end
+637F 0 adlib_fx_tick          every other tick
+6569 0 adlib_fx_play
+
+[code variables]
+# the same, in the code segment
+02D0 0 dump_words             the registers when it stopped, and where each is shown
+2EE2 4 old_keyboard
+34EE 4 xms_entry
+56E6 1 bar_away               rows from the cursor to it
+8937 2 dec_ds                 the game's data segment, while ds is another
+8939 2 dec_in_at
+893B 2 dec_in_seg
+893D 2 dec_strings            the strings' segment
+9CD2 4 sb_driver
+AA08 1 .fx_toggle             every other tick the effects get one
+
+[records]
+# variables that are a record of records.inc
+16A4 Stick
+16BA Stick
+2A2C Side
+2A32 Side
+2F0C Controls
+2F15 Controls
+3BA9 Player
+3BCC Player
+4523 Cursor
+4527 Cursor
+
+[fields]
+# Which record [si + 14h] is in cannot be told from the instruction: here are the addresses of those that go with each
+# record of records.inc. The game was played with a probe to find them
+Barrel:
+5FB5 5FB8 5FBC 5FC0 5FFE 6008 6016 6024 603A 603E 6042 6058 605B 605F 6065 6068 606B 606E 6071 608B 608E 609A 60A0
+60A3 60A6 60AC 60BA 60C3 60C6 60D2 60D5 60EE 60F1 60F4 60F7 6100 6103 6118 611F 6130 6133 613B 613E 6144 6147 615E
+6161 6167 6170 6173 6176 6179 617C 617F 6185 618E 61A2 61A9 61AC 61AF 61B4 61B7 61BA 61BD 61C0 61CC 61D6 61DE 6202
+620A 620D 6210 6213 622E 6260 6263 6267 626B
+Box:
+2201 2204 2207 220A 2226 222C 222F 2232 2235 2354 2357 235A 235D 2514 2517 251A 251D 2534 2537 253A 253D 255E 2561
+2564 2567 25CF 25D2 25D5 25D8 264A 264D 2650 2653 26B5 26B8 26BB 26BE 27D4 27DF 27EE 27F9 2801 2832 2837 283C 2841
+2870 2873 2881 2884
+CarBody:
+3FE2 3FE5 630F 6333 6356 635B 6481 6484
+Controls:
+084A 086A 4D06 4D0C 4D3D 4D41 4D45 4D49 4D4D 4DDD 4DE3 4DE7 4DED 4DF3 4DFD 4E04 4E0A 4E0D 4E17 57EB 57F4 7953 7958
+795C 7962 8B8F 8B92 8B96 8B9B 91B1 91B4 91B8 91BD
+Cursor:
+8A6F 8A92 8FAE 8FB8 8FBB 8FC7 8FD0 8FD7 8FDA 906D 9170 9173 9177 919E 91AB 91CE 91E2 91E5
+Dot:
+5B51 5B54 5B57 5B5B 5B72 5B7D
+Drum:
+66EB 66EE 66F1 66F4 66F7 66FB 66FF 6703 670A 6710 6756 6783 6786 6789 678C 6793 6796 67BC 67DA 67DE 67E5 67FA 6805
+680B 680E 6815 681F 682F 6834 6837 683A 6851 686B 686E 6875 6879 687C 6896 68B6 68BD 68C6
+Entry:
+4D8C 4DB7
+Fighter:
+0537 055B 0576 05B9 0667 06AE 06DA 06ED 073C 0800 080B 082E 0895 08DE 09D8 09DB 09DE 0A00 0AB7 0AC7 0ACD 0AF2 0AF5
+0B27 0B3F 0B66 0B69 0B6C 0B86 0B97 0B9D 0BA8 0BBF 0C04 0C15 0C35 0C3A 0C5D 0C6A 0C6F 0C7E 0C8A 0C8D 0C92 0CB9 0CBD
+0CC9 0CDA 0CFA 0CFD 0D00 0D05 0D0E 0D11 0D20 0D30 0D34 0D39 0D41 0D49 0D4E 0D51 0D63 0D6D 0D7C 0D88 0D8B 0D8E 0D97
+0D9A 0D9D 0DB7 0DD4 0DE5 0DEA 0DF2 0DF7 0DFD 0E06 0E34 0E37 0E3D 0E5A 0E5D 0E64 0E6A 0E6D 0E70 0E73 0E94 0E9D 0EC0
+0EC3 0EC6 0EC9 0ECD 0ED7 0EF1 0EF4 0EF7 0EFA 0EFD 0F08 0F0D 0F15 0F51 0F5B 0F5E 0F6F 0F95 0F9C 0FAD 0FC0 0FC3 0FCE
+0FE5 1034 103E 1049 109F 10A4 10CB 10D5 10DC 10ED 10F0 10F8 10FB 110A 1129 112C 112F 1135 1138 1147 114E 1151 1159
+115C 116B 1186 119D 1248 1282 12C8 12D3 12FB 2262 229D 22D1 22E4 22F7 2302 2309 2312 231D 2331 233C 233F 2344 2370
+2373 2453 245F 2468 2475 248C 2717 274B 29B1 29BD 29CE 4630 464B 69B4 69DF 69F4 6A18 6A1F 6AC6 6ACD 6ADD 6AE3 6AEC
+6B12 6B2D 6B3D 6B86 6BA0 6BBC 6BE0 6BE7 6C54 6CAB 6CF2 6CF9 6D09 6D0F 6D18 6D33 6D4A 6D5F 6D84 6D8B 6E36 6E3D 6E4D
+6E53 6E5C 6EC0 6EF8 6F07 6F35 6F3C 6FE3 6FEA 6FFA 7000 7006 700F 703D 7500 7504 7508 750C 750F 7512 7516 751A 751E
+7522 7526 7675 76FC 76FF 7709 770C 770F 7712 7744 774A 7750 7756 77D9 77ED 78CC 79C3 79C6 7A2D 7A92 7B1E 7B30 7B36
+7B3C 7B42 7BBA 7BDB 7BF2 7C4C 7C69 7C79 7C84 7C8E 7C91 7CD6 7D2D 7D32 8569 85B3 85DE 85E4 85EA 869C 86E4 873C
+Flag:
+8CFB 8D06 8D09 8DA9 8DB4 8DB7 8E64 8E6F 8E72
+Flame:
+68DC 68E9 6905 690A
+Font:
+1525 1529 1540 1543 1576 16F8 16FB 16FE 1701
+HighScore:
+83B9 83C0 83F0 83F3 84CA 84CD 84D9
+Hitter:
+21A0 21AE 21E7 21F5 2211 221A 223F 225A 225E 2275 232D 2348 236C 2399 2411 2449 2488 2510 2524 252D 2544 2552 256E
+257A
+IndexEntry:
+363E 3641 364C
+Intro:
+721D 7221 7225 722A 724D 7251 7255 725A 7290 7294 7298 729D 72B5 73B4 73B7 73D7 73DD 73E2 73F6 740B
+Item:
+5562 5569 556C 5571 55DE 55E1 561F 5622 5679 568F 5692 56AB 56AE 597A 597D 5982
+Log:
+4C47 4C4A 4C50 4D7F 4D82 4D89 4D95 4D9C 4DA6 4DA9 4DAC 4DB1 4DB4
+Object:
+0589 0597 079A 07D9 0813 08B1 0922 092D 09CF 09D2 09D5 09F3 09F9 09FD 0A23 0A51 0A58 0A65 0A71 0A74 0A7B 0A7E 0A8A
+0A8D 0A91 0A9F 0AA9 0AAC 0B4B 0B4F 0B56 0B5B 0B5F 0BD9 0BDD 0BE4 0BE9 0BED 0CE8 0CF0 0E76 0EAA 1016 10E5 113F 131A
+1327 132E 1335 21A4 21EB 238A 239D 23CD 23FC 2415 2442 24B7 24CB 24D6 24F3 24F6 24FD 2502 2505 2508 25A8 25BF 25F1
+2615 261C 2623 262A 263A 265A 2673 2685 26DB 26DE 26E6 26EB 26EF 2709 2742 27E8 295B 295E 2969 2976 2988 299B 299F
+29DC 29DF 3A92 3A9A 3AA4 3AAA 3AE5 3AF5 3AF8 3B07 3B15 3B21 3B3D 3B42 3B4D 3B54 3B5E 3B63 3BBA 3BC4 3BC7 3BCA 3BCD
+3BD0 3BDE 3BE4 3BFB 3C12 3C19 3C24 3C2B 3C5C 3C61 3C8C 3C9A 3CA4 3CAE 3CBC 3CCA 3CCD 3CD4 3CD9 3CDC 3CDF 3CEC 3D0C
+3D0F 3D12 3D15 3D18 3D38 3D3B 3D42 3D47 3D4A 3D4D 3D50 3D53 3D60 3D6A 3FDE 3FF9 4013 4016 53D0 53D5 53DA 55F7 562D
+5630 5706 570B 5710 5764 5769 576E 5B3E 5B42 5B47 5B4C 5B85 5FA3 5FA6 5FAB 5FB0 6011 6027 6036 6049 604E 6053 61C7
+61D9 6205 6220 6229 624E 6251 6256 625B 62F6 62F9 62FD 6306 630A 631A 631D 6321 632A 632E 633E 6341 6345 634E 63B5
+63D6 6418 6472 6498 64F2 64F5 64F9 64FE 6531 6562 66CB 66CE 66D3 66D8 66DD 66E1 66E6 6790 67CE 67D1 67D5 67E8 67EC
+67F0 67F5 684E 685A 68B0 68D0 68D3 68F1 6911 6923 6928 6A01 6A1C 6A2D 6A31 6A56 6A5A 6A5E 6A63 6A68 6AA9 6AB5 6B49
+6B5C 6B70 6B73 6B77 6BC9 6BE4 6BF5 6BF9 6C1E 6C22 6C26 6C2B 6C30 6C8D 6CA0 6CA3 6CD5 6CE1 6D6D 6D88 6D99 6D9D 6DC2
+6DC6 6DCA 6DCF 6DD4 6E15 6E21 6F16 6F39 6F4A 6F4E 6F73 6F77 6F7B 6F80 6F85 6FC6 6FD2 70EE 70F2 7209 720E 7213 7218
+7239 723E 7243 7248 7281 7286 728B 72A6 72AB 72B0 73BA 73C4 73D4 740E 74EA 74ED 74F5 74F9 74FD 7536 7541 7544 7548
+7551 7554 7558 7561 7564 7568 756D 7571 7576 76C2 7B56 7B6C 7B8C 7B8F 7B92 7B95 7B98 7B9B 7CD2 7D65 8CA1 8CA4 8CA7
+8CAB 8D30 8D8A 8D8D 8D90 8D95 9163 9166 917B 917F 920A
+OwnCursor:
+916B 918E
+Picture:
+9477 9483 9486 9495
+Pieces:
+2936 2939 293C 2946 2949 294C
+Player:
+052E 0542 0554 056E 0571 05AB 05B6 05D4 0606 060C 061B 0627 063F 0645 064C 0659 0660 0672 068D 069D 06A4 06C1 06D6
+0747 074A 075E 078F 07B9 0842 0882 08C6 0BA3 0BB3 0C95 0C99 0CA3 0CB0 0D3E 0D74 0D78 0E09 0E0D 0E13 0E23 0E3A 0E42
+0E4F 0E57 0E81 0E86 0EA0 0ED4 0EEB 0EEE 0F10 0F1C 0F1F 0F24 0F31 0F38 0F3F 0F4A 0F58 0F79 0F7D 0F84 0F8D 0FAA 0FB4
+0FBD 0FDB 0FEF 0FFB 1002 1007 101E 1027 1031 104C 1053 1057 105B 1062 1078 1087 108C 1090 10AA 10B1 10B4 10D2 110D
+1119 111C 1121 1193 11A5 121E 124E 1262 1288 12B5 1308 1324 2155 215B 21B2 21C0 21CA 21D4 21E0 226C 227D 2283 228D
+2295 2298 22A0 22D8 22EB 231A 2496 24A8 24AB 24BE 24C3 257E 2589 258E 2713 2721 2737 29AE 29C6 4367 436A 457D 4580
+4589 458E 4594 4598 461C 461F 462A 46A7 4889 69E8 6A0E 6A83 6AD6 6BA9 6BD6 6C4B 6D02 6D53 6D7A 6DEF 6E46 6EFE 6F23
+6FA0 6FF3 70EB 746E 7474 747A 7480 7485 748A 748F 7494 7499 749E 74A3 74A8 74AD 74BE 74CB 752A 752E 757B 75F6 75F9
+75FE 7620 7624 7628 762C 7630 763F 764A 7653 7660 7680 7687 768E 769A 76A5 76BF 76C5 7715 7737 773E 775C 7767 776F
+7773 777E 778F 7792 779C 77A6 77B3 77BA 77C2 77C7 77CB 77D0 7803 780A 7815 781A 781E 7823 7830 7837 783E 7843 7849
+7853 7858 785D 7867 7872 7879 787F 789C 78A6 78AA 78AE 78B2 78B6 78BD 78C1 78C5 78C9 78E8 78FB 7912 791D 7929 792F
+7937 793E 794C 7967 796A 7975 797C 7983 7986 799A 79A8 79AC 79B1 79D6 7A34 7A80 7A8F 7AB5 7AB8 7ADA 7AE4 7B04 7B07
+7B5C 7B64 7B72 7B7A 7B89 7BAC 7C31 7C47 7C59 7C65 7C80 7C94 7CAA 7CAD 7CC2 7CCA 7CCF 7CD9 7CF2 7CF8 7CFD 7D01 7D05
+7D09 7D0D 7D18 7D4A 82F4 82FF 8302 830C 8371 8382 8385 838B 838E 83AD 8564 858F 85A2 85B0 85CC 85D6 85F5 8607 8620
+8631 8635 863E 864E 8651 8658 865D 8662 8667 866C 8671 8674 8677 867E 872D 8737
+Scene:
+93F9 9404
+Shot:
+2391 23CA 23D0 23D4 23D8 2406 244D 245C 24A1 24C8 24CE 24D2 25B2 25EE 25F4 25F8 25FC 2631 2670 2676 267A 267E 2682
+2688 268C 2690 2915 2918 2955 296C 2970 6A38 6A3B 6A3E 6A42 6A46 6A49 6A4C 6A4F 6A90 6AA6 6AAE 6AB8 6AC3 6B7A 6B7D
+6B80 6B83 6B8A 6B8E 6C00 6C03 6C06 6C0A 6C0E 6C11 6C14 6C17 6C4F 6C95 6C98 6CA8 6CBC 6CD2 6CDA 6CE4 6CEF 6DA4 6DA7
+6DAA 6DAE 6DB2 6DB5 6DB8 6DBB 6DFC 6E12 6E1A 6E24 6E28 6E33 6F55 6F58 6F5B 6F5F 6F63 6F66 6F69 6F6C 6FAD 6FC3 6FCB
+6FD5 6FE0
+Side:
+41A5 41A9 41D6 41E9 463D 4695 469E 4852 4886 4A0A 77E2 86F5 8B9E 8BB8 93D8
+Smoke:
+650B 6520 6523 652A 653E 6545 6558 655B
+Star:
+26E2 26F9 2700 29A4 29AB
+Stick:
+2C30 2C36 2C39 2C3C 2C3F 2CB7 2CBC 2CD8 2CDB 2CFD 2D04 2D17 2D1A 2D1D 2D25 2D2C 2D32 2D35 2D39 2D3F 2D42 2D4D 2D54
+2D57 2D62 2D67 2D6A 2D6E 2D78 2D7D 2D9A 2DD6 5B6D 5B78
+String:
+15DF 15E6 15EB 15EE 15F1 15F6 160B 1612 1618 1622 162E 1636 163D 1644 165C 165F 1667 166A 166F 1674 1681 1687 168B
+1690 1693 16A9 16B0 16B8 16BB 16C0 16C5 16D0 16D6 16DA
+Wheel:
+63AE 63CA 63CD 63D0 63D3 63DC 63DF 63E2 63EB 63EE 63F3 63FF 6404 6407 640A 640F
+
+[pointers]
+# instructions whose number is an address: of a variable, a routine, or a message in the errors segment.
+# Every number of 100h or more was checked against SF2.EX_, where all addresses are others and all plain numbers the same
+variable:
+0125 0807 1356 135C 1369 138B 1394 139A 13C0 1597 15A0 15C4 15DC 162B 16A3 1712 1755 1768 17C8 17DD 17E0 17F5 17F8
+197F 19A3 1A04 1A07 1A36 1A39 1A78 1A92 1A99 1ACE 1AE5 1AEC 1B00 1B07 1B21 1B26 1B73 1BDF 1C44 1E3E 1E4E 20D2 212A
+213D 2140 2146 2149 214F 2152 2158 2161 2171 2177 2184 218A 2383 23F5 259F 25CC 2603 2647 2C03 2C16 2C5F 2C74 2E68
+2F02 2F13 2F37 2F88 2F9B 31A9 31CC 3201 3224 32B5 34FB 3536 3589 35A3 35B4 3624 3635 3678 368B 36BE 3725 39A8 39E0
+39F1 3A43 3A4B 3A66 3A8F 3AE2 3BF8 3C0C 3C0F 3C4E 3C85 3D2F 3EC8 3EDE 4089 4098 40B6 4119 4121 4199 419C 41AF 41B2
+41C2 41C5 433C 435D 4364 4382 438C 43E2 43EA 4418 441B 4431 4434 444E 4456 44DD 44E0 44E6 4541 4577 457A 45A9 45FF
+4613 4616 4619 4626 462D 4636 4657 465E 467D 46B9 46D8 46F5 470A 4719 4734 476B 4794 479C 47D3 47EA 4877 487A 4880
+4883 48FD 490C 4943 49ED 49FE 4A07 4A10 4A59 4ACF 4B34 4B51 4C2B 4C2E 4C34 4C37 4C85 4C88 4C90 4C93 4CFB 4D03 4D2F
+4D35 4D62 4D6B 4DC8 4DD2 4E1B 4E22 4F21 4F26 50AA 53A2 53AE 54B4 54D1 5500 5534 5555 55B2 55BB 55CE 55EA 560C 5637
+563A 5659 565C 572B 572E 5731 5789 578C 578F 593A 5975 5A32 5A95 5A98 5A9B 5AA6 5AA9 5AAC 5B9B 5BAA 5BDC 5BEB 5BFB
+5BFE 5C05 5C08 5C10 5CD6 5D13 5D1F 5D2B 5D37 5D43 5EA8 5EB5 5ED1 5F09 5F2B 5F50 5F62 5F73 5F82 5FE9 61FA 628A 62C9
+62D8 6374 637D 63A0 64B2 6569 659E 6618 6669 6680 670D 6749 6775 677E 681C 6893 68CB 6950 6ACA 6AD3 6C71 6CF6 6CFF
+6E3A 6E43 6FE7 6FF0 7122 71B0 722A 725A 729D 736A 7447 7457 758C 759A 75D7 75DD 75E6 75E9 766C 766F 7672 767D 76E1
+77D6 77DF 7D9D 7DA3 7DA9 7DAC 7DAF 7DB5 7DB8 7DBB 7DCF 7DE7 7DFA 7E0A 7E3C 7E4F 7EA2 7EAF 81CF 8241 8255 8269 8298
+82A3 82A6 82A9 82AC 82B2 82B5 82B8 82BB 82D1 82DB 82E5 82EF 831B 833D 834B 835D 83B6 83D1 8417 8488 8492 84AF 84BB
+84F3 84FF 850F 8531 853A 8543 854C 8558 8561 87DE 8944 89A2 89A8 89AE 8A53 8A56 8A60 8A63 8B67 8B6A 8B72 8B75 8CEE
+8D68 8DA1 8E41 8E5C 8EC7 8ED8 8F74 8F85 8F98 8F9B 8FA4 8FA7 907F 9088 9129 915A 9185 9188 918B 9195 9266 92F5 9323
+95C9 95E1 95F2 95F5 95FD 9600 9653 965A 9750 9753 97C4 9843 984D 9850 98D2 9920 99A5 9A9A 9D9D A0E7 A147 A34B A351
+A357 A35D A363 A369 A36F A375 A3A8 A3B4 A3C0 A3CC A3E6 A6E7 A6EA A710 A713 A71C A725 A72E A737 A77B A785 A8CC A8D6
+routine:
+0024 1CDB 1D81 26CB 2966 2995 2A56 2E1B 53CA 5700 575E 5B38 5F9A 5F9D 6046 61D0 61D3 61FD 6223 6245 6248 62F0 6314
+6338 63D6 64EC 66BD 6707 67C8 67E2 6899 68AD 6A25 6A35 6B53 6B6A 6BED 6BFD 6D91 6DA1 6F42 6F52 71FF 722F 74E2 753B
+754B 755B 8C9B 8D82 915D
+EXTRAS + 0x20:
+40D8
+message:
+0073 1788 2FC0 4F57 507C 87BC 87E9 881C 956B 95A2 9662 98DA
+
+[plain]
+# and those where it only looks like one (0040:001A is the BIOS's)
+2EBC 2EBF

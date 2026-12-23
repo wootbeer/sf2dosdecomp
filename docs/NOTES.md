@@ -18,7 +18,8 @@ call 0134h
 dw   message        ; offset in the error segment. The call does not return
 ```
 `tools/gen_asm.py` reads those, so the routines have their original names in `SF2.ASM`. They
-start with `_`. Names also show the source's modules, which the linker kept in order:
+start with `_`. Everything else in it has its name in the C, from `decomp/names.txt`; the records are in
+`decomp/records.inc`. Names also show the source's modules, which the linker kept in order:
 
 | From | Module | |
 |---|---|---|

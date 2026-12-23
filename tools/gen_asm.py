@@ -1,4 +1,4 @@
-"""Generate the first, mechanical NASM source of a game from its original executable.
+"""Generate the NASM source of a game from its original executable, with the names of decomp/names.txt.
 
   python3 tools/gen_asm.py sf2|sf2old [path/to/EXE]
 
@@ -61,8 +61,107 @@ def ends_flow(ins):
         (op == 0xFF and ((ins.bytes[1] >> 3) & 7) in (4, 5))
 
 
+class Names:
+    """decomp/names.txt: what everything is called. Its addresses are SF2.EXE's, moved here to where this build has them"""
+    def __init__(self, g):
+        self.g = g
+        self.routines = {}        # address -> (name, the C's name or None, C file, note)
+        self.variables = {}       # address in the data segment -> (size, name, note)
+        self.words = set()        # those that are tables of words
+        self.code_variables = {}  # the same in the code segment
+        self.record_at = {}       # variable -> its record
+        self.fields = {}          # instruction -> the record its address is in
+        self.pointers = {}        # instruction -> 'variable', 'routine' or 'message' if its number is the address of one, or
+                                  # what to write for it
+        self.plain = set()        # instructions whose number is only a number
+        section = key = None
+        for l in open(os.path.join(ROOT, 'decomp', 'names.txt')):
+            l = l.strip()
+            if not l or l[0] == '#':
+                continue
+            if l[0] == '[':
+                section, key = l[1:-1], None
+                continue
+            if l[-1] == ':':
+                key = l[:-1]
+                continue
+            if section in ('fields', 'pointers', 'plain'):
+                for a in l.split():
+                    a = self.code(int(a, 16))
+                    if a is None:
+                        continue
+                    if section == 'plain':
+                        self.plain.add(a)
+                    else:
+                        (self.fields if section == 'fields' else self.pointers)[a] = key
+                continue
+            a, *w = l.split(None, 3)
+            a = int(a, 16)
+            if section == 'routines':
+                a = self.code(a, True)
+                name, file, note = w[0], w[1] if len(w) > 1 else '', w[2] if len(w) > 2 else ''
+                name, _, ours = name.partition('=')
+                self.routines[a] = name, ours, file.replace('-', ''), note
+            elif section == 'records':
+                self.record_at[a + g.get('data_moved', 0)] = w[0]
+            elif section == 'variables':
+                a += g.get('data_moved', 0)
+                if w[0] == 'w':
+                    self.words.add(a)
+                self.variables[a] = 0 if w[0] == 'w' else int(w[0]), w[1], w[2] if len(w) > 2 else ''
+            elif section == 'code variables':
+                self.code_variables[self.code(a, True)] = int(w[0]), w[1], w[2] if len(w) > 2 else ''
+        self.sorted = sorted(self.variables)
+        self.records = {}         # record -> [(offset, field)]
+        for l in open(os.path.join(ROOT, 'decomp', 'records.inc')):
+            m = re.match(r'struc (\w+)(?:, (\w+))?', l)
+            f = re.match(r'(\.\w+)\s+res([bwd]) (\d+)', l)
+            if m:
+                record, at = m[1], int(m[2] or '0', 0)
+                self.records[record] = []
+            elif f:
+                self.records[record].append((at, f[1]))
+                at += {'b': 1, 'w': 2, 'd': 4}[f[2]] * int(f[3])
+            elif l.startswith('endstruc'):
+                self.records[record].append((at, None))
+        self.keys = {int(m[2], 16): m[1] for m in
+                     re.finditer(r'(SC_\w+)\s+equ (\w+)', open(os.path.join(ROOT, 'decomp', 'records.inc')).read())}
+
+    def code(self, a, start=False):
+        """where this build has the code at a, or None where it differs"""
+        for lo, hi, by in self.g.get('code_moved', [(0, 0x10000, 0)]):
+            if lo <= a < hi:
+                return a + by
+        assert not start, 'nowhere: %04X' % a
+
+    def field(self, record, at):
+        """Player.health for 14h. None if it is past the end"""
+        fields = self.records[record]
+        if not fields[0][0] <= at < fields[-1][0]:
+            return None
+        o, name = max((f for f in fields if f[1] and f[0] <= at), key=lambda f: f[0])
+        return '%s%s' % (record, name) + (' + %d' % (at - o) if at > o else '')
+
+    def variable(self, at):
+        """the variable at an address of the data segment, or its place in the one before"""
+        i = bisect.bisect(self.sorted, at) - 1
+        if i < 0:
+            return None
+        a = self.sorted[i]
+        size, name, _ = self.variables[a]
+        for r, record in self.record_at.items():
+            if r < at < r + self.records[record][-1][0]:
+                return '%s + %s' % (self.variables[r][1], self.field(record, at - r))
+        if at == a:
+            return name
+        if name == 'key_state' and at - a in self.keys:
+            return 'key_state + ' + self.keys[at - a]
+        return '%s + %s' % (name, at - a if at - a < 10 else '0x%X' % (at - a)) if not size or at < a + size else None
+
+
 class Gen:
     def __init__(self, g, u):
+        self.names = Names(g)
         self.g, self.u, self.image = g, u, u.image
         self.segs = [Seg(*s) for s in g['segments']]
         for prev, s in zip(self.segs, self.segs[1:]):
@@ -82,6 +181,7 @@ class Gen:
             if name == 'code':
                 self.data.update(range(off, off + n * step))
         self.force_db = set()     # linear addresses of instructions written as bytes
+        self.numbers = set()      # and of those a name does not suit: they keep their number
 
     def load_names(self, path):
         """The resources' names, from INDEX.SF2, for the comments: resource n is index FFFFh - n."""
@@ -132,27 +232,48 @@ class Gen:
                 a += ins.size
 
     def name_labels(self):
+        """Routines, variables and tables have names. A place only jumped to is named after what it is for, and goes
+        with the routine it is in: .loop is jumped back to, .done leaves, .next is any other"""
+        code, data = self.segs[0].start, next(s for s in self.segs if s.name == 'data').start
+        names = self.names
+        real = {code + a: n[0] for a, n in names.routines.items() if n[0][0] != '.'}
+        real.update({code + a: v[1] for a, v in names.code_variables.items() if v[1][0] != '.'})
+        for a in names.variables:
+            self.labels[data + a] = names.variables[a][1]
+        dotted = {code + a: v[0] for a, v in names.routines.items() if v[0][0] == '.'}
+        dotted.update({code + a: v[1] for a, v in names.code_variables.items() if v[1][0] == '.'})
+        for a in list(real) + list(dotted):
+            self.labels[a] = None
+        owners = sorted(real)
+        back = {seg.start + (t & 0xFFFF) for a, ins in self.code.items() for seg in (self.seg_of(a),)
+                for kind, t in (branch_info(ins),) if kind in ('jmp', 'jcc') and seg.start + (t & 0xFFFF) <= a}
+        inside = {}               # routine -> kind -> places
+        self.owner = {}
         for a in sorted(self.labels):
-            s = self.seg_of(a)
-            off = a - s.start
-            pre = 'sub' if a in self.calls else 'loc'
-            if a not in self.code and not any(a in self.tables for _ in [0]):
-                pre = 'data' if a not in self.code else pre
-            self.labels[a] = '%s_%s%04X' % (pre, s.name + '_' if len(self.segs) > 1 else '', off)
-        for sn, o in self.g['entries'][:1]:
-            self.labels[[x for x in self.segs if x.name == sn][0].start + o] = 'start'
-        # A routine that can stop with an error is named by its own message: "_resLoad: Nil ID."
-        # Those are the original source's names (they start with _).
-        starts = sorted(self.calls)
-        taken = set()
-        for m in sorted(self.messages):
-            name = re.match(r'(_\w+):', self.message(m)[1])
-            if name and name[1] not in taken:
-                taken.add(name[1])
-                self.labels[starts[bisect.bisect(starts, m) - 1]] = name[1]
-        self.labels[self.g['fatal']] = 'fatal'
-        for a, n in self.g.get('names', {}).items():
-            self.labels[a] = n
+            if a in real:
+                self.labels[a] = real[a]
+            elif self.labels[a] is None:
+                if self.seg_of(a).start != code:
+                    self.labels[a] = '%s_%04X' % (self.seg_of(a).name, a - self.seg_of(a).start)
+                    continue
+                self.owner[a] = real[owners[bisect.bisect(owners, a) - 1]]
+                kind = dotted[a][1:] if a in dotted else 'loop' if a in back else 'done' if self.leaves(a) else 'next'
+                inside.setdefault(self.owner[a], {}).setdefault(kind, []).append(a)
+        for places in inside.values():
+            for kind, at in places.items():
+                for k, a in enumerate(at):
+                    self.labels[a] = '.%s%s' % (kind, k + 1 if len(at) > 1 else '')
+
+    def leaves(self, a):
+        """from there it only restores registers and returns"""
+        while a in self.code:
+            ins = self.code[a]
+            if ins.mnemonic in ('ret', 'retf', 'iret'):
+                return True
+            if ins.mnemonic not in ('pop', 'popf', 'popaw', 'clc', 'stc', 'sti'):
+                return False
+            a += ins.size
+        return False
 
     def find_tables(self):
         """The word tables of routines listed in games.py ('tables')."""
@@ -188,8 +309,71 @@ class Gen:
                 raise SystemExit('not code: %04X' % gap)
 
     # ---------- output ----------
-    def lab(self, lin):
-        return self.labels.get(lin)
+    def lab(self, lin, near=None):
+        """the label at lin, as the code at `near` has to write it"""
+        l = self.labels.get(lin)
+        if l and l[0] == '.' and self.owner[lin] != near:
+            return self.owner[lin] + l
+        return l
+
+    def named(self, ins, seg, txt):
+        """its text with names for the numbers that are addresses"""
+        a, b, i, names = ins.address, ins.bytes, 0, self.names
+        if seg is not self.segs[0] or seg.start + a in self.numbers:
+            return txt
+        prefix = None
+        while b[i] in PREFIX:
+            prefix = PREFIX[b[i]] if b[i] in (0x26, 0x2E, 0x36, 0x3E) else prefix
+            i += 1
+        op = b[i]
+        m = re.search(r'\[(?:[cdes]s:)?(?:(?:word|byte) )?([^\]]*)\]', txt)
+        if m and a not in names.plain and prefix in (None, 'ds', 'cs'):
+            disp = size = None
+            if op in (0xA0, 0xA1, 0xA2, 0xA3):
+                disp, size = struct.unpack_from('<H', b, i + 1)[0], 0
+            elif b[i + 1] >> 6 == 0 and b[i + 1] & 7 == 6:
+                disp, size = struct.unpack_from('<H', b, i + 2)[0], 0
+            elif b[i + 1] >> 6 == 1:
+                disp, size = b[i + 2], 1
+            elif b[i + 1] >> 6 == 2:
+                disp, size = struct.unpack_from('<H', b, i + 2)[0], 2
+            new = None
+            if size == 1 and disp < 0x80 and disp and prefix != 'cs':
+                if a in names.fields:
+                    new = names.field(names.fields[a], disp)
+                    if not new and names.fields[a] in ('Shot', 'Fighter', 'Star'):
+                        new = names.field('Object', disp)
+            elif size in (0, 2) and prefix == 'cs':
+                for v, (n, name, _) in names.code_variables.items():
+                    if v == disp and name[0] == '.':
+                        new = self.lab(v, self.now)
+                    elif v <= disp < v + max(n, 1) or name == 'dump_words' and v <= disp < 0x4E6:
+                        new = name + (' + %d' % (disp - v) if disp > v else '')
+                data = next(x.start for x in self.segs if x.name == 'data')
+                if disp in names.routines:
+                    new = names.routines[disp][0]
+                elif disp >= data:       # a variable, by way of the wrong segment
+                    new = '%s + SEG_DATA * 16' % names.variable(disp - data)
+                elif not new:           # a number inside an instruction, that is filled in
+                    at = next((x for x in range(disp - 1, disp - 6, -1) if x in self.code), None)
+                    if at in self.labels and at + self.code[at].size > disp:
+                        new = '%s + %d' % (self.lab(at, self.now), disp - at)
+            elif size in (0, 2):
+                new = names.variable(disp)
+            if new:
+                inside = re.sub(r'(^|\+ |- )(0x[0-9a-f]+|\d+)$', lambda x: (x[1] if x[1] != '- ' else '+ ') + new, m[1])
+                txt = txt[:m.start(1)] + inside + txt[m.end(1):]
+        kind = names.pointers.get(a)
+        m = re.search(r'(, (?:word |byte )?)(0x[0-9a-f]+)$', txt)
+        if kind and m:
+            v = int(m[2], 16)
+            if kind == 'message':
+                return '  ; '.join(x for x in (txt, self.message_text(v)) if x and x.isascii() and x.isprintable())
+            new = names.variable(v) if kind == 'variable' else kind if kind != 'routine' else \
+                self.lab(seg.start + v, self.now)
+            if new:
+                txt = txt[:m.start(2)] + new
+        return txt
 
     def operand_text(self, ins, seg):
         b = ins.bytes
@@ -203,7 +387,7 @@ class Gen:
         kind, t = branch_info(ins)
         if kind in ('jmp', 'jcc', 'call') and not prefixes:
             tl = seg.start + (t & 0xFFFF)
-            tgt = self.lab(tl) or '0x%04X' % (t & 0xFFFF)
+            tgt = self.lab(tl, self.now) or '0x%04X' % (t & 0xFFFF)
             m = JCC.get(m, m)
             if op == 0xEB:
                 return 'jmp short %s' % tgt
@@ -217,7 +401,10 @@ class Gen:
             ts = [x for x in self.segs if x.para == s]
             lt = self.lab(ts[0].start + o) if ts else None
             segtxt = self.segname(s) if (a + 3) in self.reloc_sites else '0x%04X' % s
-            return '%s %s:%s' % ('call' if kind == 'farcall' else 'jmp', segtxt, lt or '0x%04X' % o)
+            data = next(x.start for x in self.segs if x.name == 'data')
+            v = self.names.variables.get(s * 16 + o - data)
+            return '%s %s:%s' % ('call' if kind == 'farcall' else 'jmp', segtxt, lt or '0x%04X' % o) + \
+                ('  ; ' + v[1] if v else '')
         # reg,reg in the MASM direction
         if (op & 0xFE) in RR_OPS and len(b) == i + 2 and b[i + 1] >> 6 == 3 and not prefixes:
             regs = REG16 if op & 1 else REG8
@@ -276,12 +463,28 @@ class Gen:
                 return 'SEG_' + s.name.upper()
         return '0x%04X' % para
 
+    def heading(self, a, l):
+        """a label, with its address and what it is"""
+        s = self.seg_of(a)
+        note = ''
+        if s.name == 'code' and a - s.start in self.names.routines:
+            _, ours, file, note = self.names.routines[a - s.start]
+            note = ': '.join(x for x in (file, ours) if x) + (', ' if file and note else '') + note
+        elif s.name in ('code', 'data'):
+            v = (self.names.variables if s.name == 'data' else self.names.code_variables).get(a - s.start)
+            note = v[2] if v else ''
+        if l[0] == '.' and not note:
+            return l + ':'
+        return ('%-31s ; %04X  %s' % (l + ':', a - s.start, note)).rstrip()
+
     def emit(self, path):
         out = []
+        self.now = None           # the routine being written
         self.line_addr = {}
+        self.has_name = set()
         g = self.g
         out.append('; %s\n; Generated by tools/gen_asm.py from your copy of the game. Never committed.\n' % g['title'])
-        out.append('%include "masm.inc"\n')
+        out.append('%include "masm.inc"\n%include "records.inc"\n')
         for s in self.segs:
             out.append('SEG_%s equ 0x%04X' % (s.name.upper(), s.para))
         out.append('')
@@ -292,14 +495,18 @@ class Gen:
             out.append('%%define CURSEG SEG_%s\n' % s.name.upper())
             a = s.first
             while a < s.end:
-                l = self.lab(a)
+                l = self.labels.get(a)
                 if l:
-                    if a in self.calls and a in self.code:
+                    if l[0] != '.' and s.name == 'code':
+                        self.now = l
                         out.append('')
-                    out.append('%s:' % l)
+                    out.append(self.heading(a, self.lab(a, self.now)))
                 if a in self.code and a not in self.force_db:
                     ins = self.code[a]
                     txt = self.operand_text(ins, s)
+                    raw = txt
+                    if txt is not None:
+                        txt = self.named(ins, s, txt)
                     rel = [r for r in range(a, a + ins.size) if r in self.reloc_sites]
                     if txt is not None and rel:
                         # relocated words in operands: name the segment
@@ -313,6 +520,8 @@ class Gen:
                                     txt = None
                     if txt is None:
                         txt = 'db ' + ', '.join('0x%02X' % x for x in ins.bytes) + '  ; ' + ins.mnemonic + ' ' + ins.op_str
+                    if txt != raw:
+                        self.has_name.add(a)
                     m = re.match(r'mov \w\w, 0x(f[1-3][0-9a-f]{2})$', txt)
                     if m and 0xFFFF - int(m[1], 16) < len(self.resources):
                         txt += '  ; ' + self.resources[0xFFFF - int(m[1], 16)]
@@ -350,7 +559,19 @@ class Gen:
                         and e not in self.messages \
                         and e not in self.tables:
                     e += 1
-                out.extend(self.data_lines(a, e))
+                v = self.names.variables.get(a - s.start) if s.name == 'data' else None
+                if v and v[0] in (2, 4) and e - a >= v[0]:
+                    out.append('        d%s 0x%0*X' % ('w' if v[0] == 2 else 'd', v[0] * 2,
+                                                      int.from_bytes(self.image[a:a + v[0]], 'little')))
+                    a += v[0]
+                if v and a - s.start in self.names.words:
+                    n = (e - a) // 2
+                    w = struct.unpack_from('<%dH' % n, self.image, a)
+                    for k in range(0, n, 8):
+                        out.append('        dw ' + ', '.join('0x%04X' % x for x in w[k:k + 8]))
+                    a += 2 * n
+                if a < e:
+                    out.extend(self.data_lines(a, e))
                 a = e
         out.append('\nsection relocs follows=%s align=1 vstart=0' % self.segs[-1].name)
         out.append('        RELOC_TABLE\n')
@@ -366,8 +587,11 @@ class Gen:
     def message(self, a):
         """(offset, text) of the message word at a"""
         off = struct.unpack_from('<H', self.image, a)[0]
+        return off, self.message_text(off)
+
+    def message_text(self, off):
         t = next(s for s in self.segs if s.name == 'errors').start + off
-        return off, self.image[t:self.image.index(b'$', t)].decode('ascii', 'replace').strip().replace('\r\n', ' ')
+        return self.image[t:self.image.index(b'$', t)].decode('ascii', 'replace').strip().replace('\r\n', ' ')
 
     def data_lines(self, a, e):
         d = self.image[a:e]
@@ -443,6 +667,9 @@ def main():
             bad = [gen.line_addr[l] for l in img if l in gen.line_addr]
             if not bad:
                 raise SystemExit('error outside instructions: %s' % img[:5])
+            if any(a in gen.has_name and a not in gen.numbers for a in bad):
+                gen.numbers.update(a for a in bad if a in gen.has_name)
+                continue
             for a in bad:
                 print('  pass %d: %s %s -> bytes (nasm error)' % (it + 1, gen.code[a].mnemonic, gen.code[a].op_str))
             gen.force_db.update(bad)
@@ -457,6 +684,10 @@ def main():
             bad = min(len(body), len(u.image)) - 1
         # write the instruction at (or before) the first difference as bytes
         cand = max(a for a in gen.code if a <= bad)
+        if cand in gen.has_name and cand not in gen.numbers:
+            print('  pass %d: %X differs with a name, %s %s' % (it + 1, bad, gen.code[cand].mnemonic, gen.code[cand].op_str))
+            gen.numbers.add(cand)
+            continue
         if cand in gen.force_db:
             raise SystemExit('cannot match at %X' % bad)
         print('  pass %d: %X differs, %s %s -> bytes' % (it + 1, bad, gen.code[cand].mnemonic, gen.code[cand].op_str))
