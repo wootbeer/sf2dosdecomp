@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, CRT looks, colours, hit flash and hit stop, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, CRT looks, colours, hit flash and hit stop, your own music and pictures, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
 - **Online:** V.S. battles for two, straight from one PC to the other, with chat. New, and not yet tried over the internet.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
@@ -104,6 +104,7 @@ Or from the command line: `sf2 --host`, and `sf2 --join 203.0.113.5`.
 | Shake | The picture shakes at hard hits |
 | Hit flash | Who is hit lights up white for a moment |
 | Hit stop | At a hit the fighters stand still for 1 to 3 tenths of a second, as in the arcade. The harder the hit, the longer |
+| My pictures | Your own fighters, stages and colours, below |
 | Music, effects | How loud |
 | Effects together | A Sound Blaster effect does not cut off the one before |
 | Reverb | The echo of a room or a hall |
@@ -150,7 +151,9 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 
 ### My Music
 Put `.ogg`, `.mp3` or `.wav` files in a folder called `music`, next to the program or next to the options, and turn
-"My Music" on. Each plays again and again. Where there is no file, the game's own music plays. Not on Android yet.
+"My Music" on. Each plays again and again. Where there is no file, the game's own music plays.
+
+On Android, hold the app's icon and choose "Add music and pictures", then a folder or a zip with the files.
 
 | | |
 |---|---|
@@ -160,6 +163,25 @@ Put `.ogg`, `.mp3` or `.wav` files in a folder called `music`, next to the progr
 | `fight` | Any other fight |
 | `title`, `ending` | The title and the menus, and the ending |
 | `music1`, `music2` | Two songs that are only in the options' music test |
+
+### My Pictures
+Put `.png` files in a folder called `pictures`, next to the program or next to the options, and turn "My Pictures" on, under
+Picture. To begin, get the game's own as PNG files, which needs Python 3:
+```
+python3 tools/sf2res.py png
+```
+They are in `extracted/png/`. Change what you like, and copy only those into `pictures`, with the same names and sizes.
+
+| | |
+|---|---|
+| `sprRYUTT001.png` and so on | Sprites: `T` is the top half of a fighter and `B` the bottom one. They have the 16 colours of their palette, the first clear. Other colours become the nearest |
+| `stageJAP1.png` and so on | Stages, 640 x 232. New colours are fine: about 140 in all, and more become the nearest |
+| `palRYUTT001.png`, `palRYUTT002.png` and so on | Palettes, a pixel for each colour: these are the fighters' for player 1 and player 2 |
+
+- Turn it off and on to read the files again. A stage in the middle of a fight gets its new palette in the next fight.
+- They change only what you see. Online they are off.
+- On Android, add them as the music.
+- Share only what you drew yourself: the game's own pictures are Capcom's.
 
 ### Cheats
 They work at once, also in the middle of a fight. High scores count as usual.

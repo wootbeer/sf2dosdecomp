@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/add">
+        <intent android:action="com.wootbeer.sf2dosdecomp.ADD" android:targetPackage="com.wootbeer.sf2dosdecomp" android:targetClass="com.wootbeer.sf2dosdecomp.StartActivity" />
+    </shortcut>
+</shortcuts>

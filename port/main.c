@@ -10,6 +10,7 @@
 #include "extras.h"
 #include "midi.h"
 #include "net.h"
+#include "pictures.h"
 #include "router.h"
 #include "smooth.h"
 #include "rewind.h"
@@ -42,6 +43,7 @@ static SDL_AudioDeviceID audio;
 static char *save_dir;
 static jmp_buf done;
 enum { RUN, QUIT, EXITED, GO_ON, SESSION, ALONE };      /* why it was jumped to */
+static const char *game;                         /* the folder with its files */
 static int online;                              /* this is a game that two PCs play */
 
 static void stop(const char *text)
@@ -108,13 +110,16 @@ static void find_soundfont(void)
     SDL_free(base);
 }
 
-/* the player's own music: a folder called music in the same places */
-static void find_tracks(void)
+/* the player's own music and pictures: folders called music and pictures in the same places */
+static void find_own(void)
 {
     char path[1024];
     char *base = SDL_GetBasePath();
     const char *const in[] = { base, "", save_dir };
-    for (int i = 0; i < 3; i++) if (in[i]) { snprintf(path, sizeof path, "%smusic/", in[i]); tracks_folder(path); }
+    for (int i = 0; i < 3; i++) if (in[i]) {
+        snprintf(path, sizeof path, "%smusic/", in[i]); tracks_folder(path);
+        snprintf(path, sizeof path, "%spictures/", in[i]); pictures_folder(path);
+    }
     SDL_free(base);
 }
 
@@ -566,6 +571,16 @@ static void take_events(void)
 /* the extras that change how the game plays */
 static void rules(void)
 {
+    static int own;
+    const int wanted = extras.pictures && !online;      /* they are in the PC's memory, which is compared */
+    if (wanted != own) {
+        own = wanted;
+        const int n = pictures_on(wanted, game);
+        smooth_art_again();
+        static char s[32];
+        if (n) snprintf(s, sizeof s, "%d PICTURE%s OF YOURS", n, n == 1 ? "" : "S"); else snprintf(s, sizeof s, "NO PICTURES FOUND");
+        if (wanted) { menu_say(s); pic.again = 1; }
+    }
     if (online) {
         const NetRules r = net_rules();
         six.on = r.six;
@@ -916,7 +931,6 @@ static void on_frame(void)
 }
 
 /* ---- the start ---- */
-static const char *game;
 
 /* the PC, from the beginning. For two PCs, both are the same: with nothing of what a player has saved */
 static void power_on(void)
@@ -1028,9 +1042,9 @@ int main(int argc, char **argv)
     menu_asks = ask;
     if (to_join) snprintf(join_address, NET_ADDRESS, "%s", to_join);
     eng_dos_print = print;
+    find_own();
     power_on();
     find_soundfont();
-    find_tracks();
     audio_begin();
     smooth_begin();
     rewind_picture = keep_picture;

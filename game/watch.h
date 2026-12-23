@@ -19,5 +19,8 @@ enum {
     WATCH_SHOW                          /* the picture is shown */
 };
 extern void (*game_watch)(int what, const uint16_t *v);         /* v: a, b, c and so on */
+/* an extra: the player's own pictures (port/pictures.c). NULL in the rig. Each gives what to use in place of a resource, or NULL.
+ * game_own: `size` bytes, as many as it has. game_own_sprite: a byte for each pixel, 0 to 15 */
+extern const uint8_t *(*game_own)(uint16_t res, uint32_t *size), *(*game_own_sprite)(uint16_t res);
 #define WATCH(what, ...) do { if (game_watch) game_watch(what, (const uint16_t[8]){ __VA_ARGS__ }); } while (0)
 #endif

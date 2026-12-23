@@ -38,6 +38,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "COLOURS", "colours", &extras.colours, 6, 0, 1, colours },
     { "HIT FLASH", "flash", &extras.flash, 1, 0, 1 },
     { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
+    { "MY PICTURES", "pictures", &extras.pictures, 1, 0, 1 },
     /* the page for the sound */
     { "MUSIC", "music", &extras.music, 10, 0, 1 },
     { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
@@ -53,7 +54,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "HEALTH KEYS", "healthkeys", &extras.health_keys, 1, 0, 1 },
 };
 #define ALL_ITEMS ((int)(sizeof items / sizeof *items))
-enum { CHEATS = 6, LOOKS = 8, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
+enum { CHEATS = 6, LOOKS = 9, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
 enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 

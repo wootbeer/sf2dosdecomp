@@ -69,9 +69,11 @@ static int strip(uint16_t res, int x, int y, int high)
 {
     const uint16_t e = (uint16_t)~res * 11, seg = M16(res_table, e);
     if ((int16_t)res >= 0 || !(M8(res_table, e + 10) & 4)) return 0;    /* it is not there now */
+    uint32_t size;
+    const uint8_t *const own = game_own ? game_own(res, &size) : NULL;
     for (int i = 0; i < high * STRIP_WIDE; i++) {
         const uint32_t far = (uint32_t)(seg - 0xA000) * 128 + i;
-        art[y + i / STRIP_WIDE][x + i % STRIP_WIDE] = seg < 0xA000 ? M8(seg, i) : eng_ext_read((has_xms == 0xFF ? EXT_XMS : EXT_EMS) + (far >> 14), far & 0x3FFF);
+        art[y + i / STRIP_WIDE][x + i % STRIP_WIDE] = own ? own[i] : seg < 0xA000 ? M8(seg, i) : eng_ext_read((has_xms == 0xFF ? EXT_XMS : EXT_EMS) + (far >> 14), far & 0x3FFF);
     }
     return 1;
 }
@@ -89,6 +91,15 @@ static int has_art(int which)
     art_of = which;
     return 1;
 }
+
+/* the game lets go of the stage when a fight is left */
+static int is_loaded(int which)
+{
+    const uint16_t res = V16(V16(0x2646 + which) + 4);
+    return which >= FIGHTS || ((int16_t)res < 0 && M8(res_table, (uint16_t)~res * 11 + 10) & 4);
+}
+
+void smooth_art_again(void) { art_of = -1; }
 
 /* a shot goes on when it leaves the game's screen, as a wide one still shows it */
 static void shots_go_on(void)
@@ -126,7 +137,8 @@ static void show(void)
         for (int i = 0; i < W * H; i++) if (out[i] != M8(screen_buf, i)) { smooth_wrong++; break; }
         out_wide = kept_wide = 0;
         memcpy(flat, out, sizeof flat);
-    } else if (now->whole) {
+    } else if (now->whole && !is_loaded(now->where)) now->whole = out_wide = kept_wide = 0;      /* the title, after Esc */
+    else if (now->whole) {
         for (int i = 0; i < W * H; i++) flat[i] = over_set[i] ? over[i] : base[i];
         for (int i = 0; i < W * H; i++) if (flat[i] != M8(screen_buf, i)) { now->whole = 0; break; }
         out_wide = kept_wide = 0;

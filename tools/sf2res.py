@@ -5,7 +5,8 @@
   python3 tools/sf2res.py png     [--dir GAMEFILES] [--out extracted] [PREFIX...]
   python3 tools/sf2res.py check   [--dir GAMEFILES]
 
-png writes the sprites and the stages as pictures (sprites with colour 0 clear), in png/.
+png writes the sprites, the stages and the palettes as pictures (sprites with colour 0 clear), in png/. Changed ones
+can be used in the port: see My Pictures in README.md.
 
 INDEX.SF2 names every resource and says where it is. The format is in docs/FORMATS.md.
 """
@@ -165,6 +166,13 @@ def pictures(r, pick, out):
             w, h, px = sprite(r.load(e))
             if w and h:
                 write_png(os.path.join(out, e.name + '.png'), w, h, px, r.sprite_palette(e.name), clear=0)
+                done += 1
+        elif e.name.startswith('pal'):
+            colours = rgb(r.load(e))
+            n = len(colours) // 3
+            if n * 3 == len(colours) and 0 < n <= 256:          # in rows of 16
+                w = 16 if n % 16 == 0 else n
+                write_png(os.path.join(out, e.name + '.png'), w, n // w, bytes(range(n)), colours)
                 done += 1
     print('%d pictures in %s' % (done, out))
 

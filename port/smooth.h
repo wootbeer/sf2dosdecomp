@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 int smooth_is_narrow(void);             /* the stage is no wider than the game's screen */
+void smooth_art_again(void);            /* the stages look different now */
 void smooth_begin(void);                /* watch what the game draws */
 extern int game_typing;                 /* it waits for a name or an answer to be typed */
 /* 200 rows in the game's colours: what to show at this display frame. glide: with motion in between. wide: the most

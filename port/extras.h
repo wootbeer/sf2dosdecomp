@@ -16,6 +16,7 @@ typedef struct {
     int flash, stop;                    /* who is hit lights up, and all stand still for a moment */
     int rumble, shake;                  /* hits are felt in the gamepad, and hard ones shake the picture */
     int music, effects;                 /* loudness, 0 to 10 */
+    int pictures;                       /* the player's own: pictures.h */
     int wide;                           /* a wide screen shows more of the stage */
     int many, reverb, tracks;           /* effects do not cut each other off, an echo, and the player's own music: audio.h */
     int never_hurt, one_hit, opponent, credits, same, health_keys;      /* cheats: game/cheat.h */

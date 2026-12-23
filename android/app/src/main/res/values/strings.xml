@@ -8,4 +8,11 @@
     <string name="missing">Not found there: %s</string>
     <string name="other">That SF2.EXE is another version of the game, which this does not know.</string>
     <string name="failed">It could not be read: %s</string>
+    <string name="own">Add your own music and pictures: a folder or a zip with files named as the README says. Then turn them on in the extras, under Sound and Picture.</string>
+    <string name="add">Add music and pictures</string>
+    <string name="added">%d files added.</string>
+    <string name="none">There are none with the right names.</string>
+    <string name="remove">Remove those added</string>
+    <string name="removed">Removed.</string>
+    <string name="play">Play</string>
 </resources>

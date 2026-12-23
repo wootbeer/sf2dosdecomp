@@ -186,6 +186,8 @@ void obj_unpack(uint16_t sprite, uint16_t to, uint8_t first_colour, uint16_t *wi
         pairs -= n;
     } while (pairs);
     res_close(sprite);
+    const uint8_t *own = game_own_sprite ? game_own_sprite(sprite) : 0;
+    if (own) for (int i = 0; i < *wide * *high; i++) SET8(to, i, own[i] ? own[i] + first_colour : 0);
 }
 
 /* turn a picture left to right */

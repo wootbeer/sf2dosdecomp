@@ -16,30 +16,38 @@ import java.io.InputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Starts the game, once its files have been chosen */
+/** Starts the game, once its files have been chosen. From the shortcut of its icon it takes the player's own music and pictures */
 public class StartActivity extends Activity {
     private static final int FOLDER = 1, ZIP = 2;
+    private static final String ADD = "com.wootbeer.sf2dosdecomp.ADD";
     private GameFiles files;
     private TextView said;
-    private Button folder, zip;
+    private Button folder, zip, remove;
+    private boolean adding;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         files = new GameFiles(getFilesDir());
-        if (files.there()) { play(); return; }
+        adding = files.there() && ADD.equals(getIntent().getAction());
+        if (files.there() && !adding) { play(); return; }
         final int gap = (int) (24 * getResources().getDisplayMetrics().density);
         final LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         l.setGravity(Gravity.CENTER);
         l.setPadding(gap * 2, gap, gap * 2, gap);
         said = new TextView(this);
-        said.setText(R.string.need);
+        said.setText(adding ? R.string.own : R.string.need);
         said.setTextSize(18);
         said.setGravity(Gravity.CENTER);
         said.setPadding(0, 0, 0, gap);
         l.addView(said);
         folder = button(l, R.string.folder, new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), FOLDER);
         zip = button(l, R.string.zip, new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), ZIP);
+        if (adding) {
+            remove = button(l, R.string.remove, null, 0);
+            remove.setOnClickListener(v -> { files.removeOwn(); say(getString(R.string.removed)); });
+            button(l, R.string.play, null, 0).setOnClickListener(v -> play());
+        }
         setContentView(l);
         folder.requestFocus();
     }
@@ -60,21 +68,22 @@ public class StartActivity extends Activity {
         finish();
     }
 
-    private void say(String s) { said.setText(s); folder.setEnabled(true); zip.setEnabled(true); }
+    private void say(String s) { said.setText(s); folder.setEnabled(true); zip.setEnabled(true); if (remove != null) remove.setEnabled(true); }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
         said.setText(R.string.copying);
-        folder.setEnabled(false); zip.setEnabled(false);
+        folder.setEnabled(false); zip.setEnabled(false); if (remove != null) remove.setEnabled(false);
         new Thread(() -> {
             String s;
             try {
-                files.begin();
+                files.own = 0;
+                if (!adding) files.begin();
                 if (code == ZIP) fromZip(uri); else fromFolder(uri, DocumentsContract.getTreeDocumentId(uri), 0);
-                final String missing = files.end();
-                s = missing == null ? null : missing.isEmpty() ? getString(R.string.other) : getString(R.string.missing, missing);
+                final String missing = adding ? null : files.end();
+                s = adding ? getString(files.own == 0 ? R.string.none : R.string.added, files.own) : missing == null ? null : missing.isEmpty() ? getString(R.string.other) : getString(R.string.missing, missing);
             } catch (Exception e) { s = getString(R.string.failed, e.getMessage()); }
             final String done = s;
             runOnUiThread(() -> { if (isDestroyed()) return; if (done == null) play(); else say(done); });
@@ -85,7 +94,8 @@ public class StartActivity extends Activity {
         try (InputStream in = getContentResolver().openInputStream(uri); ZipInputStream z = new ZipInputStream(in)) {
             for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
                 final String known = e.isDirectory() ? null : GameFiles.known(e.getName());
-                if (known != null) files.add(known, z);
+                final String own = e.isDirectory() ? null : GameFiles.own(e.getName());
+                if (known != null && !adding) files.add(known, z); else if (own != null) files.addOwn(own, z);
             }
         }
     }
@@ -101,8 +111,9 @@ public class StartActivity extends Activity {
                     continue;
                 }
                 final String known = GameFiles.known(c.getString(1));
-                if (known == null) continue;
-                try (InputStream in = r.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))) { files.add(known, in); }
+                final String own = GameFiles.own(c.getString(1));
+                if ((known == null || adding) && own == null) continue;
+                try (InputStream in = r.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0)))) { if (own != null) files.addOwn(own, in); else files.add(known, in); }
             }
         }
     }

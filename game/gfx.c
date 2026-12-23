@@ -6,6 +6,7 @@
 #include "watch.h"
 
 void (*game_watch)(int what, const uint16_t *v);
+const uint8_t *(*game_own)(uint16_t res, uint32_t *size), *(*game_own_sprite)(uint16_t res);
 
 #define WIDTH 320
 #define HEIGHT 200

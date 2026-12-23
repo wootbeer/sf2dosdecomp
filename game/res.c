@@ -3,6 +3,7 @@
  * INDEX.SF2. Those above 0 are none, and nothing is done */
 #include "memory.h"
 #include "lib_own.h"
+#include "watch.h"
 
 #define file_now V16(0x19C0)            /* a handle */
 
@@ -116,7 +117,11 @@ uint16_t res_open(uint16_t res)
     if (e_flags(e) & RES_IS_OPEN) fatal(0x38FF);        /* Resource already open */
     res_load(res);
     set_e_flags(e, e_flags(e) | RES_IS_OPEN);
-    return mem_lock(e_seg(e));
+    const uint16_t seg = mem_lock(e_seg(e));
+    uint32_t size;
+    const uint8_t *own = game_own ? game_own(res, &size) : 0;
+    if (own) for (uint32_t i = 0; i < size; i++) SET8(seg, i, own[i]);
+    return seg;
 }
 
 void res_close(uint16_t res)
