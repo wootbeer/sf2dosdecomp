@@ -526,7 +526,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--host")) ask = ASK_HOST;
         else if (!strcmp(argv[i], "--join") && i + 1 < argc) { ask = ASK_JOIN; to_join = argv[++i]; }
         else if (argv[i][0] != '-' && !asked) asked = argv[i];
-        else { fprintf(stderr, "usage: sf2 [FOLDER] [--full] [--host | --join ADDRESS]\n"); return 2; }
+        else { fprintf(stderr, "usage: sf2dosdecomp [FOLDER] [--full] [--host | --join ADDRESS]\n"); return 2; }
     }
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {

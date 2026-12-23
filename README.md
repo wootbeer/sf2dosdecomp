@@ -25,8 +25,8 @@ Three branches are kept without any extras, and are not to be changed:
   assembly that builds the exact bytes.
 
 ## Playing
-Put `sf2` (`sf2.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
-It takes another folder too: `sf2 path/to/game`.
+Put `sf2dosdecomp` (`sf2dosdecomp.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
+It takes another folder too: `sf2dosdecomp path/to/game`.
 
 | | Player 1 | Player 2 | Gamepads |
 |---|---|---|---|
@@ -49,18 +49,18 @@ The game has a second version of its music, for the Roland MT-32. In Option Mode
 bottom left, then "Roland and SoundBlaster": Roland music with the Sound Blaster's voices. "Roland" alone has
 its own effects, and as on the original card plays music or effects, not both.
 
-It is played with a SoundFont, `soundfont.sf2` next to `sf2`. The packages have GeneralUser GS; any other
+It is played with a SoundFont, `soundfont.sf2` next to `sf2dosdecomp`. The packages have GeneralUser GS; any other
 General MIDI one can take its place. It is not an exact MT-32: each of its instruments is played by the
 nearest in the SoundFont.
 
 **An exact MT-32** needs the two ROMs of your own one: the control ROM (64 KB) and the PCM ROM (512 KB), whole or in two
-halves. Put them in a folder called `mt32`, next to `sf2` or next to the options. Their names do not matter, as they
+halves. Put them in a folder called `mt32`, next to `sf2dosdecomp` or next to the options. Their names do not matter, as they
 are known by their contents. "Exact MT-32" then shows with the first notes. A CM-32L's work too. If they are not right, the SoundFont
 plays.
 
 ### Steam Deck
-1. In Desktop Mode, unpack `sf2-linux.tar.gz` and put your game files in its `gamefiles` folder.
-2. In Steam: Games, Add a Non-Steam Game, and browse to `sf2`.
+1. In Desktop Mode, unpack `sf2dosdecomp-linux.tar.gz` and put your game files in its `gamefiles` folder.
+2. In Steam: Games, Add a Non-Steam Game, and browse to `sf2dosdecomp`.
 
 It starts in full screen, and the Deck's controls are those of a gamepad. The extra Whole Pixels fills its
 screen exactly.
@@ -80,7 +80,7 @@ tells the other the address. Both need the same version of the port and the same
 2. The other types or pastes that address (Ctrl+V) there, and picks "Join That Address". It is remembered.
 3. Both games begin anew at the choice of fighters. The host is player 1.
 
-Or from the command line: `sf2 --host`, and `sf2 --join 203.0.113.5`.
+Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join 203.0.113.5`.
 
 - Over the internet the host's router has to let UDP port 47200 in. The game asks it to by UPnP while you host. If the page says
   "Open UDP Port 47200", forward that port to your PC in the router's settings. Your provider may also share one address
@@ -257,13 +257,13 @@ Then:
 ```
 cmake -B build/port -G Ninja
 cmake --build build/port
-build/port/sf2
+build/port/sf2dosdecomp
 ```
 `-DSF2_STATIC=ON` puts SDL2 inside the program.
 
 For the MT-32's music, `python3 tools/get_soundfont.py build/port` downloads GeneralUser GS (31 MB).
 
-**Steam Deck:** `tools/package_linux.sh` makes `dist/sf2-linux.tar.gz`. It says how to run it in Valve's Steam
+**Steam Deck:** `tools/package_linux.sh` makes `dist/sf2dosdecomp-linux.tar.gz`. It says how to run it in Valve's Steam
 Runtime.
 
 **Android:** open the `android` folder in Android Studio, and press Run with the device connected. Or, with the

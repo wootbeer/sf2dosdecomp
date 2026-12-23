@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds sf2 for the Steam Deck and other Linux PCs, with SDL2 inside, and packs it: dist/sf2-linux.tar.gz
+# Builds the port for the Steam Deck and other Linux PCs, with SDL2 inside, and packs it: dist/sf2dosdecomp-linux.tar.gz
 #
 # Run it in Valve's Steam Runtime 3 SDK, so that it runs on any Linux of 2020 or later:
 #   docker run --rm -v "$PWD:/src" -w /src registry.gitlab.steamos.cloud/steamrt/sniper/sdk tools/package_linux.sh
@@ -23,12 +23,12 @@ cmake -S . -B $b/sf2 -G Ninja -DSF2_STATIC=ON -DSDL2_DIR="$PWD/$b/sdl/lib/cmake/
 cmake --build $b/sf2
 pack=$(mktemp -d)
 mkdir -p "$pack/sf2dosdecomp/gamefiles"
-install -s -m 755 $b/sf2/sf2 "$pack/sf2dosdecomp/"
+install -s -m 755 $b/sf2/sf2dosdecomp "$pack/sf2dosdecomp/"
 cp README.md LICENSE icon/icon.png "$pack/sf2dosdecomp/"
 cp $b/SDL2-$version/LICENSE.txt "$pack/sf2dosdecomp/LICENSE-SDL2.txt"
 cp third_party/mt32emu/COPYING.LESSER.txt "$pack/sf2dosdecomp/LICENSE-mt32emu.txt"
 python3 tools/get_soundfont.py $b
 cp $b/soundfont.sf2 $b/LICENSE-soundfont.txt "$pack/sf2dosdecomp/"
 echo "Put SF2.EXE and the .SF2 files of your copy of Street Fighter II for DOS here." > "$pack/sf2dosdecomp/gamefiles/put your game files here.txt"
-tar czf dist/sf2-linux.tar.gz -C "$pack" --owner=0 --group=0 sf2dosdecomp
-ls -l dist/sf2-linux.tar.gz
+tar czf dist/sf2dosdecomp-linux.tar.gz -C "$pack" --owner=0 --group=0 sf2dosdecomp
+ls -l dist/sf2dosdecomp-linux.tar.gz
