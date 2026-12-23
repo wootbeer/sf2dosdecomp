@@ -15,7 +15,7 @@
   checks ([how](CONVERTING.md)).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont), Sound Blaster and speaker, keyboard, gamepads, saving.
 
-- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, smooth motion, whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
+- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, smooth motion, whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, effects together, reverb, the player's own music, gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
   the port what it draws (`game/watch.h`), and takes the six buttons, the bosses, training, hit stop and the cheats (`game/six.h`,
   `game/boss.h`, `game/train.h`, `game/stop.h`, `game/cheat.h`, off in the rig's checks).
   It stays checked against the original.
@@ -29,6 +29,6 @@
 ## Extras
 Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
 - **Picture:** widescreen (the stages are already 640 wide), replacement packs
-- **Sound:** an exact MT-32 with the player's own ROMs (Munt), more effect channels, reverb, custom music
+- **Sound:** an exact MT-32 with the player's own ROMs (Munt)
 - **Online:** rollback netplay. The game must run the same every time from the same input, which the
   rig checks anyway

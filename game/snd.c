@@ -5,6 +5,7 @@
 #include "fight.h"
 #include "gme.h"
 #include "sound.h"
+#include "watch.h"
 
 /* the cards, times 2: Sound Blaster has its effects with AdLib music. The last has them with an MT-32 */
 enum { NO_SOUND = 0, MT32 = 2, ADLIB = 4, SOUND_BLASTER = 6, SPEAKER = 8, MT32_AND_SB = 10 };
@@ -349,6 +350,7 @@ void song_stop(void)
 void music_stop(void)
 {
     song_playing = 0;
+    WATCH(WATCH_SONG, 0xFFFF, 0xFFFF);
     if (sound_now == SPEAKER) speaker_stop();
     else if (sound_now) song_stop();
 }
@@ -362,6 +364,7 @@ void song_read(void)
 void music_play(uint8_t song)
 {
     if (!sound_now || (does_both != 0xFF && does_music != 0xFF)) return;
+    WATCH(WATCH_SONG, song, 0xFFFF);
     if (sound_now == SPEAKER) { speaker_play(speaker_song(song), 0); return; }
     song_midi = song;
     song_opl = song + 15;

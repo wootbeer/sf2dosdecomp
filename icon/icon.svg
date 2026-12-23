@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+ <!-- the icon: a fist in red wraps. tools/icon.py makes the sizes from it -->
+ <defs>
+  <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2f7c"/><stop offset="1" stop-color="#0b1034"/></linearGradient>
+ </defs>
+ <rect id="back" width="512" height="512" rx="96" fill="url(#g)"/>
+ <g id="front">
+  <polygon points="270,12 298,106 359,65 356,139 451,113 395,193 465,215 406,259 484,317 387,323 414,392 342,373 346,470 281,398 243,462 214,394 140,458 156,361 83,372 117,307 21,289 106,241 53,191 125,177 79,91 170,127 176,54 231,102" fill="#e8361c"/>
+  <polygon points="267,64 292,127 338,103 342,155 408,143 374,201 422,223 384,258 435,302 368,312 381,362 330,355 327,422 277,376 246,418 220,373 165,412 170,345 119,347 138,299 73,280 128,242 95,203 144,188 118,126 182,145 192,95 235,124" fill="#ffc62e"/>
+  <!-- the wrist and its wraps -->
+  <path d="M168 330 L344 330 L352 424 Q256 446 160 424 Z" fill="#d8202a" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M170 366 Q256 388 343 362 M166 398 Q256 420 347 394" fill="none" stroke="#8c0f1c" stroke-width="9" stroke-linecap="round"/>
+  <!-- the hand -->
+  <path d="M124 250 Q118 330 168 350 L342 350 Q398 326 394 246 Z" fill="#d98a4e" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="122" y="166" width="68" height="132" rx="27" fill="#f0a868" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="137" y="181" width="38" height="26" rx="13" fill="#ffd9a4"/>
+  <rect x="190" y="150" width="68" height="146" rx="27" fill="#f0a868" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="205" y="165" width="38" height="26" rx="13" fill="#ffd9a4"/>
+  <rect x="258" y="152" width="68" height="144" rx="27" fill="#f0a868" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="273" y="167" width="38" height="26" rx="13" fill="#ffd9a4"/>
+  <rect x="326" y="172" width="68" height="124" rx="27" fill="#f0a868" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="341" y="187" width="38" height="26" rx="13" fill="#ffd9a4"/>
+  <!-- the thumb, across the fingers -->
+  <path d="M128 262 Q104 300 142 330 Q170 346 214 338 L282 326 Q310 318 304 292 Q298 268 268 272 L206 280 Q176 278 164 258 Z" fill="#f0a868" stroke="#2a0d12" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M262 288 Q286 284 288 300" fill="none" stroke="#ffd9a4" stroke-width="12" stroke-linecap="round"/>
+ </g>
+</svg>

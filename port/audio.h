@@ -7,6 +7,9 @@
 #define AUDIO_MOST 8192                 /* samples kept at once */
 
 extern double audio_music, audio_effects;       /* loudness, 0 to 1 */
+extern int audio_many;                  /* a new effect of the Sound Blaster does not cut off the last ones */
+enum { NO_REVERB, ROOM, HALL };
+extern int audio_reverb;
 void audio_begin(void);                 /* from now on, hear the engine's sound cards */
 /* the engine was put back to another time: quiet, until the game plays something. same_song: it plays on where it was */
 void audio_again(int same_song);

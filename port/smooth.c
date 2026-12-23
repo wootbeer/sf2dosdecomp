@@ -3,6 +3,7 @@
  * stage and the objects glide from where they were to where they are; the fighters' poses are the
  * game's own. Nothing here is seen by the game. */
 #include "smooth.h"
+#include "tracks.h"
 #include "../game/x86.h"
 #include "../game/watch.h"
 #include "../game/fight.h"
@@ -120,6 +121,7 @@ static void watch(int what, const uint16_t *v)
         }
         break;
     case WATCH_HIT: hit_now |= 1 << a; if (on_hit) on_hit(a, b, c); break;
+    case WATCH_SONG: tracks_song(a == 0xFFFF ? -1 : a, b == 0xFFFF ? -1 : b / 2); break;
     case WATCH_TYPING: game_typing = a; break;
     case WATCH_SHOW: show(); break;
     }

@@ -13,6 +13,7 @@
 #include "screen.h"
 #include "state.h"
 #include "touch.h"
+#include "tracks.h"
 #include "../engine/clock.h"
 #include "../engine/dos.h"
 #include "../engine/lift.h"
@@ -96,6 +97,16 @@ static void find_soundfont(void)
         SDL_RWops *f = SDL_RWFromFile(path, "rb");
         if (f) { SDL_RWclose(f); midi_font(path); break; }
     }
+    SDL_free(base);
+}
+
+/* the player's own music: a folder called music in the same places */
+static void find_tracks(void)
+{
+    char path[1024];
+    char *base = SDL_GetBasePath();
+    const char *const in[] = { base, "", save_dir };
+    for (int i = 0; i < 3; i++) if (in[i]) { snprintf(path, sizeof path, "%smusic/", in[i]); tracks_folder(path); }
     SDL_free(base);
 }
 
@@ -496,6 +507,9 @@ static void sound(void)
     static int16_t b[AUDIO_MOST * 2];
     audio_music = extras.music / 10.0;
     audio_effects = extras.effects / 10.0;
+    audio_many = extras.many;
+    audio_reverb = extras.reverb;
+    tracks_on = extras.tracks;
     const int waiting = (int)(SDL_GetQueuedAudioSize(audio) / 4);
     /* the sound card's clock is not the PC's, so make a very little more or less */
     double off = (double)(AUDIO_AHEAD - waiting) / AUDIO_AHEAD;
@@ -569,6 +583,18 @@ static void on_frame(void)
 }
 
 /* ---- the start ---- */
+#ifndef _WIN32
+#include "icon.h"
+static void set_icon(void)
+{
+    static uint32_t p[64 * 64];
+    for (int i = 0; i < 64 * 64; i++) p[i] = icon_colours[icon_pixels[i] - 'a'];
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormatFrom(p, 64, 64, 32, 64 * 4, SDL_PIXELFORMAT_ARGB8888);
+    if (s) SDL_SetWindowIcon(window, s);
+    SDL_FreeSurface(s);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     const char *asked = NULL;
@@ -595,6 +621,9 @@ int main(int argc, char **argv)
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!window) stop(SDL_GetError());
     SDL_SetWindowMinimumSize(window, 320, 240);
+#ifndef _WIN32                                 /* there the program has it */
+    set_icon();
+#endif
     renderer = SDL_CreateRenderer(window, -1, 0);
     if (!renderer) stop(SDL_GetError());
     if (full) SDL_ShowCursor(SDL_DISABLE);
@@ -613,6 +642,7 @@ int main(int argc, char **argv)
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
     lift_init(LIFT_C);
     find_soundfont();
+    find_tracks();
     audio_begin();
     smooth_begin();
     on_hit = hit;

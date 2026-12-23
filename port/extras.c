@@ -14,6 +14,7 @@ static const char *const opponents[] = { "OFF", "RYU", "E.HONDA", "BLANKA", "GUI
     "VEGA", "SAGAT", "M.BISON" };       /* as the faces are on the screen */
 
 static const char *const screens[] = { "OFF", "SCANLINES", "CRT", "CURVED CRT" };
+static const char *const reverbs[] = { "OFF", "ROOM", "HALL" };
 static const char *const colours[] = { "ORIGINAL", "VIVID", "SOFT", "WARM", "GREY", "AMBER", "GREEN" };
 
 static const struct { const char *label, *name; int *v, most, least, step; const char *const *names; } items[] = {
@@ -24,8 +25,6 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "GAME SPEED", "speed", &extras.speed, 150, 50, 10 },
     { "HIT STOP", "stop", &extras.stop, 1, 0, 1 },
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
-    { "MUSIC", "music", &extras.music, 10, 0, 1 },
-    { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
     /* the page for the picture */
     { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
     { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
@@ -34,6 +33,12 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "COLOURS", "colours", &extras.colours, 6, 0, 1, colours },
     { "HIT FLASH", "flash", &extras.flash, 1, 0, 1 },
     { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
+    /* the page for the sound */
+    { "MUSIC", "music", &extras.music, 10, 0, 1 },
+    { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
+    { "EFFECTS TOGETHER", "many", &extras.many, 1, 0, 1 },
+    { "REVERB", "reverb", &extras.reverb, 2, 0, 1, reverbs },
+    { "MY MUSIC", "tracks", &extras.tracks, 1, 0, 1 },
     /* the page of cheats */
     { "NEVER HURT", "hurt", &extras.never_hurt, 3, 0, 1, players },
     { "ONE HIT WINS", "onehit", &extras.one_hit, 3, 0, 1, players },
@@ -43,8 +48,8 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "HEALTH KEYS", "healthkeys", &extras.health_keys, 1, 0, 1 },
 };
 #define ALL_ITEMS ((int)(sizeof items / sizeof *items))
-enum { CHEATS = 6, LOOKS = 7, ITEMS = ALL_ITEMS - CHEATS - LOOKS };
-enum { LOOK_PAGE = ITEMS, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
+enum { CHEATS = 6, LOOKS = 7, SOUNDS = 5, ITEMS = ALL_ITEMS - CHEATS - LOOKS - SOUNDS };
+enum { LOOK_PAGE = ITEMS, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 
 /* the second page: the gamepads' buttons */
@@ -62,11 +67,11 @@ enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
 static int fight_at;
 int fight_slot, menu_asks;
 
-static enum { MAIN, PADS, SAVED, PICTURE, CHEATING } page;
+static enum { MAIN, PADS, SAVED, PICTURE, SOUND, CHEATING } page;
 
-/* the last two are only lists of items, then BACK */
-#define list_first (page == PICTURE ? ITEMS : ITEMS + LOOKS)
-#define list_items (page == PICTURE ? LOOKS : CHEATS)
+/* the last three are only lists of items, then BACK */
+#define list_first (page == PICTURE ? ITEMS : page == SOUND ? ITEMS + LOOKS : ITEMS + LOOKS + SOUNDS)
+#define list_items (page == PICTURE ? LOOKS : page == SOUND ? SOUNDS : CHEATS)
 static int list_at;
 
 /* a word to the player, over the game */
@@ -187,7 +192,7 @@ void menu_key(int what)
 {
     if (page == PADS) { pad_key(what); return; }
     if (page == SAVED) { fight_key(what); return; }
-    if (page == PICTURE || page == CHEATING) { list_key(what); return; }
+    if (page >= PICTURE) { list_key(what); return; }
     switch (what) {
     case MENU_UP: at = (at + ROWS - 1) % ROWS; break;
     case MENU_DOWN: at = (at + 1) % ROWS; break;
@@ -197,7 +202,7 @@ void menu_key(int what)
     case MENU_OK:
         if (at == CLOSE) menu_open = 0;
         else if (at == GAMEPADS) { page = PADS; pad_at = 0; }
-        else if (at == LOOK_PAGE || at == CHEAT_PAGE) { page = at == LOOK_PAGE ? PICTURE : CHEATING; list_at = 0; }
+        else if (at >= LOOK_PAGE && at <= CHEAT_PAGE) { page = PICTURE + at - LOOK_PAGE; list_at = 0; }
         else if (at == FIGHTS) { page = SAVED; fight_at = 0; }
         else if (at == AS_ORIGINAL) { extras = as_original; save(); }
         else if (items[at].most == 1) change(1);
@@ -279,6 +284,7 @@ static const char *row_text(int i, char *v, size_t most)
         i += list_first;
     }
     else if (i == LOOK_PAGE) return "PICTURE";
+    else if (i == SOUND_PAGE) return "SOUND";
     else if (i == CHEAT_PAGE) return "CHEATS";
     if (page == MAIN && i == FIGHTS) return "SAVED FIGHTS";
     if (page == MAIN && i == GAMEPADS) return "GAMEPAD BUTTONS";
@@ -304,7 +310,7 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
         return;
     }
     const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : page == MAIN ? at : list_at;
-    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == PICTURE ? "PICTURE" : page == CHEATING ? "CHEATS" : "EXTRAS";
+    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == PICTURE ? "PICTURE" : page == SOUND ? "SOUND" : page == CHEATING ? "CHEATS" : "EXTRAS";
     const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2);
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
     box = (SDL_Rect){ x, y, w, h }; box_row = row;

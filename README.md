@@ -80,12 +80,15 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 | Hit flash | Who is hit lights up white for a moment |
 | Hit stop | At a hit the fighters stand still for 1 to 3 tenths of a second, as in the arcade. The harder the hit, the longer |
 | Music, effects | How loud |
+| Effects together | A Sound Blaster effect does not cut off the one before |
+| Reverb | The echo of a room or a hall |
+| My music | Your own tracks, below |
 | Cheats | Below |
 | Rewind | Go back in a fight, below |
 | Saved fights | Below |
 | Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
 
-The menu has pages for the picture and the cheats. Only the six buttons, the bosses, training, the speed, hit stop,
+The menu has pages for the picture, the sound and the cheats. Only the six buttons, the bosses, training, the speed, hit stop,
 rewind and the cheats change how the game plays.
 
 ### Playing as the Bosses
@@ -119,6 +122,19 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 - The game's own buttons on the keyboard still work as before. A key chosen in Option Mode keeps that use.
 - A press is not lost while the fighter is crouching down or getting up, or at the end of a special move's
   directions, as it can be in the original.
+
+### My Music
+Put `.ogg`, `.mp3` or `.wav` files in a folder called `music`, next to the program or next to the options, and turn
+"My Music" on. Each plays again and again. Where there is no file, the game's own music plays. Not on Android yet.
+
+| | |
+|---|---|
+| `ryu`, `ehonda`, `blanka`, `guile`, `ken`, `chunli`, `zangief`, `dhalsim`, `balrog`, `vega`, `sagat`, `bison` | Fights at that stage |
+| `bonus` | The bonus stages |
+| `fight1`, `fight2` | Instead of the game's two songs for fights |
+| `fight` | Any other fight |
+| `title`, `ending` | The title and the menus, and the ending |
+| `music1`, `music2` | Two songs that are only in the options' music test |
 
 ### Cheats
 They work at once, also in the middle of a fight. High scores count as usual.
@@ -236,6 +252,8 @@ See [rig/README.md](rig/README.md).
 - The tools, the rig and its virtual PC began as those of [mmdos-duo](https://github.com/wootbeer/mmdos-duo)
 - [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard Schelling (MIT), and
   [GeneralUser GS](https://www.schristiancollins.com/generaluser) by S. Christian Collins, for the MT-32's music
+- [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett and [dr_mp3](https://github.com/mackron/dr_libs) by David Reid,
+  after [minimp3](https://github.com/lieff/minimp3) (all public domain), for your own music
 
 ## License
 The project's own code is MIT; see [LICENSE](LICENSE). Street Fighter is a trademark of Capcom. The

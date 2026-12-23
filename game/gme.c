@@ -5,6 +5,7 @@
 #include "resume.h"
 #include "cheat.h"
 #include "stop.h"
+#include "watch.h"
 
 #define CONFIG_NAME 0x33B0              /* CONFIG.SF2 */
 #define MENU_TEXTS 0x43DE               /* the addresses of the texts, 0 ends them */
@@ -429,6 +430,7 @@ static void round_load(Match m)
     fade_out();
     const uint8_t song = (rand_next() & 1) + 3;
     if (song != music_now) { music_now = song; music_play(song); }
+    if (sound_now) WATCH(WATCH_SONG, song, m.arena);
     back_palette();
     key_clear_all();
     log_clear_both();
@@ -450,6 +452,7 @@ static void fight_go_on(void)
     key_clear_all();
     ctl_stop();
     if (!resume.same_song) music_play(music_now);
+    if (sound_now) WATCH(WATCH_SONG, music_now, stage);
 }
 
 /* a frame of the demo is over. 1: go on. If not, in_demo is what was pressed */
