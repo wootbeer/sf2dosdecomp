@@ -13,7 +13,7 @@
   runs without any of the original's code. Only the command line is not read (`133D`).
 - **Readable C.** Plain functions with names, parameters and results. The registers are only in `game/regs/`, for the
   checks ([how](CONVERTING.md)).
-- **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont), Sound Blaster and speaker, keyboard, gamepads, saving.
+- **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont, or exact with the player's ROMs), Sound Blaster and speaker, keyboard, gamepads, saving.
 
 - **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, wide screen, smooth motion, whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, effects together, reverb, the player's own music and pictures (up to 4 times as large), gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
   the port what it draws (`game/watch.h`), and takes the six buttons, the bosses, training, hit stop and the cheats (`game/six.h`,
@@ -29,10 +29,7 @@
   builds against each other, with lost and late packets, up to a ping of 400 ms. The router is asked to open the port by UPnP (`port/router.c`).
 
 ## Next
-1. **Extras**, all off by default.
+1. **Extras**, all off by default: all that were planned are there.
 2. **Online** between two homes: to be tried.
 3. **Steam Deck** and **Android**: made. To be tried on real ones.
-
-## Extras
-Taken from what mmdos-duo and Operation Carnage have, and what suits this game. Not settled yet.
-- **Sound:** an exact MT-32 with the player's own ROMs (Munt)
+4. **The exact MT-32**: made, but only run with a made-up ROM. To be heard with real ones.

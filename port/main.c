@@ -112,7 +112,7 @@ static void find_soundfont(void)
     SDL_free(base);
 }
 
-/* the player's own music and pictures: folders called music and pictures in the same places */
+/* the player's own music and pictures, and the ROMs of an MT-32: folders called music, pictures and mt32 in the same places */
 static void find_own(void)
 {
     char path[1024];
@@ -121,6 +121,7 @@ static void find_own(void)
     for (int i = 0; i < 3; i++) if (in[i]) {
         snprintf(path, sizeof path, "%smusic/", in[i]); tracks_folder(path);
         snprintf(path, sizeof path, "%spictures/", in[i]); pictures_folder(path);
+        snprintf(path, sizeof path, "%smt32/", in[i]); midi_roms(path);
     }
     SDL_free(base);
 }
@@ -1007,6 +1008,8 @@ static void on_frame(void)
     if (shakes) shakes--;
     if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
     sound();
+    static int exact;
+    if (!exact && midi_machine()) { exact = 1; menu_say("EXACT MT-32"); }
     pace();
     flash_on = extras.flash;
     network();

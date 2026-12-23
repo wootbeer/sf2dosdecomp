@@ -51,6 +51,11 @@ It is played with a SoundFont, `soundfont.sf2` next to `sf2`. The packages have 
 General MIDI one can take its place. It is not an exact MT-32: each of its instruments is played by the
 nearest in the SoundFont.
 
+**An exact MT-32** needs the two ROMs of your own one: the control ROM (64 KB) and the PCM ROM (512 KB), whole or in two
+halves. Put them in a folder called `mt32`, next to `sf2` or next to the options. Their names do not matter, as they
+are known by their contents. "Exact MT-32" then shows with the first notes. A CM-32L's work too. If they are not right, the SoundFont
+plays.
+
 ### Steam Deck
 1. In Desktop Mode, unpack `sf2-linux.tar.gz` and put your game files in its `gamefiles` folder.
 2. In Steam: Games, Add a Non-Steam Game, and browse to `sf2`.
@@ -154,7 +159,8 @@ the light one, sideways the medium and up the heavy. With this extra each has a 
 Put `.ogg`, `.mp3` or `.wav` files in a folder called `music`, next to the program or next to the options, and turn
 "My Music" on. Each plays again and again. Where there is no file, the game's own music plays.
 
-On Android, hold the app's icon and choose "Add music and pictures", then a folder or a zip with the files.
+On Android, hold the app's icon and choose "Add music and pictures", then a folder or a zip with the files. ROMs for the
+MT-32 are added in the same way: their names must end in `.rom`.
 
 | | |
 |---|---|
@@ -236,14 +242,14 @@ Put these in `gamefiles/`:
 also have `SF2.EX_`, an earlier build, which is built and checked as well when it is there.
 
 ## Building the Port
-Needs a C compiler (GCC or Clang), CMake, Ninja, Python 3 and SDL2. On Windows, get them in
+Needs a C and C++ compiler (GCC or Clang), CMake, Ninja, Python 3 and SDL2. On Windows, get them in
 [MSYS2](https://www.msys2.org)'s UCRT64 shell:
 ```
 pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,SDL2}
 ```
 On Debian or Ubuntu:
 ```
-sudo apt install gcc cmake ninja-build python3 libsdl2-dev
+sudo apt install g++ cmake ninja-build python3 libsdl2-dev
 ```
 Then:
 ```
@@ -305,9 +311,10 @@ See [rig/README.md](rig/README.md).
 - The tools, the rig and its virtual PC began as those of [mmdos-duo](https://github.com/wootbeer/mmdos-duo)
 - [TinySoundFont](https://github.com/schellingb/TinySoundFont) by Bernhard Schelling (MIT), and
   [GeneralUser GS](https://www.schristiancollins.com/generaluser) by S. Christian Collins, for the MT-32's music
+- [Munt](https://sourceforge.net/projects/munt/) by Dean Beeler, Jerome Fisher and Sergey V. Mikayev (LGPL), for the exact MT-32
 - [stb_vorbis](https://github.com/nothings/stb) by Sean Barrett and [dr_mp3](https://github.com/mackron/dr_libs) by David Reid,
   after [minimp3](https://github.com/lieff/minimp3) (all public domain), for your own music
 
 ## License
-The project's own code is MIT; see [LICENSE](LICENSE). Street Fighter is a trademark of Capcom. The
+The project's own code is MIT; see [LICENSE](LICENSE). `third_party/mt32emu` is under the LGPL 2.1 or later. Street Fighter is a trademark of Capcom. The
 game remains the property of its rights holders.

@@ -26,6 +26,7 @@ mkdir -p "$pack/sf2dosdecomp/gamefiles"
 install -s -m 755 $b/sf2/sf2 "$pack/sf2dosdecomp/"
 cp README.md LICENSE icon/icon.png "$pack/sf2dosdecomp/"
 cp $b/SDL2-$version/LICENSE.txt "$pack/sf2dosdecomp/LICENSE-SDL2.txt"
+cp third_party/mt32emu/COPYING.LESSER.txt "$pack/sf2dosdecomp/LICENSE-mt32emu.txt"
 python3 tools/get_soundfont.py $b
 cp $b/soundfont.sf2 $b/LICENSE-soundfont.txt "$pack/sf2dosdecomp/"
 echo "Put SF2.EXE and the .SF2 files of your copy of Street Fighter II for DOS here." > "$pack/sf2dosdecomp/gamefiles/put your game files here.txt"

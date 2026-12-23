@@ -61,7 +61,7 @@ android {
 tasks.register('noGameFiles') {
     def src = file('src')
     doLast {
-        src.eachFileRecurse { if (it.name ==~ /(?i).*\.(sf2|ex[e_]|drv|zip)/) throw new GradleException("$it must not be in the app") }
+        src.eachFileRecurse { if (it.name ==~ /(?i).*\.(sf2|ex[e_]|drv|rom|zip)/) throw new GradleException("$it must not be in the app") }
     }
 }
 tasks.named('preBuild') { dependsOn 'noGameFiles' }

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-/** The game's files, and the player's own music and pictures, copied into the app's own folder */
+/** The game's files, and the player's own music, pictures and MT-32 ROMs, copied into the app's own folder */
 final class GameFiles {
     static final List<String> NEEDED = Arrays.asList("SF2.EXE", "INDEX.SF2", "SPRITE1.SF2", "SPRITE2.SF2", "GENERAL.SF2", "BACKDROP.SF2");
     static final List<String> USEFUL = Arrays.asList("EXTRAS.SF2", "SBDRIVER.DRV", "CONFIG.SF2", "HIGHSCOR.SF2");
@@ -21,7 +21,8 @@ final class GameFiles {
 
     /** the names in port/tracks.c and port/pictures.c */
     private static final Pattern MUSIC = Pattern.compile("(ryu|ehonda|blanka|guile|ken|chunli|zangief|dhalsim|balrog|vega|sagat|bison"
-        + "|bonus|fight[12]?|title|ending|music[12])\\.(ogg|mp3|wav)"), PICTURE = Pattern.compile("(spr|pal|stage)\\w{1,16}\\.png");
+        + "|bonus|fight[12]?|title|ending|music[12])\\.(ogg|mp3|wav)"), PICTURE = Pattern.compile("(spr|pal|stage)\\w{1,16}\\.png"),
+        ROM = Pattern.compile("[\\w .()-]{1,60}\\.rom");
     private static final long OWN_MOST = 256 << 20;
 
     final File app, folder, coming;
@@ -34,7 +35,8 @@ final class GameFiles {
     /** where a file of the player's own goes, or null */
     static String own(String name) {
         final String n = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1).toLowerCase(Locale.ROOT);
-        return MUSIC.matcher(n).matches() ? "music/" + n : PICTURE.matcher(n).matches() ? "pictures/" + n : null;
+        return MUSIC.matcher(n).matches() ? "music/" + n : PICTURE.matcher(n).matches() ? "pictures/" + n
+            : ROM.matcher(n).matches() ? "mt32/" + n : null;
     }
 
     void addOwn(String own, InputStream in) throws IOException {
@@ -47,7 +49,7 @@ final class GameFiles {
         this.own++;
     }
 
-    void removeOwn() { empty(new File(app, "music")); empty(new File(app, "pictures")); }
+    void removeOwn() { empty(new File(app, "music")); empty(new File(app, "pictures")); empty(new File(app, "mt32")); }
 
     static String known(String name) {
         final String n = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1).toUpperCase(Locale.ROOT);

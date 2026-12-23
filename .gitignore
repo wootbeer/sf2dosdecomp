@@ -5,6 +5,8 @@ ref/
 *.[Ee][Xx]_
 *.[Ss][Ff]2
 *.[Dd][Rr][Vv]
+*.[Rr][Oo][Mm]
+mt32/
 *.exo
 *.zip
 *.pdf
