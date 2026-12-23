@@ -4,6 +4,7 @@
 #include "gme.h"
 #include "resume.h"
 #include "cheat.h"
+#include "stop.h"
 
 #define CONFIG_NAME 0x33B0              /* CONFIG.SF2 */
 #define MENU_TEXTS 0x43DE               /* the addresses of the texts, 0 ends them */
@@ -489,7 +490,10 @@ int round_play(Match m, int *out_of_time)
     }
     for (;;) {
         if (resume.frame && in_demo != 0xFF && stage < CARS) resume.frame();
+        all_still = stop_left != 0;
+        if (all_still && is_paused != 0xFF) stop_left--;
         frame_run();
+        all_still = 0;
         ctl_paused = 0;
         if (is_paused == 0xFF) {
             cheat_typed();

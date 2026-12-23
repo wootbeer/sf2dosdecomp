@@ -7,6 +7,7 @@
 #include "fight_own.h"
 #include "train.h"
 #include "cheat.h"
+#include "stop.h"
 #include "boss.h"
 #include "watch.h"
 
@@ -502,6 +503,11 @@ void fighter_run(Object *o)
     Player *me = player_of(o), *him = other_of(me);
     if (is_paused == 0xFF || me->flags & P_ABSENT) return;
     if (training) train(me);
+    if (all_still) {                    /* but the camera may move */
+        o->x = me->x - camera_x;
+        o->y = me->y + back_scroll_y;
+        return;
+    }
     /* the one who throws goes first */
     if (me->flags2 & P2_THROWN && !(him->flags2 & P2_DONE)) fighter_run(object_of(him));
     if (me->flags2 & P2_DONE) return;
@@ -558,6 +564,14 @@ static int8_t cheat_health(const Player *by, const Player *hit, uint8_t move, in
     return cheats.one_hit >> his(by)->player & 1 && !blocked ? 0 : left;
 }
 
+/* an extra: hit stop (stop.h) */
+uint8_t hit_stop, all_still;
+static void stop_begin(uint8_t points, int8_t left)
+{
+    enum { HARD = 17 };                 /* a light hit takes about 8 */
+    if (hit_stop && in_demo != 0xFF) stop_left = !left ? 3 : points >= HARD ? 2 : 1;
+}
+
 /* `hit` is hurt, by the move in hit_by */
 void damage(Player *by, Player *hit)
 {
@@ -583,6 +597,7 @@ void damage(Player *by, Player *hit)
     health = cheat_health(by, hit, move, health);
     if (training) { since_hit[his(hit)->player] = 0; if (health < NEARLY_OUT) health = NEARLY_OUT; }
     hit->health = health;
+    stop_begin(points, health);
     WATCH(WATCH_HIT, his(hit)->player, points, health, 0);
     if (health < NEARLY_OUT) low_health = 0xFF;
 }

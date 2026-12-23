@@ -11,12 +11,14 @@
 #define W 320
 #define H 200
 #define GAME_FRAME 7                    /* display frames in 5 ticks */
+#define FLASH 4                         /* display frames */
 #define FAR 72                          /* further than this in one frame is a jump, not a movement */
 #define SPRITE_MOST 0x5600
 #define SHADOW 0x0A8A                   /* its routine */
 
 typedef struct {
     uint16_t obj, run;
+    int player;                         /* a part of a fighter: his number, or -1 */
     int ax_, ay_;                       /* its place, without what a pose adds to it */
     int x, y, w, h;                     /* its sprite */
     uint8_t p[SPRITE_MOST];
@@ -34,6 +36,10 @@ static Frame frames[2], *now = &frames[0], *last = &frames[1];
 static uint8_t over[W * H], over_set[W * H], out[W * H];
 static enum { NOTHING, STAGE, ITS_OBJECTS, OVER } part;
 static uint64_t shown_at;
+/* the flash at a hit. A bit for each player: hit since the last frame of the game, and in the one that is shown */
+int flash_on;
+static int hit_now, hit_shown;
+static uint8_t lit[W * H];
 static int active;
 int game_typing;
 long smooth_shown, smooth_wrong;
@@ -46,6 +52,8 @@ static void compose(int k, int of);
 static void show(void)
 {
     active = part == OVER;
+    hit_shown = hit_now;
+    hit_now = 0;
     now->whole = active;
     if (active) {
         smooth_shown++;
@@ -78,6 +86,9 @@ static void watch(int what, const uint16_t *v)
         t = &now->thing[now->n++];
         const Object *o = object(a), *on = o->flags & OBJ_RELATIVE ? object(o->on) : o;
         t->obj = a; t->run = o->run;
+        t->player = -1;
+        if (o->run != SHADOW) for (int i = 0; i < 2; i++)
+            if (a == (i ? player_2 : player_1)->obj || (o->flags & OBJ_RELATIVE && o->on == (i ? player_2 : player_1)->obj)) t->player = i;
         t->ax_ = on->x; t->ay_ = on->y;
         t->w = 0;
         break; }
@@ -108,7 +119,7 @@ static void watch(int what, const uint16_t *v)
             if (at < W * H) { over[at] = x & 1 ? d >> 8 : d; over_set[at] = 1; }
         }
         break;
-    case WATCH_HIT: if (on_hit) on_hit(a, b, c); break;
+    case WATCH_HIT: hit_now |= 1 << a; if (on_hit) on_hit(a, b, c); break;
     case WATCH_TYPING: game_typing = a; break;
     case WATCH_SHOW: show(); break;
     }
@@ -121,6 +132,7 @@ static int near_to(int d) { return d >= -FAR && d <= FAR; }
 /* the picture k/of of the way back from this frame to the one before */
 static void compose(int k, int of)
 {
+    memset(lit, 0, sizeof lit);
     int dx_ = last->x - now->x, dy_ = last->y - now->y;         /* the scroll's change */
     const int moves = k && last->whole && last->where == now->where && near_to(dx_) && near_to(dy_);
     if (!moves) dx_ = dy_ = 0;
@@ -147,25 +159,38 @@ static void compose(int k, int of)
             if (near_to(ox) && near_to(oy)) { mx = part_of(ox, k, of); my = part_of(oy, k, of); }
             break;
         }
+        const uint8_t light = t->player >= 0 && hit_shown >> t->player & 1;
         const int x0 = t->x - sx + mx, y0 = t->y + sy + my;
         for (int y = 0; y < t->h; y++) {
             if (y0 + y < 0 || y0 + y >= H) continue;
             for (int x = 0; x < t->w; x++) {
                 const uint8_t c = t->p[y * t->w + x];
-                if (c && x0 + x >= 0 && x0 + x < W) out[(y0 + y) * W + x0 + x] = c;
+                if (!c || x0 + x < 0 || x0 + x >= W) continue;
+                out[(y0 + y) * W + x0 + x] = c;
+                lit[(y0 + y) * W + x0 + x] = light;
             }
         }
     }
-    for (int i = 0; i < W * H; i++) if (over_set[i]) out[i] = over[i];
+    for (int i = 0; i < W * H; i++) if (over_set[i]) { out[i] = over[i]; lit[i] = 0; }
 }
 
 void smooth_begin(void) { game_watch = watch; }
 
-const uint8_t *smooth_picture(void)
+const uint8_t *flash_picture(int *how)
 {
+    static const uint8_t left[FLASH] = { 220, 220, 150, 80 };
+    const uint64_t at = eng_m.frame_no - shown_at;
+    if (!flash_on || !hit_shown || !active || part != NOTHING || at >= FLASH) return NULL;
+    *how = left[at];
+    return lit;
+}
+
+const uint8_t *smooth_picture(int glide)
+{
+    if (!glide && !(flash_on && hit_shown)) return NULL;
     if (!active || part != NOTHING || eng_m.vmode != 0x13) return NULL;
     const int64_t at = (int64_t)(eng_m.frame_no - shown_at);
     if (at < 0 || at >= GAME_FRAME) return NULL;
-    compose(GAME_FRAME - (int)at, GAME_FRAME);
+    compose(glide ? GAME_FRAME - (int)at : 0, GAME_FRAME);
     return out;
 }

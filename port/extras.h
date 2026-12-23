@@ -13,6 +13,7 @@ typedef struct {
     int training;                       /* health comes back, and the clock stands still */
     int rewind;                         /* going back in a fight (rewind.h) */
     int speed;                          /* of the game, in hundredths: 50 to 150 */
+    int flash, stop;                    /* who is hit lights up, and all stand still for a moment */
     int rumble, shake;                  /* hits are felt in the gamepad, and hard ones shake the picture */
     int music, effects;                 /* loudness, 0 to 10 */
     int never_hurt, one_hit, opponent, credits, same, health_keys;      /* cheats: game/cheat.h */

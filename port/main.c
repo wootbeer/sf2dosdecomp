@@ -23,6 +23,7 @@
 #include "../game/train.h"
 #include "../game/boss.h"
 #include "../game/cheat.h"
+#include "../game/stop.h"
 
 #define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
@@ -127,12 +128,17 @@ static uint32_t hash_of(const uint8_t *p)
     return h;
 }
 
-static void row(const uint8_t *p, int y, uint8_t *rgb)
+/* lit: the pixels that are nearer to white, by `light` of 256 */
+static void row(const uint8_t *p, const uint8_t *lit, int light, int y, uint8_t *rgb)
 {
     if (!p) { eng_vga_row(y, rgb); return; }
     for (int x = 0; x < 320; x++) {
         const uint8_t *c = &eng_m.dac[p[y * 320 + x] * 3];
-        for (int i = 0; i < 3; i++) *rgb++ = c[i] << 2 | c[i] >> 4;
+        const int more = lit && lit[y * 320 + x] ? light : 0;
+        for (int i = 0; i < 3; i++) {
+            const int v = c[i] << 2 | c[i] >> 4;
+            *rgb++ = (uint8_t)(v + ((255 - v) * more >> 8));
+        }
     }
 }
 
@@ -143,8 +149,10 @@ static int rewinding;
 static void show(void)
 {
     int w, h, ow, oh;
-    const uint8_t *p = extras.smooth && !rewinding ? smooth_picture() : NULL;
-    const uint32_t hash = p ? hash_of(p) : eng_vga_hash();
+    const uint8_t *p = !rewinding ? smooth_picture(extras.smooth) : NULL;
+    int light = 0;
+    const uint8_t *const lit = p ? flash_picture(&light) : NULL;
+    const uint32_t hash = (p ? hash_of(p) : eng_vga_hash()) + (uint32_t)light;
     if (hash == pic.hash && !pic.again && !touch_changed && !shakes) return;
     pic.hash = hash; pic.again = shakes > 0;       /* once more when it is over */
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
@@ -177,7 +185,7 @@ static void show(void)
         }
         void *q; int pitch;
         if (!SDL_LockTexture(pic.pc, NULL, &q, &pitch)) {
-            for (int y = 0; y < h; y++) row(p, y, (uint8_t *)q + y * pitch);
+            for (int y = 0; y < h; y++) row(p, lit, light, y, (uint8_t *)q + y * pitch);
             SDL_UnlockTexture(pic.pc);
         }
         if (pic.sharp && !SDL_SetRenderTarget(renderer, pic.sharp)) {
@@ -457,6 +465,8 @@ static void events(void)
     training = (uint8_t)extras.training;
     boss.wanted = (uint8_t)extras.bosses;
     rewind_on = extras.rewind;
+    flash_on = extras.flash;
+    hit_stop = (uint8_t)extras.stop;
     cheats = (Cheats){ extras.never_hurt, extras.one_hit, extras.opponent, extras.credits, extras.same, extras.health_keys };
     for (int n = 0; n < 2; n++) six.now[n] = six_keys[n] | source[n].six | (n ? 0 : source[TOUCH_SCREEN].six);
 }

@@ -22,6 +22,8 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "TRAINING", "training", &extras.training, 1, 0, 1 },
     { "REWIND", "rewind", &extras.rewind, 1, 0, 1 },
     { "GAME SPEED", "speed", &extras.speed, 150, 50, 10 },
+    { "HIT FLASH", "flash", &extras.flash, 1, 0, 1 },
+    { "HIT STOP", "stop", &extras.stop, 1, 0, 1 },
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
     { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
     { "MUSIC", "music", &extras.music, 10, 0, 1 },

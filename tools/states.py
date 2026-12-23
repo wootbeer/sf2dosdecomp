@@ -11,12 +11,12 @@ WORD = ['+200 poke 2F0A 0', '+10 tap k', '+20 tap i', '+20 tap x', '+20 tap x', 
 ONE = ['620 tap enter', '+140 tap enter', '+140 tap enter'] + WORD + ['+270 tap enter', '+210 tap enter']
 TWO = ['620 tap enter', '+140 tap enter', '+140 tap down', '+50 tap enter'] + WORD + ['+270 tap enter', '+30 tap 1', '+210 tap enter']
 FIGHTS = {'one player': ONE, 'V.S.': TWO, 'as Balrog': ['600 bosses 1'] + ONE[:-2] + ['+100 tap right', '+30 tap right', '+30 tap right', '+30 tap right', '+80 tap enter', '+210 tap enter'],
-          'paused': ONE + ['2540 tap p']}
+          'with hit stop': ['600 stop 1'] + ONE, 'paused': ONE + ['2540 tap p']}
 SAVE = 2600
 # from the save on: a fight by player 1, who wins the round and goes on to the next
 GO = [(60, 'down right'), (140, 'up right'), (150, 'tap enter'), (200, 'tap space'), (240, 'down down'), (250, 'tap enter'), (290, 'up down'), (330, 'down right'), (400, 'tap enter'),
       (420, 'up right'), (460, 'poke 3BE0 0'), (461, 'poke 3BBD 50'), (2000, 'down right'), (2050, 'tap enter'), (2100, 'up right'), (2150, 'tap space')]
-THEN = {'paused': [(30, 'tap p')]}
+THEN = {'paused': [(30, 'tap p')], 'with hit stop': [(1, 'stop 1')]}
 END = 2300
 WATCH = [0x3BBD, 0x3BE0, 0x3BA9, 0x3BCC, 0x3BAB, 0x3BCE, 0x2A3A, 0x2A2C, 0x2A32]        # health, places, the round, the fighters
 # where a player is when he loads it: a script, and the frame

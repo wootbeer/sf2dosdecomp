@@ -56,6 +56,7 @@ One action a line, at a frame, or `+N` frames after the line before. There are 7
 +90 load 1
 +90 rewind 20           # go back 20 of the game's frames, and on from there (port/rewind.h). Needs -S too
 +10 cheat 1 3           # the first of the cheats in game/cheat.h is 3
++10 stop 1              # hit stop (game/stop.h)
 +10 bosses 1            # the bosses can be chosen, from the next choice on (game/boss.h)
 +10 show 1B97           # print a byte in the data segment
 +10 poke 3BE0 0         # a byte in the data segment; pokew for a word

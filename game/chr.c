@@ -1,6 +1,7 @@
 /* chr.c - what is special to each fighter: the sounds of his moves, and his shots */
 #include "memory.h"
 #include "fight_own.h"
+#include "stop.h"
 
 /* the routines of the shots, and the lists of their sprites */
 #define RYU_SHOT 0x6A87
@@ -73,7 +74,7 @@ static void shot_ends(Object *o, int hit, uint8_t move, uint8_t move_2)
 static void shot_flies(Object *o, uint16_t sprites, int count)
 {
     Shot *s = shot_of(o);
-    if (is_paused == 0xFF) return;
+    if (is_paused == 0xFF || all_still) return;
     const int16_t x = o->x + s->speed;
     if (x <= -48 || x >= 336) { shot_ends(o, 0, 0, 0); return; }
     o->x = x;
