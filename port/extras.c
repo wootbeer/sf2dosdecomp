@@ -13,21 +13,27 @@ static const char *const players[] = { "OFF", "PLAYER 1", "PLAYER 2", "BOTH" };
 static const char *const opponents[] = { "OFF", "RYU", "E.HONDA", "BLANKA", "GUILE", "KEN", "CHUN LI", "ZANGIEF", "DHALSIM", "BALROG",
     "VEGA", "SAGAT", "M.BISON" };       /* as the faces are on the screen */
 
+static const char *const screens[] = { "OFF", "SCANLINES", "CRT", "CURVED CRT" };
+static const char *const colours[] = { "ORIGINAL", "VIVID", "SOFT", "WARM", "GREY", "AMBER", "GREEN" };
+
 static const struct { const char *label, *name; int *v, most, least, step; const char *const *names; } items[] = {
-    { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
-    { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
-    { "SCANLINES", "lines", &extras.lines, 1, 0, 1 },
     { "SIX BUTTONS", "six", &extras.six, 1, 0, 1 },
     { "PLAY AS BOSSES", "bosses", &extras.bosses, 1, 0, 1 },
     { "TRAINING", "training", &extras.training, 1, 0, 1 },
     { "REWIND", "rewind", &extras.rewind, 1, 0, 1 },
     { "GAME SPEED", "speed", &extras.speed, 150, 50, 10 },
-    { "HIT FLASH", "flash", &extras.flash, 1, 0, 1 },
     { "HIT STOP", "stop", &extras.stop, 1, 0, 1 },
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
-    { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
     { "MUSIC", "music", &extras.music, 10, 0, 1 },
     { "EFFECTS", "effects", &extras.effects, 10, 0, 1 },
+    /* the page for the picture */
+    { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
+    { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
+    { "ROUND EDGES", "edges", &extras.edges, 1, 0, 1 },
+    { "SCREEN", "lines", &extras.screen, 3, 0, 1, screens },
+    { "COLOURS", "colours", &extras.colours, 6, 0, 1, colours },
+    { "HIT FLASH", "flash", &extras.flash, 1, 0, 1 },
+    { "SHAKE", "shake", &extras.shake, 1, 0, 1 },
     /* the page of cheats */
     { "NEVER HURT", "hurt", &extras.never_hurt, 3, 0, 1, players },
     { "ONE HIT WINS", "onehit", &extras.one_hit, 3, 0, 1, players },
@@ -37,9 +43,8 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "HEALTH KEYS", "healthkeys", &extras.health_keys, 1, 0, 1 },
 };
 #define ALL_ITEMS ((int)(sizeof items / sizeof *items))
-#define CHEATS 6
-#define ITEMS (ALL_ITEMS - CHEATS)
-enum { CHEAT_PAGE = ITEMS, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
+enum { CHEATS = 6, LOOKS = 7, ITEMS = ALL_ITEMS - CHEATS - LOOKS };
+enum { LOOK_PAGE = ITEMS, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
 static int at;
 
 /* the second page: the gamepads' buttons */
@@ -57,11 +62,12 @@ enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
 static int fight_at;
 int fight_slot, menu_asks;
 
-/* the fourth: cheats, then BACK */
-#define CHEAT_ROWS (CHEATS + 1)
-static int cheat_at;
+static enum { MAIN, PADS, SAVED, PICTURE, CHEATING } page;
 
-static enum { MAIN, PADS, SAVED, CHEATING } page;
+/* the last two are only lists of items, then BACK */
+#define list_first (page == PICTURE ? ITEMS : ITEMS + LOOKS)
+#define list_items (page == PICTURE ? LOOKS : CHEATS)
+static int list_at;
 
 /* a word to the player, over the game */
 static const char *said_text; static int said_for;
@@ -122,15 +128,16 @@ static void change_item(int i, int by)
 
 static void change(int by) { if (at < ITEMS) change_item(at, by); }
 
-static void cheat_key(int what)
+static void list_key(int what)
 {
+    const int rows = list_items + 1, back = list_at == list_items;
     switch (what) {
-    case MENU_UP: cheat_at = (cheat_at + CHEAT_ROWS - 1) % CHEAT_ROWS; break;
-    case MENU_DOWN: cheat_at = (cheat_at + 1) % CHEAT_ROWS; break;
-    case MENU_LEFT: if (cheat_at < CHEATS) change_item(ITEMS + cheat_at, -1); break;
-    case MENU_RIGHT: if (cheat_at < CHEATS) change_item(ITEMS + cheat_at, 1); break;
+    case MENU_UP: list_at = (list_at + rows - 1) % rows; break;
+    case MENU_DOWN: list_at = (list_at + 1) % rows; break;
+    case MENU_LEFT: if (!back) change_item(list_first + list_at, -1); break;
+    case MENU_RIGHT: if (!back) change_item(list_first + list_at, 1); break;
     case MENU_BACK: page = MAIN; break;
-    case MENU_OK: if (cheat_at < CHEATS) change_item(ITEMS + cheat_at, 1); else page = MAIN; break;
+    case MENU_OK: if (back) page = MAIN; else change_item(list_first + list_at, 1); break;
     }
 }
 
@@ -180,7 +187,7 @@ void menu_key(int what)
 {
     if (page == PADS) { pad_key(what); return; }
     if (page == SAVED) { fight_key(what); return; }
-    if (page == CHEATING) { cheat_key(what); return; }
+    if (page == PICTURE || page == CHEATING) { list_key(what); return; }
     switch (what) {
     case MENU_UP: at = (at + ROWS - 1) % ROWS; break;
     case MENU_DOWN: at = (at + 1) % ROWS; break;
@@ -190,7 +197,7 @@ void menu_key(int what)
     case MENU_OK:
         if (at == CLOSE) menu_open = 0;
         else if (at == GAMEPADS) { page = PADS; pad_at = 0; }
-        else if (at == CHEAT_PAGE) { page = CHEATING; cheat_at = 0; }
+        else if (at == LOOK_PAGE || at == CHEAT_PAGE) { page = at == LOOK_PAGE ? PICTURE : CHEATING; list_at = 0; }
         else if (at == FIGHTS) { page = SAVED; fight_at = 0; }
         else if (at == AS_ORIGINAL) { extras = as_original; save(); }
         else if (items[at].most == 1) change(1);
@@ -223,7 +230,7 @@ void menu_text(SDL_Renderer *r, const char *s, int x, int y, int size)
     }
 }
 
-static int page_rows(void) { return page == PADS ? PAD_ROWS : page == SAVED ? FIGHT_ROWS : page == CHEATING ? CHEAT_ROWS : ROWS; }
+static int page_rows(void) { return page == PADS ? PAD_ROWS : page == SAVED ? FIGHT_ROWS : page == MAIN ? ROWS : list_items + 1; }
 
 static SDL_Rect box; static int box_row;         /* where it was drawn */
 
@@ -234,14 +241,14 @@ void menu_touch(int x, int y)
     const int by = x < box.x + box.w * 3 / 4 ? -1 : 1;
     if (down < 0 || i >= page_rows()) return;
     if (page == SAVED) { fight_at = i; fight_key(MENU_OK); return; }
-    if (page == CHEATING) {
-        cheat_at = i;
-        cheat_key(i == CHEATS ? MENU_OK : by < 0 ? MENU_LEFT : MENU_RIGHT);
-        return;
-    }
     if (page == PADS) {
         pad_at = i;
         if (i < USUAL_BUTTONS) change_pad(1); else pad_key(MENU_OK);
+        return;
+    }
+    if (page != MAIN) {
+        list_at = i;
+        list_key(i == list_items ? MENU_OK : by < 0 ? MENU_LEFT : MENU_RIGHT);
         return;
     }
     at = i;
@@ -267,10 +274,11 @@ static const char *row_text(int i, char *v, size_t most)
         snprintf(v, most, "%s", extras.six ? does_six[d] : does_two[d]);
         return pad_names[i - FIRST_BUTTON];
     }
-    if (page == CHEATING) {
-        if (i == CHEATS) return "BACK";
-        i += ITEMS;
+    if (page != MAIN) {
+        if (i == list_items) return "BACK";
+        i += list_first;
     }
+    else if (i == LOOK_PAGE) return "PICTURE";
     else if (i == CHEAT_PAGE) return "CHEATS";
     if (page == MAIN && i == FIGHTS) return "SAVED FIGHTS";
     if (page == MAIN && i == GAMEPADS) return "GAMEPAD BUTTONS";
@@ -295,8 +303,8 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
         menu_text(r, said_text, sx + 6 * size, sy + 4 * size, size);
         return;
     }
-    const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : page == CHEATING ? cheat_at : at;
-    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == CHEATING ? "CHEATS" : "EXTRAS";
+    const int rows = page_rows(), on = page == PADS ? pad_at : page == SAVED ? fight_at : page == MAIN ? at : list_at;
+    const char *const title = page == PADS ? "GAMEPAD BUTTONS" : page == SAVED ? "SAVED FIGHTS" : page == PICTURE ? "PICTURE" : page == CHEATING ? "CHEATS" : "EXTRAS";
     const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2);
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
     box = (SDL_Rect){ x, y, w, h }; box_row = row;

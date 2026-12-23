@@ -16,7 +16,7 @@ rig/rig gamefiles -i tests/fight.txt -e 100 -s shots
 python3 tools/verify.py
 ```
 The second checks every routine in C over every script in `tests/`. `tools/six.py`, `tools/bosses.py`, `tools/states.py`,
-`tools/rewind.py` and `tools/cheats.py` check five of the extras. A script's first line can give
+`tools/rewind.py`, `tools/stop.py` and `tools/cheats.py` check six of the extras. A script's first line can give
 options for the rig: `#! -m xms`.
 
 | Option | |

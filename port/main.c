@@ -10,6 +10,7 @@
 #include "midi.h"
 #include "smooth.h"
 #include "rewind.h"
+#include "screen.h"
 #include "state.h"
 #include "touch.h"
 #include "../engine/clock.h"
@@ -170,37 +171,37 @@ static void show(void)
             to.x += shakes & 2 ? far : -far;
             to.y += shakes & 1 ? far / 2 : -far / 2;
         }
-        int zoom = (to.h + h - 1) / h;
+        const int part = extras.edges && w == 320 ? 3 : 1, pw = w * part, ph = h * part;       /* the texture's size */
+        int zoom = (to.h + ph - 1) / ph;
         if (zoom < 1) zoom = 1;
-        if (zoom * w > 4096) zoom = 4096 / w;
-        if (!pic.pc || pic.w != w || pic.h != h || pic.zoom != zoom) {
+        if (zoom * pw > 4096) zoom = 4096 / pw;
+        if (!pic.pc || pic.w != pw || pic.h != ph || pic.zoom != zoom) {
             if (pic.pc) SDL_DestroyTexture(pic.pc);
             if (pic.sharp) SDL_DestroyTexture(pic.sharp);
+            screen_forget();
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
-            pic.pc = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, w, h);
+            pic.pc = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB24, SDL_TEXTUREACCESS_STREAMING, pw, ph);
             SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
-            pic.sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w * zoom, h * zoom);
-            pic.w = w; pic.h = h; pic.zoom = zoom;
+            pic.sharp = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, pw * zoom, ph * zoom);
+            pic.w = pw; pic.h = ph; pic.zoom = zoom;
             if (!pic.pc) stop(SDL_GetError());
         }
+        static uint8_t rgb[1024 * 768 * 3], large[320 * 200 * 9 * 3];
+        for (int y = 0; y < h; y++) row(p, lit, light, y, rgb + y * w * 3);
+        screen_colours(extras.colours, rgb, w * h);
+        if (part == 3) screen_round(rgb, w, h, large);
         void *q; int pitch;
         if (!SDL_LockTexture(pic.pc, NULL, &q, &pitch)) {
-            for (int y = 0; y < h; y++) row(p, lit, light, y, (uint8_t *)q + y * pitch);
+            for (int y = 0; y < ph; y++) memcpy((uint8_t *)q + y * pitch, (part == 3 ? large : rgb) + y * pw * 3, (size_t)pw * 3);
             SDL_UnlockTexture(pic.pc);
         }
+        SDL_Texture *from = pic.pc;
         if (pic.sharp && !SDL_SetRenderTarget(renderer, pic.sharp)) {
             SDL_RenderCopy(renderer, pic.pc, NULL, NULL);
             SDL_SetRenderTarget(renderer, NULL);
-            SDL_RenderCopy(renderer, pic.sharp, NULL, &to);
-        } else SDL_RenderCopy(renderer, pic.pc, NULL, &to);
-        if (extras.lines && to.h >= h * 2) {
-            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 90);
-            for (int y = 0; y < h; y++) {       /* the lower half of each row */
-                const int y0 = to.y + (y * 2 + 1) * to.h / (h * 2), y1 = to.y + (y + 1) * to.h / h;
-                SDL_RenderFillRect(renderer, &(SDL_Rect){ to.x, y0, to.w, y1 - y0 });
-            }
+            from = pic.sharp;
         }
+        screen_draw(renderer, from, to, h, extras.screen);
     }
     menu_draw_over(renderer, to);
     touch_draw(renderer);

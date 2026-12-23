@@ -12,7 +12,7 @@ You need your own copy of the game.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
   It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, scanlines, whole pixels, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
+- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, CRT looks, colours, hit flash and hit stop, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
@@ -68,20 +68,25 @@ when a gamepad is used, and come back at a touch. EXTRAS on the screen opens the
 |---|---|
 | Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
 | Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
-| Scanlines | Dark lines, as on a monitor of the time |
+| Round edges | The corners of the pixels are rounded off, by Scale3x |
+| Screen | Scanlines: dark lines. CRT: also the stripes and the glow of a monitor of the time. Curved CRT: and its bent glass |
+| Colours | Vivid, soft, warm, or as on a grey, amber or green monitor |
 | Six buttons | A button for each strength, below |
 | Play as bosses | Balrog, Vega, Sagat and M. Bison can be chosen, below |
 | Training | Nobody is beaten: health comes back a second after the last hit, and the clock stands still. In a V.S. battle an opponent nobody plays just stands there. Esc ends the fight |
 | Game speed | 50 to 150 hundredths of the original's. The music goes with it and keeps its pitch |
 | Rumble | The gamepad shakes when you are hit, and a little when you hit |
 | Shake | The picture shakes at hard hits |
+| Hit flash | Who is hit lights up white for a moment |
+| Hit stop | At a hit the fighters stand still for 1 to 3 tenths of a second, as in the arcade. The harder the hit, the longer |
 | Music, effects | How loud |
 | Cheats | Below |
 | Rewind | Go back in a fight, below |
 | Saved fights | Below |
 | Gamepad buttons | What each button does, for each gamepad: X, Y, A, B, the shoulders and the triggers. With six buttons on, the choices are the six. "All as the Original" leaves these alone |
 
-Only the six buttons, the bosses, training, the speed, rewind and the cheats change how the game plays.
+The menu has pages for the picture and the cheats. Only the six buttons, the bosses, training, the speed, hit stop,
+rewind and the cheats change how the game plays.
 
 ### Playing as the Bosses
 From the next choice of fighters on, for one player or two. Alone, a boss has the other eight to beat and then the

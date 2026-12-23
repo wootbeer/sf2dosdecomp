@@ -7,7 +7,7 @@
 typedef struct {
     int smooth;                         /* pictures in between the game's */
     int whole;                          /* make the pixels larger by a whole number only, and square */
-    int lines;                          /* dark lines, as on a monitor of the time */
+    int screen, colours, edges;         /* a monitor of the time, other colours, and round corners: screen.h */
     int six;                            /* six buttons: a button for each strength of punch and kick */
     int bosses;                         /* the four bosses can be chosen */
     int training;                       /* health comes back, and the clock stands still */
