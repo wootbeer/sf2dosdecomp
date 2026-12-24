@@ -8,7 +8,7 @@ extern int shakes;                      /* display frames left */
 extern int rewinding;
 extern int holds;                       /* a fight was loaded: keep the last picture until there is a wide one */
 
-void show(void);
+int show(void);                         /* 0: nothing has changed, so the window was left as it is */
 void show_lost(void);                   /* the textures are gone */
 int columns(void);                      /* how many of the game's pixels fill the window. 320: no wide screen */
 uint8_t *keep_picture(void);            /* for rewind.h */

@@ -18,6 +18,7 @@ static const char *const opponents[] = { "OFF", "RYU", "E.HONDA", "BLANKA", "GUI
     "VEGA", "SAGAT", "M.BISON" };       /* as the faces are on the screen */
 
 static const char *const screens[] = { "OFF", "SCANLINES", "CRT", "CURVED CRT" };
+static const char *const motions[] = { "OFF", "MOVEMENT", "POSES TOO" };
 static const char *const reverbs[] = { "OFF", "ROOM", "HALL" };
 static const char *const colours[] = { "ORIGINAL", "VIVID", "SOFT", "WARM", "GREY", "AMBER", "GREEN" };
 
@@ -31,7 +32,7 @@ static const struct { const char *label, *name; int *v, most, least, step; const
     { "RUMBLE", "rumble", &extras.rumble, 1, 0, 1 },
     /* the page for the picture */
     { "WIDE SCREEN", "wide", &extras.wide, 1, 0, 1 },
-    { "SMOOTH MOTION", "smooth", &extras.smooth, 1, 0, 1 },
+    { "SMOOTH MOTION", "smooth", &extras.smooth, 2, 0, 1, motions },
     { "WHOLE PIXELS", "whole", &extras.whole, 1, 0, 1 },
     { "ROUND EDGES", "edges", &extras.edges, 1, 0, 1 },
     { "SCREEN", "lines", &extras.screen, 3, 0, 1, screens },
@@ -119,7 +120,7 @@ void extras_load(const char *dir)
 /* ---- the pages of the menu ----
  * A page is rows, and the first ones (values) have a value to change; the others do something */
 enum { MAIN, PICTURE, SOUND, CHEATING, SAVED, PADS, ONLINE, PAGES };
-enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, CLOSE, ROWS };
+enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, GAME_ESC, CLOSE, ROWS };
 enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
 enum { WHICH_PAD, FIRST_BUTTON, USUAL_BUTTONS = FIRST_BUTTON + PAD_BUTTONS, PADS_BACK, PAD_ROWS };
 enum { MY_NAME, HOST, ADDRESS, JOIN, LEAVE, CHAT, NET_BACK, NET_ROWS };
@@ -174,13 +175,14 @@ static void main_pick(int row)
     case FIGHTS: open_page(SAVED); break;
     case GAMEPADS: open_page(PADS); break;
     case AS_ORIGINAL: extras = as_original; save(); break;
+    case GAME_ESC: menu_asks = ASK_ESC; menu_open = 0; break;
     case CLOSE: menu_open = 0; break;
     }
 }
 
 static const char *main_text(int row, char *v, size_t most)
 {
-    static const char *const labels[] = { "ONLINE", "PICTURE", "SOUND", "CHEATS", "SAVED FIGHTS", "GAMEPAD BUTTONS", "ALL AS THE ORIGINAL", "CLOSE" };
+    static const char *const labels[] = { "ONLINE", "PICTURE", "SOUND", "CHEATS", "SAVED FIGHTS", "GAMEPAD BUTTONS", "ALL AS THE ORIGINAL", "GAME'S ESC KEY", "CLOSE" };
     return row < ITEMS ? item_text(row, v, most) : labels[row - ITEMS];
 }
 

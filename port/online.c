@@ -119,7 +119,7 @@ static NetInput online_input(void)
     }
     in.what = (uint8_t)all.what;
     in.six = (uint8_t)all.six;
-    in.more = (uint8_t)((!!all.start) | (!!all.back) << 1);
+    in.more = (uint8_t)((!!all.start) | (all.back || esc_now()) << 1);
     return in;
 }
 

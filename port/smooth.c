@@ -1,9 +1,11 @@
 /* smooth.c - smooth motion (smooth.h). The game draws a fight 10 times a second: the stage, the objects on it, and what
  * lies over them. This keeps the three apart for the last two frames, and lets the stage and the objects glide from one to
- * the other. The poses are the game's own. It also shows more of the stage at the sides, for a wide screen.
+ * the other. The fighters' poses can change in between as well (between.h). It also shows more of the stage at the sides,
+ * for a wide screen.
  * The game sees nothing of this */
 #include "smooth.h"
 #include "audio.h"
+#include "between.h"
 #include "moment.h"
 #include "pictures.h"
 #include "../game/x86.h"
@@ -17,6 +19,7 @@
 #define W 320
 #define H 200
 #define GAME_FRAME 7                    /* display frames in 5 ticks */
+#define PARTS 64                        /* of a display frame: a fast monitor shows more pictures than the PC did */
 #define FLASH 4                         /* display frames */
 #define FAR 72                          /* further than this in one frame is a jump, not a movement */
 #define THINGS 32
@@ -54,13 +57,14 @@ static int active;
 static uint8_t kept[WIDE_MOST * H];        /* a wide picture that was put back, and how wide */
 static int kept_wide, out_wide;             /* out_wide: out is a wide one */
 int game_typing;
+double smooth_phase;
 static uint32_t version, out_version;       /* they change when all this does: moment.h */
 long smooth_shown, smooth_wrong;
 
 static int place_of(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
 static int word(uint16_t off) { return place_of(&V8(off)); }
 
-static void compose(int k, int of, int wide);
+static void compose(int k, int of, int wide, int poses);
 
 /* ---- all of the stage ---- */
 enum { STRIPS = 10, STRIP_WIDE = 64, TOP_HIGH = 176, STAGE_HIGH = 232, STAGE_WIDE = STRIPS * STRIP_WIDE, FIGHTS = 24 /* and then the bonus stages */ };
@@ -152,7 +156,7 @@ static void show(void)
     if (active) {
         shots_go_on();
         smooth_shown++;
-        compose(0, 1, W);
+        compose(0, 1, W, 0);
         for (int i = 0; i < W * H; i++) if (out[i] != M8(screen_buf, i)) { smooth_wrong++; break; }
         out_wide = kept_wide = 0;
         memcpy(flat, out, sizeof flat);
@@ -289,8 +293,69 @@ static void thing_moved(const Thing *t, int by_x, int by_y, int *mx, int *my)
     }
 }
 
+/* ---- a fighter's pose in between ---- */
+#define MARGIN 4                        /* around the two poses, as they bend */
+typedef struct { int n, ax_, ay_, x0, y0, x1, y1; } Whole;
+typedef struct { int x, y, w, h; } Place;
+
+/* the parts of a fighter as one picture. x0 to y1: where that is, from the first part's place */
+static Whole whole_of(const Frame *f, int player)
+{
+    Whole w = { 0, 0, 0, 9999, 9999, -9999, -9999 };
+    for (int i = 0; i < f->n; i++) {
+        const Thing *const t = &f->thing[i];
+        if (t->player != player || !t->w) continue;
+        if (!w.n++) { w.ax_ = t->ax_; w.ay_ = t->ay_; }
+        const int x = t->x - w.ax_, y = t->y - w.ay_;
+        if (x < w.x0) w.x0 = x;
+        if (y < w.y0) w.y0 = y;
+        if (x + t->w > w.x1) w.x1 = x + t->w;
+        if (y + t->h > w.y1) w.y1 = y + t->h;
+    }
+    return w;
+}
+
+static void draw_whole(const Frame *f, int player, uint8_t *to, int row, int left, int top)
+{
+    for (int i = 0; i < f->n; i++) {
+        const Thing *const t = &f->thing[i];
+        if (t->player != player || !t->w) continue;
+        for (int y = 0; y < t->h; y++) for (int x = 0; x < t->w; x++)
+            if (t->p[y * t->w + x]) to[(t->y - top + y) * row + t->x - left + x] = t->p[y * t->w + x];
+    }
+}
+
+/* the pose, and as x, y, w and h where it is in this frame. NULL: it is the same one, or it cannot be done */
+static const uint8_t *pose(int player, int k, int of, Place *at)
+{
+    static uint8_t a[BETWEEN_SIDE * BETWEEN_SIDE], b[BETWEEN_SIDE * BETWEEN_SIDE];
+    const Whole p = whole_of(last, player), q = whole_of(now, player);
+    if (!p.n || !q.n) return NULL;
+    const int x0 = (p.x0 < q.x0 ? p.x0 : q.x0) - MARGIN, y0 = (p.y0 < q.y0 ? p.y0 : q.y0) - MARGIN;
+    at->w = (p.x1 > q.x1 ? p.x1 : q.x1) + MARGIN - x0;
+    at->h = (p.y1 > q.y1 ? p.y1 : q.y1) + MARGIN - y0;
+    if (at->w > BETWEEN_SIDE || at->h > BETWEEN_SIDE) return NULL;
+    at->x = q.ax_ + x0; at->y = q.ay_ + y0;
+    memset(a, 0, (size_t)at->w * (size_t)at->h);
+    memset(b, 0, (size_t)at->w * (size_t)at->h);
+    draw_whole(last, player, a, at->w, p.ax_ + x0, p.ay_ + y0);
+    draw_whole(now, player, b, at->w, at->x, at->y);
+    if (!memcmp(a, b, (size_t)at->w * (size_t)at->h)) return NULL;
+    return between(a, b, at->w, at->h, k, of, eng_m.dac);
+}
+
+static void lay_thing(const uint8_t *p, int w, int h, int x0, int y0, int wide, uint8_t light)
+{
+    for (int y = y0 < 0 ? -y0 : 0; y < h && y0 + y < H; y++) for (int x = x0 < 0 ? -x0 : 0; x < w && x0 + x < wide; x++) {
+        const uint8_t c = p[y * w + x];
+        if (!c) continue;
+        out[(y0 + y) * wide + x0 + x] = c;
+        lit[(y0 + y) * wide + x0 + x] = light;
+    }
+}
+
 /* the picture k/of of the way back from this frame to the one before. Wider than the game's, it needs has_art */
-static void compose(int k, int of, int wide)
+static void compose(int k, int of, int wide, int poses)
 {
     out_version++;
     memset(lit, 0, sizeof lit);
@@ -308,22 +373,19 @@ static void compose(int k, int of, int wide)
         }
         lay(now->text, now->text_set, wide);
     } else behind(out, sx, sy, dx_, dy_);
+    int posed[2] = { 0, 0 };                    /* 1: this fighter is drawn, all parts of him */
     for (int i = 0; i < now->n; i++) {
         const Thing *t = &now->thing[i];
         if (!t->w || (t->gone && wide == W)) continue;
         int mx = 0, my = 0;
         if (moves) { thing_moved(t, dx_, dy_, &mx, &my); mx = part_of(mx, k, of); my = part_of(my, k, of); }
         const uint8_t light = t->player >= 0 && hit_shown >> t->player & 1;
-        const int x0 = t->x - sx + mx + (wide == W ? 0 : camera - left), y0 = t->y + sy + my;
-        for (int y = 0; y < t->h; y++) {
-            if (y0 + y < 0 || y0 + y >= H) continue;
-            for (int x = 0; x < t->w; x++) {
-                const uint8_t c = t->p[y * t->w + x];
-                if (!c || x0 + x < 0 || x0 + x >= wide) continue;
-                out[(y0 + y) * wide + x0 + x] = c;
-                lit[(y0 + y) * wide + x0 + x] = light;
-            }
-        }
+        const int by_x = mx - sx + (wide == W ? 0 : camera - left), by_y = sy + my;
+        if (t->player >= 0 && posed[t->player]) continue;
+        Place at;
+        const uint8_t *const p = poses && moves && t->player >= 0 ? pose(t->player, k, of, &at) : NULL;
+        if (p) { posed[t->player] = 1; lay_thing(p, at.w, at.h, at.x + by_x, at.y + by_y, wide, light); }
+        else lay_thing(t->p, t->w, t->h, t->x + by_x, t->y + by_y, wide, light);
     }
     if (wide == W && !k) memcpy(base, out, sizeof base);
     lay(over, over_set, wide);
@@ -343,6 +405,13 @@ const uint8_t *flash_picture(int *how)
 /* the PC's screen has the last frame of a fight. The game is in the middle of the next one if `part` says so */
 static int is_shown(void) { return eng_m.vmode == 0x13 && !memcmp(flat, eng_m.mem + 0xA0000, sizeof flat); }
 
+/* how much of the way back to the last frame is left, of GAME_FRAME * PARTS */
+static int left_to_go(int64_t at)
+{
+    const int k = (GAME_FRAME - (int)at) * PARTS - (int)(smooth_phase * PARTS);
+    return k > 0 ? k : 0;
+}
+
 const uint8_t *smooth_picture(int glide, int *wide)
 {
     const int most = *wide;
@@ -351,7 +420,7 @@ const uint8_t *smooth_picture(int glide, int *wide)
     if (most > W && is_shown()) {
         if (kept_wide) { *wide = kept_wide; return kept; }
         if (part == NOTHING && now->whole && has_art(now->where)) {
-            compose(glide && active && at >= 0 && at < GAME_FRAME ? GAME_FRAME - (int)at : 0, GAME_FRAME, most);
+            compose(glide && active && at >= 0 && at < GAME_FRAME ? left_to_go(at) : 0, GAME_FRAME * PARTS, most, glide > 1);
             out_wide = most;
         }
         if (out_wide == most) { *wide = most; return out; }     /* or it is still the last one */
@@ -359,7 +428,7 @@ const uint8_t *smooth_picture(int glide, int *wide)
     if (!glide && !(flash_on && hit_shown)) return NULL;
     if (!active || part != NOTHING || eng_m.vmode != 0x13) return NULL;
     if (at < 0 || at >= GAME_FRAME) return NULL;
-    compose(glide ? GAME_FRAME - (int)at : 0, GAME_FRAME, W);
+    compose(glide ? left_to_go(at) : 0, GAME_FRAME * PARTS, W, glide > 1);
     out_wide = 0;
     return out;
 }
@@ -487,7 +556,7 @@ const uint8_t *smooth_large(int glide, int *wide, int n, uint32_t *key)
     if (kept_wide || !is_shown()) { large_there = 0; return NULL; }
     if (part == NOTHING && now->whole) {
         if (!has_art(now->where)) *wide = W;
-        const int k = glide && active && at >= 0 && at < GAME_FRAME ? GAME_FRAME - (int)at : 0;
+        const int k = glide && active && at >= 0 && at < GAME_FRAME ? left_to_go(at) : 0;
         int light = 0;
         flash_picture(&light);
         uint32_t h = 2166136261u;
@@ -495,7 +564,7 @@ const uint8_t *smooth_large(int glide, int *wide, int n, uint32_t *key)
         for (int i = 0; i < 5; i++) h = (h ^ all[i]) * 16777619u;
         for (int i = 0; i < 768; i++) h = (h ^ eng_m.dac[i]) * 16777619u;
         h |= 1;
-        if (h != large_key || !large_there) compose_large(k, GAME_FRAME, *wide, n, light);
+        if (h != large_key || !large_there) compose_large(k, GAME_FRAME * PARTS, *wide, n, light);
         large_key = h;
         large_there = 1;
         had_wide = *wide; had_n = n;

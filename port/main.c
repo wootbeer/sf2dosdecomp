@@ -167,16 +167,35 @@ static int menu_event(const SDL_Event *e)
         default: break;
     }
     if (e->type == SDL_CONTROLLERBUTTONDOWN) switch (e->cbutton.button) {
-        case SDL_CONTROLLER_BUTTON_DPAD_UP: what = MENU_UP; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: what = MENU_DOWN; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_LEFT: what = MENU_LEFT; break;
-        case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: what = MENU_RIGHT; break;
         case SDL_CONTROLLER_BUTTON_A: what = MENU_OK; break;
-        case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: what = MENU_BACK; break;
+        case SDL_CONTROLLER_BUTTON_B: what = MENU_BACK; break;
+        case SDL_CONTROLLER_BUTTON_START: menu_switch(); return 1;
         default: break;
     }
     if (what) { menu_key(what); show_again = 1; }
     return what;
+}
+
+/* a gamepad's directions in the menu: the D-pad or the stick, again and again while it is held */
+static void menu_direction(void)
+{
+    static int was;
+    static Uint32 again;
+    const int is = pads_direction(), first = is != was;
+    const Uint32 at = SDL_GetTicks();
+    was = is;
+    if (!is || !menu_open || (!first && (Sint32)(at - again) < 0)) return;
+    again = at + (first ? 400 : 100);
+    menu_key(is);
+    show_again = 1;
+}
+
+/* these open the menu, and close it */
+static int is_menu_button(const SDL_Event *e)
+{
+    if (e->type == SDL_KEYDOWN) return !e->key.repeat && e->key.keysym.scancode == SDL_SCANCODE_F12;
+    return e->type == SDL_CONTROLLERBUTTONDOWN &&
+        (e->cbutton.button == SDL_CONTROLLER_BUTTON_BACK || e->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK);
 }
 
 /* ---- saved fights ---- */
@@ -186,6 +205,7 @@ static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); show_
 void fights(void)
 {
     const int asked = menu_asks;
+    if (asked == ASK_ESC) { menu_asks = 0; input_esc(); }
     if (asked != ASK_SAVE && asked != ASK_LOAD) return;
     menu_asks = 0;
     show_again = 1;
@@ -254,8 +274,7 @@ void take_events(void)
         const SDL_Scancode k = is_key ? e.key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
         if (menu_type(&e)) { show_again = 1; continue; }
         if (chat_open && !menu_open && (is_key || e.type == SDL_TEXTINPUT)) { chat_event(&e); continue; }
-        if ((e.type == SDL_KEYDOWN && !e.key.repeat && k == SDL_SCANCODE_F12) ||
-            (e.type == SDL_CONTROLLERBUTTONDOWN && e.cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSTICK)) { menu_switch(); continue; }
+        if (is_menu_button(&e)) { menu_switch(); continue; }
         const int button = touch_event(&e);
         if (button == 1) { menu_switch(); continue; }
         if (button == 2) { chat_begin(); continue; }
@@ -274,6 +293,7 @@ void take_events(void)
         case SDL_KEYUP: if (!online) key_event(k, 0); break;
         }
     }
+    menu_direction();
     text_input();
 }
 
@@ -330,19 +350,57 @@ static void events(void)
 static int speed(void) { return online ? 100 : extras.speed; }
 static int late;                                /* by more than a frame, as when the monitor has 60 Hz and each picture waits for it */
 
-static void pace(void)
+static uint64_t due;                            /* when the PC's next frame begins */
+static int quick;                               /* how often a picture did not wait for the monitor, one after another */
+
+static uint64_t wait_until(uint64_t at)
 {
-    static uint64_t due;
     const uint64_t second = SDL_GetPerformanceFrequency();
-    uint64_t now = SDL_GetPerformanceCounter();
+    uint64_t now;
+    while ((now = SDL_GetPerformanceCounter()) < at) {
+        const uint64_t ms = (at - now) * 1000 / second;
+        SDL_Delay(ms > 1 ? (Uint32)ms - 1 : 0);
+    }
+    return now;
+}
+
+/* returns how long a frame is */
+static uint64_t next_frame(void)
+{
+    const uint64_t second = SDL_GetPerformanceFrequency(), now = SDL_GetPerformanceCounter();
     const uint64_t frame = (uint64_t)(second / FRAME_RATE * 100 / speed() * slower);
     due += frame;
     late = now > due + frame;
     if (now > due + second / 10) due = now;     /* it was held up: do not catch up */
-    for (; now < due; now = SDL_GetPerformanceCounter()) {
-        const uint64_t ms = (due - now) * 1000 / second;
-        SDL_Delay(ms > 1 ? (Uint32)ms - 1 : 0);
+    return frame;
+}
+
+static void pace(void) { next_frame(); wait_until(due); }
+
+/* With smooth motion the monitor says when there is a picture, not the PC: its 70 a second do not fit into 60 or 144. In
+ * each frame of the PC's this shows a picture for each of the monitor's that begins in it, as things are at that moment */
+static void pace_smooth(void)
+{
+    static uint64_t shown;                      /* the monitor's last picture */
+    const uint64_t second = SDL_GetPerformanceFrequency(), frame = next_frame(), begins = due - frame;
+    SDL_DisplayMode mode;
+    const int known = !SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(window), &mode) && mode.refresh_rate >= 24;
+    const uint64_t each = second / (uint64_t)(known ? mode.refresh_rate : 60);
+    for (;;) {
+        const uint64_t now = SDL_GetPerformanceCounter(), waits = quick < 8;
+        uint64_t at = shown + each;
+        if (at <= now) at += (now - at) / each * each + each;
+        if (at >= due) break;
+        wait_until(waits ? at - each : at);
+        smooth_phase = at > begins ? (double)(at - begins) / (double)frame : 0;
+        const uint64_t before = SDL_GetPerformanceCounter();
+        const int new = show();
+        const uint64_t after = SDL_GetPerformanceCounter();
+        if (new) quick = after - shown < each / 2 && after - before < each / 4 ? quick + 1 : waits ? 0 : quick;
+        shown = new && waits && after > at - each / 2 && after < at + each / 2 ? after : at;
     }
+    smooth_phase = 0;
+    wait_until(begins);                         /* the PC may be a frame early, but not more */
 }
 
 #define AUDIO_AHEAD (AUDIO_RATE / 20)           /* samples waiting to be played */
@@ -403,10 +461,12 @@ void on_frame(void)
     if (in_attract == 0xFF) set_up = 1;
     widen();
     if (shakes) shakes--;
-    if (late && left_out < 6) left_out++; else { show(); left_out = 0; }
+    static int waits;
+    if (waits != !!extras.smooth) { waits = !waits; SDL_RenderSetVSync(renderer, waits); quick = 0; show_lost(); }
+    if (!waits) { if (late && left_out < 6) left_out++; else { show(); left_out = 0; } }
     sound();
     if (!exact && midi_machine()) { exact = 1; menu_say("EXACT MT-32"); }
-    pace();
+    if (waits) pace_smooth(); else pace();
     flash_on = extras.flash;
     network();
     if (online) { online_frame(); return; }

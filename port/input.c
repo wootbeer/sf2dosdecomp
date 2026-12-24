@@ -139,7 +139,7 @@ int pad_now(int n, Pressed *p)
         if (!down[i] || !does) continue;
         if (six_buttons()) six_now |= 1 << (does - 1); else what |= does == 1 ? BUTTON_1 : BUTTON_2;
     }
-    *p = (Pressed){ what, six_now, B(START), B(BACK) };
+    *p = (Pressed){ what, six_now, B(START), 0 };       /* Back is for the extras */
 #undef B
     return 1;
 }
@@ -159,6 +159,14 @@ void pads_gone(void)
     }
 }
 
+int pads_direction(void)
+{
+    Pressed p;
+    int what = 0;
+    for (int n = 0; n < 2; n++) if (pad_now(n, &p)) what |= p.what;
+    return what & UP ? MENU_UP : what & DOWN ? MENU_DOWN : what & LEFT ? MENU_LEFT : what & RIGHT ? MENU_RIGHT : 0;
+}
+
 int pads_rewind(void)
 {
     int is = 0;
@@ -173,9 +181,14 @@ void input_six(void)
     six.now[1] = six_keys[1] | source[1].six;
 }
 
+static int esc_left;                            /* frames */
+void input_esc(void) { esc_left = 6; }
+int esc_now(void) { return esc_left && esc_left--; }
+
 void input_read(void)
 {
     Pressed p;
+    if (esc_left) key(0x01, KEYBOARD, --esc_left > 0);
     pads_gone();
     for (int n = 0; n < 2; n++) if (pad_now(n, &p)) play(n, n, p);
     if (touch_shown) play(TOUCH_SCREEN, 0, screen_now());
@@ -235,6 +248,7 @@ void input_forget(void)
     memset(source, 0, sizeof source);
     memset(six_keys, 0, sizeof six_keys);
     memset(felt, 0, sizeof felt);
+    esc_left = 0;
     repeats = 0;
     hits_n = 0;
 }

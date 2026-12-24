@@ -16,7 +16,7 @@
   checks ([how](CONVERTING.md)).
 - **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont, or exact with the player's ROMs), Sound Blaster and speaker, keyboard, gamepads, saving.
 
-- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, wide screen, smooth motion, whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, effects together, reverb, the player's own music and pictures (up to 4 times as large), gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
+- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, wide screen, smooth motion (`port/smooth.c`; poses in between are made in `port/between.c`), whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, effects together, reverb, the player's own music and pictures (up to 4 times as large), gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
   the port what it draws (`game/watch.h`), and takes the six buttons, the bosses, training, hit stop and the cheats (`game/six.h`,
   `game/boss.h`, `game/train.h`, `game/stop.h`, `game/cheat.h`, off in the rig's checks).
   It stays checked against the original.

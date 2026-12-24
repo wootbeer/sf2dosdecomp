@@ -5,7 +5,7 @@
 #include <SDL.h>
 
 typedef struct {
-    int smooth;                         /* pictures in between the game's */
+    int smooth;                         /* pictures in between the game's. 2: with new poses, too */
     int whole;                          /* make the pixels larger by a whole number only, and square */
     int screen, colours, edges;         /* a monitor of the time, other colours, and round corners: screen.h */
     int six;                            /* six buttons: a button for each strength of punch and kick */
@@ -34,8 +34,8 @@ void extras_load(const char *dir);      /* and save them there when they change 
 
 enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
 extern int menu_open;
-enum { ASK_SAVE = 1, ASK_LOAD, ASK_HOST, ASK_JOIN, ASK_LEAVE, ASK_CHAT };
-extern int menu_asks, fight_slot;       /* what the player chose to do with a saved fight (state.h), and which, or online */
+enum { ASK_SAVE = 1, ASK_LOAD, ASK_ESC, ASK_HOST, ASK_JOIN, ASK_LEAVE, ASK_CHAT };
+extern int menu_asks, fight_slot;       /* what the player chose to do: with a saved fight (state.h), and which, the game's Esc key, or online */
 #define NET_LINES 3
 extern char my_name[], join_address[], net_lines[NET_LINES][40];        /* online: net.h. The lines tell how it goes */
 int menu_type(const SDL_Event *e);      /* 1: it was for a text that is typed in the menu */

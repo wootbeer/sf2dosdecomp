@@ -122,7 +122,7 @@ static void fill_texture(const uint8_t *rgb)
     SDL_UnlockTexture(pic.pc);
 }
 
-void show(void)
+int show(void)
 {
     static uint8_t rgb[1024 * 768 * 3], large[WIDE_MOST * PICTURES_MOST * 200 * PICTURES_MOST * 3];
     int w, h, ow, oh, light = 0;
@@ -134,11 +134,11 @@ void show(void)
     uint32_t key = 0;
     const uint8_t *const big = n > 0 ? smooth_large(glide, &wide, n, &key) : NULL;
     const uint8_t *const p = big ? NULL : smooth_picture(glide, &wide);
-    if (holds && most > 320 && wide == 320 && !smooth_is_narrow()) { holds--; return; }
+    if (holds && most > 320 && wide == 320 && !smooth_is_narrow()) { holds--; return 0; }
     holds = 0;
     const uint8_t *const lit = p ? flash_picture(&light) : NULL;
     const uint32_t hash = (big ? key : p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
-    if (hash == pic.hash && !show_again && !touch_changed && !shakes) return;
+    if (hash == pic.hash && !show_again && !touch_changed && !shakes) return 0;
     pic.hash = hash;
     show_again = shakes > 0;                    /* once more when it is over */
 
@@ -171,4 +171,5 @@ void show(void)
     menu_draw_over(renderer, to);
     touch_draw(renderer);
     SDL_RenderPresent(renderer);
+    return 1;
 }

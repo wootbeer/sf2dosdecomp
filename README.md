@@ -32,7 +32,7 @@ It takes another folder too: `sf2dosdecomp path/to/game`.
 |---|---|---|---|
 | Move | arrows | Q A Z X | D-pad or left stick |
 | Buttons 1 and 2 | Enter, Space (or the other way round) | 1, 2 | X or Y, A or B |
-| Menu, back | Enter, Esc | | Start, Back |
+| Menu, back | Enter, Esc | | Start, and "Game's Esc Key" in the extras |
 
 - The game starts in its one-button mode: either button with forwards punches, and with back kicks. For a
   punch button and a kick button, choose the controls marked "1 2" in Option Mode.
@@ -42,7 +42,8 @@ It takes another folder too: `sf2dosdecomp path/to/game`.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
 - Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
   files are never changed.
-- F12, or pressing the right stick, opens the extras. The game stands still meanwhile.
+- F12, or a gamepad's Back (Select, View) or right stick pressed in, opens the extras, and closes them. The game stands still
+  meanwhile and gets none of what you press. With a gamepad: D-pad or left stick, A to choose, B to go back, Start to close.
 
 ### MT-32 Music
 The game has a second version of its music, for the Roland MT-32. In Option Mode, choose the sound card at the
@@ -99,7 +100,7 @@ Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join 203.0.
 | | |
 |---|---|
 | Wide screen | Fights fill a wide screen: the stages are twice as wide as what the PC showed. The rules stay the same, so the fighters still stop where its screen ended. The other screens stay 4:3 |
-| Smooth motion | The original shows a fight at 10 pictures a second. With this, the fighters, shots and stage glide in between. Their poses still change 10 times a second. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. |
+| Smooth motion | The original shows a fight at 10 pictures a second. With "Movement", the fighters, shots and stage glide in between, at your monitor's own rate: 60, 144 or more. "Poses Too" also makes poses in between two of a fighter's, by bending the drawings. Where two are too different it does not, so a fast move still starts with a jump. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. With your own pictures on, the poses are not bent |
 | Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
 | Round edges | The corners of the pixels are rounded off, by Scale3x |
 | Screen | Scanlines: dark lines. CRT: also the stripes and the glow of a monitor of the time. Curved CRT: and its bent glass |

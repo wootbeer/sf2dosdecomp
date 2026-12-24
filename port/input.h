@@ -9,6 +9,7 @@
 typedef struct { int what, six, start, back; } Pressed;
 int pad_now(int n, Pressed *p);         /* gamepad 0 or 1. 0: there is none */
 Pressed screen_now(void);
+int pads_direction(void);               /* what is held on either: MENU_UP to MENU_RIGHT, or 0 */
 int pads_rewind(void);                  /* a left stick is pressed in */
 void pads_find(void);
 void pads_gone(void);
@@ -25,6 +26,8 @@ void touch_away(void);                  /* the touch controls are hidden now */
 /* source n (gamepad 1, gamepad 2, touch screen) does this for the player */
 void play(int n, int player, Pressed p);
 void input_read(void);                  /* at each frame: play with the gamepads and the touch screen */
+void input_esc(void);                   /* press the game's Esc for a moment */
+int esc_now(void);                      /* online: is it pressed at this frame? */
 void input_six(void);                   /* give the game the six buttons */
 void input_wait(void);                  /* what is held on them now does not count until it was let go */
 void input_up(void);                    /* let go of everything */
