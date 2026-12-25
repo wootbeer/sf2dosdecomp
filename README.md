@@ -284,24 +284,26 @@ python tools/build.py
 ```
 It writes `decomp/SF2.ASM` from your `SF2.EXE`, assembles it to `build/SF2.EXE` and compares the
 SHA-1. The assembly is the game's own code, so it is not in the repo. The names in it are: `decomp/names.txt` has those of
-its 750 routines and tables and 550 variables, and `decomp/records.inc` the records:
+its 750 routines and tables and 560 variables, `decomp/records.inc` the records, and `decomp/values.inc` what the numbers
+mean (moves, flags, fighters, stages, sounds, keys, ports):
 ```
 damage:                         ; 857C  fgt.c
         push ax
         push bx
         push cx
-        cmp word [stage], byte 0x18
+        cmp word [stage], byte CARS
         jc short .next1
         jmp near .done
 .next1:
         push bx
-        mov ax, 0xa
+        mov ax, INFO_DAMAGE
         xor_r bh, bh
         mov bl, byte [di + Player.hit_by]
         mov byte [hit_move], bl
         call ai_info
 ```
-They are the names of the C, so the two can be read side by side. No name changes a byte.
+They are the names of the C, so the two can be read side by side. No name changes a byte. After an
+update with newer names it is made again, and yours is kept as `SF2.ASM.old`.
 
 ## Resources
 ```
