@@ -150,7 +150,7 @@ int show(void)
     /* big: with the player's larger pictures, fine: larger than the game's, p: with an extra that draws the fight. Neither: what the PC shows */
     uint32_t key = 0;
     const uint8_t *const big = n > 0 ? smooth_large(glide, &wide, n, &key) : NULL;
-    const int times = glide && !extras.pictures ? fineness(ow, oh, most) : 1;
+    const int times = glide && !n ? fineness(ow, oh, most) : 1;
     const uint8_t *lit = NULL;
     const uint8_t *const fine = times > 1 ? smooth_fine(glide, &wide, times, extras.edges, &key, &lit, &light) : NULL;
     const uint8_t *const p = big || fine ? NULL : smooth_picture(glide, &wide);

@@ -64,9 +64,18 @@ static uint8_t repeats; static int repeat_in;
 #define REPEAT_FIRST 35                         /* frames: a PC's half a second, then 11 a second */
 #define REPEAT_NEXT 6
 
+/* Ctrl, Alt and Del together would restart the PC: the last of them does not count */
+static int restarts(uint8_t pc)
+{
+    static const uint8_t all[3] = { 0x1D, 0x38, 0x53 };
+    int is = 0, n = 0;
+    for (int i = 0; i < 3; i++) { is |= all[i] == pc; n += all[i] == pc || held[all[i]]; }
+    return is && n == 3;
+}
+
 void key(uint8_t pc, int who, int down)
 {
-    if (!pc) return;
+    if (!pc || (down && restarts(pc))) return;
     const uint8_t was = held[pc];
     held[pc] = down ? was | who : was & ~who;
     if (!was == !held[pc]) return;
@@ -220,7 +229,7 @@ static void phone_shake(int force, int ms) { (void)force; (void)ms; }
 static void feel(int player, int points, int left)
 {
     if (extras.shake && (points >= HARD || !left)) shakes = SHAKE_FRAMES;
-    if (extras.rumble) for (int n = 0; n < 2; n++) {
+    if (extras.rumble && in_attract != 0xFF) for (int n = 0; n < 2; n++) {
         const int who = !online ? n : net_is_host() ? 0 : 1;    /* online, both gamepads are this player's */
         int force = left ? 0x3000 + points * 0x0900 : 0xFFFF;
         if (who != player) force /= 3;

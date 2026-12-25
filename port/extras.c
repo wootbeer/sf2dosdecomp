@@ -267,6 +267,8 @@ static Page pages[PAGES] = {
 };
 
 /* ---- what the player does in it ---- */
+static void end_typing(void) { if (typing >= 0) save(); typing = -1; }
+
 int menu_type(const SDL_Event *e)
 {
     int ends;
@@ -274,7 +276,7 @@ int menu_type(const SDL_Event *e)
     const int size = typing == MY_NAME ? NET_NAME : NET_ADDRESS;
     char *const text = typing == MY_NAME ? my_name : join_address;
     if (!type_event(e, text, size, &ends)) return 0;
-    if (ends) { typing = -1; save(); }
+    if (ends) end_typing();
     return 1;
 }
 
@@ -289,7 +291,7 @@ void menu_key(int what)
 {
     Page *const p = &pages[page];
     const int has_value = p->at < p->values;
-    typing = -1;
+    end_typing();
     switch (what) {
     case MENU_UP: p->at = (p->at + p->rows - 1) % p->rows; break;
     case MENU_DOWN: p->at = (p->at + 1) % p->rows; break;
@@ -308,7 +310,7 @@ void menu_touch(int x, int y)
     if (!box_row || x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
     const int down = y - box.y - box_row * 5 / 4, row = down / box_row;
     if (down < 0 || row >= pages[page].rows) return;
-    typing = -1;
+    end_typing();
     pages[page].at = row;
     use_row(x < box.x + box.w * 3 / 4 ? -1 : 1);
 }

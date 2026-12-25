@@ -172,7 +172,8 @@ static int menu_event(const SDL_Event *e)
         case SDL_CONTROLLER_BUTTON_START: menu_switch(); return 1;
         default: break;
     }
-    if (what) { menu_key(what); show_again = 1; }
+    /* a key that is held only moves */
+    if (what && !(e->type == SDL_KEYDOWN && e->key.repeat && (what == MENU_OK || what == MENU_BACK))) { menu_key(what); show_again = 1; }
     return what;
 }
 
@@ -246,7 +247,6 @@ static void text_input(void)
 static void key_pressed(SDL_Scancode k, int mod)
 {
     if (k == SDL_SCANCODE_F11 || (k == SDL_SCANCODE_RETURN && mod & KMOD_ALT)) full_screen();
-    else if (k == SDL_SCANCODE_DELETE && mod & KMOD_CTRL && mod & KMOD_ALT) {}      /* it would restart the PC */
     else if (k == SDL_SCANCODE_BACKSPACE && wants_rewind()) {}
     else if (menu_open) {}
     else if (k == SDL_SCANCODE_F7) menu_asks = ASK_SAVE;
@@ -443,6 +443,7 @@ static void go_back(void)
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT) quit();
             if (e.type == SDL_RENDER_TARGETS_RESET || e.type == SDL_RENDER_DEVICE_RESET) show_lost();
+            if (e.type == SDL_CONTROLLERDEVICEADDED) pads_find();
             touch_event(&e);
         }
     }
