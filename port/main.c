@@ -610,6 +610,7 @@ int main(int argc, char **argv)
     rewind_show = smooth_put_back;
     on_hit = hit;
     pads_find();
+    phone_find();
     eng_clock_on_frame(game_frame);
     lift_ended = game_ended;
     void *sounds; size_t sounds_size;

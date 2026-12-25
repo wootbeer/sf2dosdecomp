@@ -13,6 +13,7 @@ int pads_direction(void);               /* what is held on either: MENU_UP to ME
 int pads_rewind(void);                  /* a left stick is pressed in */
 void pads_find(void);
 void pads_gone(void);
+void phone_find(void);                  /* a phone can shake itself */
 
 enum { KEYBOARD = 1 };                  /* who holds a key: a bit for the keyboard, and one for each source */
 uint8_t pc_key(SDL_Scancode k);         /* a key's code on a PC, or 0 */

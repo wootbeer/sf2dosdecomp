@@ -16,6 +16,9 @@ const uint8_t *smooth_picture(int glide, int *wide);
 /* The same with the player's own larger pictures: n times as wide and high, in red, green and blue. key: changes when it does.
  * NULL: nothing that is made of them is shown */
 const uint8_t *smooth_large(int glide, int *wide, int n, uint32_t *key);
+/* The game's colours again, but n times as wide and high (up to LARGEST, between.h), so that things glide by less than one of
+ * its pixels. round: as in larger.h. flash, light: as flash_picture tells */
+const uint8_t *smooth_fine(int glide, int *wide, int n, int round, uint32_t *key, const uint8_t **flash, int *light);
 void smooth_stage_again(int own);       /* the same for the game, once it runs: draw all of the stage, in the player's own colours or its own */
 void smooth_large_again(void);          /* draw it anew: the game went back */
 /* what a screen of so many columns shows now, to be put back after the PC's memory was. The first allocates. NULL: it is not wide */

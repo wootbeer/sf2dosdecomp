@@ -3,6 +3,7 @@
  * where its neighbours go. Up to half way the first pose is bent towards the second, and then the second comes from
  * where the first went. Only whole pixels are moved, so there is no blur */
 #include "between.h"
+#include "larger.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -40,8 +41,6 @@ static void add_edge(uint8_t *to, const uint8_t *p)
     memset(to, 0, (size_t)ROW * (size_t)(h + 2 * EDGE));
     for (int y = 0; y < h; y++) memcpy(to + (y + EDGE) * ROW + EDGE, p + y * w, (size_t)w);
 }
-
-static int at(const uint8_t *p, int x, int y) { return (unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h ? p[y * w + x] : 0; }
 
 /* how bad it is for a point to move by dx, dy. It may stop counting at `best`. a and b have edges */
 static int cost(const uint8_t *a, const uint8_t *b, const Moves *m, int gx, int gy, int dx, int dy, int best)
@@ -94,21 +93,35 @@ static void find(Moves *m, const uint8_t *a, const uint8_t *b)
     }
 }
 
-/* a, t of 256 on its way. For each pixel: which one of a comes there? */
-static void bend(const Moves *m, const uint8_t *a, int t, uint8_t *to)
+/* a, t of 256 on its way, n times as large. For each pixel: which one of a comes there? big: a, as large already */
+static void bend(const Moves *m, const uint8_t *big, int t, int n, uint8_t *to)
 {
-    const int most_x = (w - 1) * 256, most_y = (h - 1) * 256;
-    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-        int px = x * 256, py = y * 256;
-        for (int k = 0; k < 4; k++) {
-            const int sx = px < 0 ? 0 : px > most_x ? most_x : px, sy = py < 0 ? 0 : py > most_y ? most_y : py;
-            const int gx = sx / (STEP * 256), gy = sy / (STEP * 256), u = sx / STEP - gx * 256, v = sy / STEP - gy * 256;
-            const int a0 = (256 - u) * (256 - v), a1 = u * (256 - v), a2 = (256 - u) * v, a3 = u * v;
-            const int dx = m->x[gy][gx] * a0 + m->x[gy][gx + 1] * a1 + m->x[gy + 1][gx] * a2 + m->x[gy + 1][gx + 1] * a3;
-            const int dy = m->y[gy][gx] * a0 + m->y[gy][gx + 1] * a1 + m->y[gy + 1][gx] * a2 + m->y[gy + 1][gx + 1] * a3;
-            px = x * 256 - dx / 256 * t / 256; py = y * 256 - dy / 256 * t / 256;
+    static int from[2][SIDE + 1][2];            /* for the corners of a row's pixels: where in a, in 256ths */
+    const int most_x = w * 256 - 1, most_y = h * 256 - 1;
+    for (int y = 0; y <= h; y++) {
+        int (*const now)[2] = from[y & 1], (*const above)[2] = from[~y & 1];
+        for (int x = 0; x <= w; x++) {
+            int px = x * 256, py = y * 256;
+            for (int k = 0; k < 4; k++) {
+                const int sx = px < 0 ? 0 : px > most_x ? most_x : px, sy = py < 0 ? 0 : py > most_y ? most_y : py;
+                const int gx = sx / (STEP * 256), gy = sy / (STEP * 256), u = sx / STEP - gx * 256, v = sy / STEP - gy * 256;
+                const int a0 = (256 - u) * (256 - v), a1 = u * (256 - v), a2 = (256 - u) * v, a3 = u * v;
+                const int dx = m->x[gy][gx] * a0 + m->x[gy][gx + 1] * a1 + m->x[gy + 1][gx] * a2 + m->x[gy + 1][gx + 1] * a3;
+                const int dy = m->y[gy][gx] * a0 + m->y[gy][gx + 1] * a1 + m->y[gy + 1][gx] * a2 + m->y[gy + 1][gx + 1] * a3;
+                px = x * 256 - dx / 256 * t / 256; py = y * 256 - dy / 256 * t / 256;
+            }
+            now[x][0] = px; now[x][1] = py;
         }
-        to[y * w + x] = (uint8_t)at(a, (px + 128) >> 8, (py + 128) >> 8);
+        for (int v = 0; y && v < n; v++) for (int x = 0; x < w; x++) for (int u = 0; u < n; u++) {
+            const int right = u * 2 + 1, down = v * 2 + 1, of = n * 2;  /* the middle of the small pixel */
+            int at[2];
+            for (int i = 0; i < 2; i++) {
+                const int up = above[x][i] * (of - right) + above[x + 1][i] * right, low = now[x][i] * (of - right) + now[x + 1][i] * right;
+                at[i] = (up * (of - down) + low * down) / (of * of);
+            }
+            const int in = at[0] >= 0 && at[1] >= 0 && at[0] <= most_x && at[1] <= most_y;
+            to[((y - 1) * n + v) * w * n + x * n + u] = in ? big[(at[1] * n >> 8) * w * n + (at[0] * n >> 8)] : 0;
+        }
     }
 }
 
@@ -117,8 +130,8 @@ static int fit(const Moves *m, const uint8_t *a, const uint8_t *b)
 {
     static uint8_t p[SIDE * SIDE], q[SIDE * SIDE];
     int off = 0, all = 0;
-    bend(&m[0], a, 128, p);
-    bend(&m[1], b, 128, q);
+    bend(&m[0], a, 128, 1, p);
+    bend(&m[1], b, 128, 1, q);
     for (int i = 0; i < w * h; i++) { off += !p[i] != !q[i]; all += p[i] || q[i]; }
     return off * 100 <= all * UNLIKE;
 }
@@ -131,12 +144,12 @@ static uint64_t hash(uint64_t s, const uint8_t *p)
     return s;
 }
 
-const uint8_t *between(const uint8_t *a, const uint8_t *b, int wide, int high, int k, int of, const uint8_t *dac)
+const uint8_t *between(const uint8_t *a, const uint8_t *b, int wide, int high, int k, int of, const uint8_t *dac, int n, int round)
 {
     enum { KEPT = 128 };                /* the same poses come again and again */
     static struct { uint64_t hash; int fits; Moves m[2]; } kept[KEPT];
     static int next;
-    static uint8_t out[SIDE * SIDE];
+    static uint8_t out[SIDE * SIDE * LARGEST * LARGEST], big[SIDE * SIDE * LARGEST * LARGEST];
     if (wide > SIDE || high > SIDE || wide < 1 || high < 1) return NULL;
     w = wide; h = high;
     gw = (w + STEP - 1) / STEP + 1; gh = (h + STEP - 1) / STEP + 1;
@@ -158,7 +171,8 @@ const uint8_t *between(const uint8_t *a, const uint8_t *b, int wide, int high, i
         kept[i].hash = is;
     }
     if (!kept[i].fits) return NULL;
-    const int back = k * 256 / of;
-    if (back > 128) bend(&kept[i].m[0], a, 256 - back, out); else bend(&kept[i].m[1], b, back, out);
+    const int back = k * 256 / of, first = back > 128;
+    larger(first ? a : b, w, h, n, round, 0, big);
+    bend(&kept[i].m[!first], big, first ? 256 - back : back, n, out);
     return out;
 }

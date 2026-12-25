@@ -100,7 +100,7 @@ Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join 203.0.
 | | |
 |---|---|
 | Wide screen | Fights fill a wide screen: the stages are twice as wide as what the PC showed. The rules stay the same, so the fighters still stop where its screen ended. The other screens stay 4:3 |
-| Smooth motion | The original shows a fight at 10 pictures a second. With "Movement", the fighters, shots and stage glide in between, at your monitor's own rate: 60, 144 or more. "Poses Too" also makes poses in between two of a fighter's, by bending the drawings. Where two are too different it does not, so a fast move still starts with a jump. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. With your own pictures on, the poses are not bent |
+| Smooth motion | The original shows a fight at 10 pictures a second. With "Movement", the fighters, shots and stage glide in between, at your monitor's own rate (60, 144 or more) and by as little as a third of the game's pixels. "Poses Too" also makes poses in between two of a fighter's, by bending the drawings. Where two are too different it does not, so a fast move still starts with a jump. A movement takes a tenth of a second to be shown in full, but the game reacts as fast as before. With your own pictures on, the poses are not bent |
 | Whole pixels | Every pixel exactly the same size and square. The picture is less tall |
 | Round edges | The corners of the pixels are rounded off, by Scale3x |
 | Screen | Scanlines: dark lines. CRT: also the stripes and the glow of a monitor of the time. Curved CRT: and its bent glass |
@@ -109,7 +109,7 @@ Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join 203.0.
 | Play as bosses | Balrog, Vega, Sagat and M. Bison can be chosen, below |
 | Training | Nobody is beaten: health comes back a second after the last hit, and the clock stands still. In a V.S. battle an opponent nobody plays just stands there. Esc ends the fight |
 | Game speed | 50 to 150 hundredths of the original's. The music goes with it and keeps its pitch |
-| Rumble | The gamepad shakes when you are hit, and a little when you hit |
+| Rumble | The gamepad shakes when you are hit, and a little when you hit. A phone or tablet does so itself when you play on its screen |
 | Shake | The picture shakes at hard hits |
 | Hit flash | Who is hit lights up white for a moment |
 | Hit stop | At a hit the fighters stand still for 1 to 3 tenths of a second, as in the arcade. The harder the hit, the longer |

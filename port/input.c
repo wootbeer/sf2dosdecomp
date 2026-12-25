@@ -198,6 +198,24 @@ void input_read(void)
 
 /* ---- hits ---- */
 #define SHAKE_FRAMES 12
+#ifdef __ANDROID__
+static SDL_Haptic *phone;                       /* its own motor */
+void phone_find(void)
+{
+    if (SDL_InitSubSystem(SDL_INIT_HAPTIC)) return;
+    for (int i = 0; i < SDL_NumHaptics() && !phone; i++) {
+        const char *const name = SDL_HapticName(i);
+        if (name && !strcmp(name, "VIBRATOR_SERVICE")) phone = SDL_HapticOpen(i);       /* so SDL calls it */
+    }
+    if (phone && SDL_HapticRumbleInit(phone)) { SDL_HapticClose(phone); phone = NULL; }
+}
+/* only while it is played on its screen */
+static void phone_shake(int force, int ms) { if (phone && touch_shown) SDL_HapticRumblePlay(phone, force / 65535.0f, (Uint32)ms); }
+#else
+void phone_find(void) {}
+static void phone_shake(int force, int ms) { (void)force; (void)ms; }
+#endif
+
 #define HARD 17                                 /* a light hit takes 8 of the health, a heavy one 17, and more at the higher levels */
 static void feel(int player, int points, int left)
 {
@@ -207,7 +225,9 @@ static void feel(int player, int points, int left)
         int force = left ? 0x3000 + points * 0x0900 : 0xFFFF;
         if (who != player) force /= 3;
         if (force > 0xFFFF) force = 0xFFFF;
-        if (pad[n]) SDL_GameControllerRumble(pad[n], (Uint16)force, (Uint16)(force / 2), left ? 100 + points * 10 : 500);
+        const int ms = left ? 100 + points * 10 : 500;
+        if (pad[n]) SDL_GameControllerRumble(pad[n], (Uint16)force, (Uint16)(force / 2), (Uint32)ms);
+        if (!n) phone_shake(force, ms);
     }
 }
 

@@ -14,7 +14,7 @@ typedef struct {
     int rewind;                         /* going back in a fight (rewind.h) */
     int speed;                          /* of the game, in hundredths: 50 to 150 */
     int flash, stop;                    /* who is hit lights up, and all stand still for a moment */
-    int rumble, shake;                  /* hits are felt in the gamepad, and hard ones shake the picture */
+    int rumble, shake;                  /* hits are felt in the gamepad or the phone, and hard ones shake the picture */
     int music, effects;                 /* loudness, 0 to 10 */
     int pictures;                       /* the player's own: pictures.h */
     int wide;                           /* a wide screen shows more of the stage */

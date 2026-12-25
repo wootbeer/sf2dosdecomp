@@ -1,6 +1,7 @@
 /* show.c - the picture in the window (show.h) */
 #include "port.h"
 #include "show.h"
+#include "between.h"
 #include "chat.h"
 #include "extras.h"
 #include "pictures.h"
@@ -64,18 +65,33 @@ static uint32_t hash_of(const uint8_t *p, int n)
     return h;
 }
 
-/* lit: the pixels to make lighter, by `light` of 256 */
-static void row(const uint8_t *p, int w, const uint8_t *lit, int light, int y, uint8_t *rgb)
+/* n pixels of the game's colours. lit: those to make lighter, by `light` of 256 */
+static void paint(const uint8_t *p, int n, const uint8_t *lit, int light, uint8_t *rgb)
 {
-    if (!p) { eng_vga_row(y, rgb); return; }
-    for (int x = 0; x < w; x++) {
-        const uint8_t *c = &eng_m.dac[p[y * w + x] * 3];
-        const int more = lit && lit[y * w + x] ? light : 0;
-        for (int i = 0; i < 3; i++) {
-            const int v = c[i] << 2 | c[i] >> 4;
-            *rgb++ = (uint8_t)(v + ((255 - v) * more >> 8));
-        }
+    uint8_t colours[512][3];
+    for (int i = 0; i < 512; i++) for (int k = 0; k < 3; k++) {
+        const int c = eng_m.dac[(i & 255) * 3 + k], v = c << 2 | c >> 4;
+        colours[i][k] = (uint8_t)(i < 256 ? v : v + ((255 - v) * light >> 8));
     }
+    screen_colours(extras.colours, colours[0], 512);
+    for (int i = 0; i < n; i++, rgb += 3) {
+        const uint8_t *const c = colours[p[i] + (lit && lit[i] ? 256 : 0)];
+        rgb[0] = c[0]; rgb[1] = c[1]; rgb[2] = c[2];
+    }
+}
+
+/* how many times as large as the game's a fight is drawn, to move by less than its pixels. 1: not at all */
+static int fineness(int ow, int oh, int wide)
+{
+    const int times = ow / wide < oh / 200 ? ow / wide : oh / 200;
+#ifdef __ANDROID__
+    const int most = 2;                         /* phones are slower */
+#else
+    const int most = LARGEST;
+#endif
+    int n = extras.edges ? 3 : (oh + 199) / 200 < most ? (oh + 199) / 200 : most;
+    if (extras.whole && times) while (n > 1 && times % n) n--;          /* or its pixels would not all be the same */
+    return extras.edges && n != 3 ? 1 : n;
 }
 
 /* where it goes in the window. The PC's 320 x 200 filled a 4:3 screen, so its pixels are a little tall */
@@ -124,20 +140,24 @@ static void fill_texture(const uint8_t *rgb)
 
 int show(void)
 {
-    static uint8_t rgb[1024 * 768 * 3], large[WIDE_MOST * PICTURES_MOST * 200 * PICTURES_MOST * 3];
+    static uint8_t rgb[1024 * 768 * 3];
+    static uint8_t large[WIDE_MOST * PICTURES_MOST * 200 * PICTURES_MOST * 3];
     int w, h, ow, oh, light = 0;
     SDL_GetRendererOutputSize(renderer, &ow, &oh);
     const int most = columns(), glide = extras.smooth && !rewinding;
     int wide = most, n = extras.pictures ? pictures_times() : 0;
     if (n > (oh + 199) / 200) n = (oh + 199) / 200;     /* no more than the window shows */
-    /* big: with the player's larger pictures, p: with an extra that draws the fight. Neither: what the PC shows */
+    /* big: with the player's larger pictures, fine: larger than the game's, p: with an extra that draws the fight. Neither: what the PC shows */
     uint32_t key = 0;
     const uint8_t *const big = n > 0 ? smooth_large(glide, &wide, n, &key) : NULL;
-    const uint8_t *const p = big ? NULL : smooth_picture(glide, &wide);
+    const int times = glide && !extras.pictures ? fineness(ow, oh, most) : 1;
+    const uint8_t *lit = NULL;
+    const uint8_t *const fine = times > 1 ? smooth_fine(glide, &wide, times, extras.edges, &key, &lit, &light) : NULL;
+    const uint8_t *const p = big || fine ? NULL : smooth_picture(glide, &wide);
     if (holds && most > 320 && wide == 320 && !smooth_is_narrow()) { holds--; return 0; }
     holds = 0;
-    const uint8_t *const lit = p ? flash_picture(&light) : NULL;
-    const uint32_t hash = (big ? key : p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
+    if (p) lit = flash_picture(&light);
+    const uint32_t hash = (big || fine ? key : p ? hash_of(p, wide * 200) : eng_vga_hash()) + (uint32_t)light;
     if (hash == pic.hash && !show_again && !touch_changed && !shakes) return 0;
     pic.hash = hash;
     show_again = shakes > 0;                    /* once more when it is over */
@@ -146,19 +166,24 @@ int show(void)
     SDL_RenderClear(renderer);
     SDL_Rect to = { 0, 0, ow, oh };
     if (eng_vga_size(&w, &h) && ow > 0 && oh > 0) {
-        if (p || big) w = wide;
-        to = place(ow, oh, w, h, p || big ? wide : 320);
-        const int round = !big && extras.edges && h == 200, times = big ? n : round ? 3 : 1;
-        make_textures(w * times, h * times, to.h);
+        const int fight = p || big || fine;
+        if (fight) w = wide;
+        to = place(ow, oh, w, h, fight ? wide : 320);
+        const int round = !big && !fine && extras.edges && h == 200, by = big ? n : fine ? times : round ? 3 : 1;
+        make_textures(w * by, h * by, to.h);
         if (big) {
             memcpy(large, big, (size_t)pic.w * pic.h * 3);
             screen_colours(extras.colours, large, pic.w * pic.h);
-        } else {
-            for (int y = 0; y < h; y++) row(p, w, lit, light, y, rgb + y * w * 3);
-            screen_colours(extras.colours, rgb, w * h);
+        } else if (fine) paint(fine, pic.w * pic.h, lit, light, large);
+        else {
+            if (p) paint(p, w * h, lit, light, rgb);
+            else {
+                for (int y = 0; y < h; y++) eng_vga_row(y, rgb + y * w * 3);
+                screen_colours(extras.colours, rgb, w * h);
+            }
             if (round) screen_round(rgb, w, h, large);
         }
-        fill_texture(big || round ? large : rgb);
+        fill_texture(big || fine || round ? large : rgb);
         SDL_Texture *from = pic.pc;
         if (pic.sharp && !SDL_SetRenderTarget(renderer, pic.sharp)) {
             SDL_RenderCopy(renderer, pic.pc, NULL, NULL);
