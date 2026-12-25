@@ -17,7 +17,7 @@ You need your own copy of the game.
 - **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
 - **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
 
-Three branches are kept without any extras, and are not to be changed:
+Four branches are kept without any extras, and are not to be changed:
 - [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original), for history: the decomp that builds the exact
   bytes, and the first C, which passes values in the original's registers.
 - [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable): the same game in the readable C.
