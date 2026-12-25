@@ -21,6 +21,8 @@ Three branches are kept without any extras, and are not to be changed:
 - [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original), for history: the decomp that builds the exact
   bytes, and the first C, which passes values in the original's registers.
 - [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable): the same game in the readable C.
+- [`original-named-2`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named-2): the newest: as the next one, and
+  the assembly's numbers have names too.
 - [`original-named`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named): the readable C, and the same names in the
   assembly that builds the exact bytes.
 
