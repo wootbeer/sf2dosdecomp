@@ -198,9 +198,9 @@ void mem_end(void) { xms_end(); ems_end(); }
 /* a record of the index */
 typedef struct __attribute__((packed, may_alias)) {
     uint8_t flags;
-    uint16_t size;
-    uint8_t size_high;
-    uint16_t place;                     /* and more, that is not used */
+    uint16_t place;                     /* in its file, 3 bytes */
+    uint8_t place_high;
+    uint16_t size;                      /* and its name, that is not used */
 } IndexEntry;
 #define index_entry ((IndexEntry *)&V8(0x19CA))         /* the one just read */
 
@@ -233,9 +233,9 @@ void res_begin(void)
         const uint16_t e = i * ENTRY;
         if (!file_read(file, game_dseg, INDEX_ENTRY, INDEX_RECORD)) fatal(0x362F);      /* Can't read index record */
         SET16(table, e, 0);
-        SET16(table, e + 5, index_entry->size);
-        SET8(table, e + 7, index_entry->size_high);
-        SET16(table, e + 8, index_entry->place);
+        SET16(table, e + 5, index_entry->place);
+        SET8(table, e + 7, index_entry->place_high);
+        SET16(table, e + 8, index_entry->size);
         SET8(table, e + 10, index_entry->flags & 0x73);
     }
     file_close(file);

@@ -1,22 +1,5 @@
 ; records.inc - the game's records, as in the C (game/*.h). [si + Player.health] is his health.
 
-; ---- scan codes: key_state + SC_... is FFh while that key is held ----
-SC_ESC          equ 0x01
-SC_R            equ 0x13
-SC_ENTER        equ 0x1C
-SC_CTRL         equ 0x1D
-SC_S            equ 0x1F
-SC_LEFT_SHIFT   equ 0x2A
-SC_X            equ 0x2D
-SC_M            equ 0x32
-SC_RIGHT_SHIFT  equ 0x36
-SC_ALT          equ 0x38
-SC_F1           equ 0x3B
-SC_F2           equ 0x3C
-SC_F5           equ 0x3F
-SC_F6           equ 0x40
-SC_DEL          equ 0x53
-
 ; ---- the fight ----
 struc Player
 .x              resw 1          ; in the stage
@@ -335,7 +318,207 @@ endstruc
 
 struc IndexEntry
 .flags          resb 1
-.size           resw 1
-.size_high      resb 1
+.place          resw 1          ; in its file, 3 bytes
+.place_high     resb 1
+.size           resw 1          ; in the file
+.name           resb 11
+endstruc
+
+struc DataFile
+.name           resb 14
+.handle         resw 1
+endstruc
+
+struc ResEntry
+.seg            resw 1          ; the memory it is in
+.used           resw 1          ; when it was last used, 3 bytes
+.used_high      resb 1
+.place          resw 1          ; in its file, 3 bytes
+.place_high     resb 1
+.size           resw 1          ; in the file
+.flags          resb 1
+endstruc
+
+struc Setting
+.at             resw 1          ; a variable, or a routine
+.value          resw 1          ; what it is set to, or given
+endstruc
+
+; ---- animations ----
+struc Animation
+.frames         resw 1
+.kind           resb 1
+.hurt_pose      resb 1
+endstruc
+
+struc AniFrame
+.pose           resb 1          ; FFh: none
+.move_x         resb 1
+.move_y         resb 1
+.flips          resb 1
+endstruc
+
+struc Pose                      ; two sprites and four boxes
+.sprite         resw 1
+.x              resw 1
+.y              resw 1
+.x_turned       resw 1          ; facing the other way
+.sprite_2       resw 1
+.x_2            resw 1
+.y_2            resw 1
+.x_turned_2     resw 1
+.boxes          resw 12
+.sizes          resb 2          ; 4 bits for each box
+endstruc
+
+struc PoseBox
+.x              resw 1
+.y              resw 1
+.x_turned       resw 1
+endstruc
+
+struc BoxSize
+.n              resw 1
+.wide           resw 1
+.high           resw 1
+endstruc
+
+struc Corner                    ; of a shape
+.x              resw 1
+.y              resw 1
+endstruc
+
+struc Offset
+.x              resb 1
+.y              resb 1
+endstruc
+
+struc MoveAction                ; what a move looks like
+.action         resb 1
+.sub            resb 1
+endstruc
+
+struc TurnedFighter             ; those whose steps are not the usual ones
+.move           resb 1
+.unused         resb 1
+.routine        resw 1
+endstruc
+
+struc FlamePlace
+.sprite         resw 1
+.y              resw 1
+endstruc
+
+struc CarPart
+.strength       resb 1          ; hits it takes
+.left           resb 1
+endstruc
+
+; ---- the picture ----
+struc SpriteHead
+.wide           resb 1
+.high           resb 1
+endstruc
+
+struc Span                      ; of a line, what has changed
+.from           resw 1
+.to             resw 1
+endstruc
+
+struc StageInfo
+.colours        resw 1
+.camera_max     resw 1
+.top            resw 10         ; its picture, in strips
+.bottom         resw 10
+endstruc
+
+struc Extra                     ; something else drawn over the stage
+.draw           resw 1
+.restore        resw 1
+endstruc
+
+; ---- more of the controls ----
+struc SpecialStep               ; of a special move
+.time           resw 1
+.held           resb 1
+endstruc
+
+struc KeyUse
+.key            resb 1
+.does           resb 1
+endstruc
+
+struc ItemRow
+.items          resw 1
+.pressed        resw 1          ; the routine for it
+endstruc
+
+; ---- memory ----
+struc Buffer
+.seg            resw 1
+.page           resw 1          ; whose block is in it. FFFFh: nobody's
+endstruc
+
+struc XmsMove                   ; as the driver wants it
+.size           resd 1
+.from           resw 1          ; a handle, or 0 for DOS memory
+.from_at        resd 1
+.to             resw 1
+.to_at          resd 1
+endstruc
+
+struc LzwString
+.at             resw 1
+.length         resw 1
+endstruc
+
+; ---- when it stops with an error ----
+struc DumpWord
+.word           resw 1
+.place          resw 1          ; in the text
+endstruc
+
+struc DumpMemory
+.at             resw 1
+.seg            resw 1
 .place          resw 1
+endstruc
+
+; ---- music ----
+struc MidiHead
+.id             resb 4          ; "MThd"
+.size           resd 1
+endstruc
+
+struc MidiSong
+.format         resw 1
+.tracks         resw 1
+.beat           resw 1
+endstruc
+
+struc MidiNote
+.note           resb 1
+.loudness       resb 1
+endstruc
+
+struc VoiceSlots
+.first          resb 1
+.second         resb 1          ; below 0: it has one operator
+endstruc
+
+struc FmOperator
+.scaling        resb 1
+.multiplier     resb 1
+.feedback       resb 1
+.attack         resb 1
+.sustain        resb 1
+.sustains       resb 1
+.decay          resb 1
+.release        resb 1
+.level          resb 1
+.tremolo        resb 1
+.vibrato        resb 1
+.rate_scaling   resb 1
+.adds           resb 1          ; not FM: both are heard
+.wave           resb 1
 endstruc

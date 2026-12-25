@@ -4,9 +4,10 @@ A decomp of Street Fighter II for DOS (1992, U.S. Gold / Creative Materials), an
 Windows and Linux.
 
 **This branch is the named byte match without any extras**: the readable C, and the assembly that builds the exact bytes
-with the same names in it. It is for reading and for history, and does not change. The branches:
+with the same names in it, those of the numbers too. It is for reading and for history, and does not change. The branches:
 - `main`: the same code with extras, all off by default, and the Steam Deck and Android. Play that one.
-- `original-named`: this one.
+- `original-named-2`: this one.
+- `original-named`: the same, before the numbers had names.
 - `original-readable`: the same C, before the assembly had names.
 - `original`: the first version of the C, which passes values in the original's registers.
 
@@ -82,24 +83,26 @@ python tools/build.py
 ```
 It writes `decomp/SF2.ASM` from your `SF2.EXE`, assembles it to `build/SF2.EXE` and compares the
 SHA-1. The assembly is the game's own code, so it is not in the repo. The names in it are: `decomp/names.txt` has those of
-its 750 routines and tables and 550 variables, and `decomp/records.inc` the records:
+its 750 routines and tables and 560 variables, `decomp/records.inc` the records, and `decomp/values.inc` what the numbers
+mean (moves, flags, fighters, stages, sounds, keys, ports):
 ```
 damage:                         ; 857C  fgt.c
         push ax
         push bx
         push cx
-        cmp word [stage], byte 0x18
+        cmp word [stage], byte CARS
         jc short .next1
         jmp near .done
 .next1:
         push bx
-        mov ax, 0xa
+        mov ax, INFO_DAMAGE
         xor_r bh, bh
         mov bl, byte [di + Player.hit_by]
         mov byte [hit_move], bl
         call ai_info
 ```
-They are the names of the C, so the two can be read side by side. No name changes a byte.
+They are the names of the C, so the two can be read side by side. No name changes a byte. After an
+update with newer names it is made again, and yours is kept as `SF2.ASM.old`.
 
 ## Resources
 ```

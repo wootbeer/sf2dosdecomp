@@ -11,6 +11,7 @@ ref/
 
 # made from your game files, never committed
 decomp/*.ASM
+decomp/*.ASM.old
 extracted/
 
 # build output
