@@ -16,14 +16,16 @@
   checks ([how](CONVERTING.md)).
 - **Port.** SDL2 on Windows, Linux and Android: picture, AdLib, MT-32 (with a SoundFont, or exact with the player's ROMs),
   Sound Blaster and speaker, keyboard, gamepads, saving.
-- **Extras.** Those in the [README](../README.md#extras). The game in `game/` tells the port what it draws (`game/watch.h`), and takes
+- **Extras.** Those in the [list](EXTRAS.md). The game in `game/` tells the port what it draws (`game/watch.h`), and takes
   the six buttons, the bosses, training, hit stop and the cheats (`six.h`, `boss.h`, `train.h`, `stop.h`, `cheat.h`). They are off
   in the rig's checks, so it stays checked against the original.
 - **Online.** Both PCs run the whole game from the same start and send each other what is pressed (`port/online.c`, `port/net.c`).
   What comes late is guessed, and if the guess was wrong the game goes back. For that the C runs on a stack of its own
   (`port/stack.c`), so all of the game can be kept at any frame and put back (`port/moment.c`, checked by `tools/rollback.py`).
   Once a second they compare a hash of the PC's memory. It was run with lost and late packets, up to a ping of 400 ms.
-- **For history.** The `original` branches have everything from before the extras.
+
+- **Branches.** `original`: the decomp and the first C, which passes values in the original's registers. `original-readable`: the
+  readable C. `original-named`: its names in the assembly too. `original-named-2`: names for the assembly's numbers as well.
 
 ## Next
 To be tried on the real things: online between two homes, a Steam Deck, Android devices, and an MT-32's ROMs.

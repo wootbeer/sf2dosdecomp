@@ -6,7 +6,7 @@
   python3 tools/sf2res.py check   [--dir GAMEFILES]
 
 png writes the sprites, the stages and the palettes as pictures (sprites with colour 0 clear), in png/. Changed ones
-can be used in the port: see My Pictures in README.md. --times 2, 3 or 4 makes the sprites and stages so many times as wide
+can be used in the port: see docs/EXTRAS.md. --times 2, 3 or 4 makes the sprites and stages so many times as wide
 and high, to draw on with more detail.
 
 INDEX.SF2 names every resource and says where it is. The format is in docs/FORMATS.md.
