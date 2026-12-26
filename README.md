@@ -34,6 +34,14 @@ Four branches are kept as they were before the extras:
 Put `sf2dosdecomp` (`sf2dosdecomp.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
 It takes another folder too: `sf2dosdecomp path/to/game`.
 
+There is nothing else to install: SDL2 and the compiler's runtimes are inside.
+
+| | Needs |
+|---|---|
+| Windows | 64-bit, 10 or later |
+| Linux, Steam Deck | 64-bit x86 with glibc 2.29 or later (Ubuntu 20.04, Debian 11, SteamOS 3), and a desktop with X11 or Wayland |
+| Android | 8 or later, 64-bit ARM |
+
 | | Player 1 | Player 2 | Gamepads |
 |---|---|---|---|
 | Move | arrows | Q A Z X | D-pad or left stick |
