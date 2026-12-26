@@ -45,6 +45,8 @@ LICENSE-soundfont.txt
 
 # settings, saves and logs
 extras.txt
+/portable.txt
+*.new
 *.ini
 *.sav
 saves/
@@ -58,7 +60,8 @@ saves/
 local.properties
 .env*
 
-# editors
+# editors and tools
+.claude/
 .vs/
 .vscode/
 .idea/

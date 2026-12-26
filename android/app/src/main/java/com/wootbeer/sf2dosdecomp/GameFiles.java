@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
 
 /** The game's files, and the player's own music, pictures and MT-32 ROMs, copied into the app's own folder */
 final class GameFiles {
-    static final List<String> NEEDED = Arrays.asList("SF2.EXE", "INDEX.SF2", "SPRITE1.SF2", "SPRITE2.SF2", "GENERAL.SF2", "BACKDROP.SF2");
-    static final List<String> USEFUL = Arrays.asList("EXTRAS.SF2", "SBDRIVER.DRV", "CONFIG.SF2", "HIGHSCOR.SF2");
+    static final List<String> NEEDED = Arrays.asList("SF2.EXE", "INDEX.SF2", "SPRITE1.SF2", "SPRITE2.SF2", "GENERAL.SF2", "BACKDROP.SF2", "EXTRAS.SF2");
+    static final List<String> USEFUL = Arrays.asList("SBDRIVER.DRV", "CONFIG.SF2", "HIGHSCOR.SF2");
     private static final String EXE_SHA1 = "b9e0deaa13a8053836fa048dab012e78c0b0d00f";
     private static final long MOST = 16 << 20;  // the largest has 1.4 MB
 

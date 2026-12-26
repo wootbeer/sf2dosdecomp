@@ -1,9 +1,8 @@
 /* net.c - two PCs that play together (net.h).
  *
- * Joining: HELLO until the host answers WELCOME or NO, a few PINGs, then READY with how long they took. The host picks
- * the delay and answers START. From then on each PC sends PLAYED at each frame, with all the other has not confirmed, so
- * a lost packet does no harm.
- * Packets can come from anyone: lengths are checked, and once two play only the other's address counts. */
+ * HELLO until the host answers WELCOME or NO, a few PINGs, READY with how long they took, and START with the delay. Then
+ * PLAYED at each frame, with all the other has not confirmed, so a lost packet does no harm. Packets can come from
+ * anyone: lengths are checked, and once two play only the other's address counts */
 #include "net.h"
 #include "sockets.h"
 #include <SDL.h>
@@ -150,7 +149,7 @@ int net_host(uint64_t version, const char *name, NetRules rules)
     begin(version, name);
     n.is_host = 1;
     n.rules = rules;
-    n.rules.seed = (uint32_t)some_number();
+    n.rules.seed = (uint32_t)some_number() | 1;
     if (!open_socket(NET_PORT)) { snprintf(text, sizeof text, "PORT %d IS IN USE", NET_PORT); return 0; }
     find_own();
     n.state = NET_HOSTS;
@@ -381,6 +380,34 @@ static void take_hello(Packet *p, const struct sockaddr_storage *from, socklen_t
     send_it(&w);
 }
 
+/* the one who joined is ready: the host picks the delay and begins. Again if START was lost */
+static void take_ready(Packet *p)
+{
+    const uint32_t ms = (uint32_t)get(p, 2);
+    if (!n.is_host || p->bad) return;
+    if (n.state == NET_HOSTS) {
+        n.ping = ms;
+        /* in frames: the way there and a margin, less what can be guessed */
+        n.delay = (int)((ms / 2.0 + ms / 8.0 + 8) * 70.09 / 1000) + 2 - (NET_GUESS - 2);
+        if (n.delay < DELAY_LEAST) n.delay = DELAY_LEAST;
+        if (n.delay > 24) n.delay = 24;
+        play();
+    }
+    Packet s = new_packet(START, n.session);
+    put(&s, n.delay, 1); put_rules(&s, n.rules);
+    send_it(&s);
+}
+
+static void take_start(Packet *p)
+{
+    const int delay = (int)get(p, 1);
+    const NetRules r = get_rules(p);
+    if (n.is_host || n.state != NET_JOINS || p->bad || delay < 1 || delay > 24) return;
+    n.delay = delay;
+    n.rules = r;
+    play();
+}
+
 static void take(Packet *p, const struct sockaddr_storage *from, socklen_t size)
 {
     if (get(p, 4) != MAGIC) return;
@@ -409,29 +436,8 @@ static void take(Packet *p, const struct sockaddr_storage *from, socklen_t size)
     switch (type) {
     case PING: { Packet a = new_packet(PONG, n.session); put(&a, get(p, 4), 4); send_it(&a); break; }
     case PONG: { const uint32_t ms = SDL_GetTicks() - (uint32_t)get(p, 4); if (!p->bad && ms < GIVE_UP) timed(ms); break; }
-    case READY: {
-        const uint32_t ms = (uint32_t)get(p, 2);
-        if (!n.is_host || p->bad) return;
-        if (n.state == NET_HOSTS) {
-            n.ping = ms;
-            /* in frames: the way there and a margin, less what can be guessed */
-            n.delay = (int)((ms / 2.0 + ms / 8.0 + 8) * 70.09 / 1000) + 2 - (NET_GUESS - 2);
-            if (n.delay < DELAY_LEAST) n.delay = DELAY_LEAST;
-            if (n.delay > 24) n.delay = 24;
-            play();
-        }
-        Packet s = new_packet(START, n.session);
-        put(&s, n.delay, 1); put_rules(&s, n.rules);
-        send_it(&s);
-        break; }
-    case START: {
-        const int delay = (int)get(p, 1);
-        const NetRules r = get_rules(p);
-        if (n.is_host || n.state != NET_JOINS || p->bad || delay < 1 || delay > 24) return;
-        n.delay = delay;
-        n.rules = r;
-        play();
-        break; }
+    case READY: take_ready(p); break;
+    case START: take_start(p); break;
     case PLAYED: if (n.state == NET_PLAYS) take_input(p); break;
     case SAY: if (n.state == NET_PLAYS) take_say(p); break;
     case SAID: if (get(p, 4) == n.say_first && n.say_first != n.say_next && !p->bad) { n.say_first++; n.say_sent = 0; } break;

@@ -1,8 +1,6 @@
-/* smooth.c - smooth motion (smooth.h). The game draws a fight 10 times a second: the stage, the objects on it, and what
- * lies over them. This keeps the three apart for the last two frames, and lets the stage and the objects glide from one to
- * the other. The fighters' poses can change in between as well (between.h). It also shows more of the stage at the sides,
- * for a wide screen.
- * It can be drawn larger than the game's, so that things move by less than one of its pixels. The game sees nothing of this */
+/* smooth.c - smooth motion and the wide screen (smooth.h). The game draws a fight 10 times a second: the stage, the
+ * objects on it, and what lies over them. The last two frames are kept in these parts, and things glide from one to the
+ * other. The game sees nothing of this */
 #include "smooth.h"
 #include "audio.h"
 #include "between.h"
@@ -518,13 +516,84 @@ static void lay_large(const uint8_t *p, const uint8_t *set, int n, int wide, uin
         if (set[y * W + x]) block(((wide - W) / 2 + x) * n, y * n, n, wide, rgb[p[y * W + x]]);
 }
 
+/* what the next functions share: the picture is n times as large as the game's, and rgb has the colours */
+typedef struct { int n, row; uint8_t rgb[256][3]; } Large;
+
+/* darker, as the game's fades */
+static void darken(uint8_t *p, int level) { for (int i = 0; i < 3; i++) p[i] = (uint8_t)(p[i] * level >> 8); }
+
+/* the whole stage, seen from left. own: the player's picture of it, times as large as the game's, or NULL */
+static void large_stage(const Large *l, int left, int sy, const uint8_t *own, int times, int level)
+{
+    const int n = l->n;
+    for (int y = 0; y < H * n; y++) {
+        int v = y - now->y * n - sy;
+        v = v < 0 ? 0 : v >= STAGE_HIGH * n ? STAGE_HIGH * n - 1 : v;
+        uint8_t *to = large + y * l->row * 3;
+        if (!own) { for (int x = 0; x < l->row; x++, to += 3) memcpy(to, l->rgb[art[v / n][(left + x) / n]], 3); continue; }
+        const uint8_t *const from = own + (size_t)(v * times / n) * STAGE_WIDE * times * 3;
+        if (times == n) memcpy(to, from + left * 3, (size_t)l->row * 3);
+        else for (int x = 0; x < l->row; x++) memcpy(to + x * 3, from + (left + x) * times / n * 3, 3);
+        if (level < 256) for (int x = 0; x < l->row; x++) darken(to + x * 3, level);
+    }
+}
+
+/* the part of the stage that the game shows, sx and sy of its pixels away. own is only where the game shows the stage */
+static void large_behind(const Large *l, int sx, int sy, int dx_, int dy_, const uint8_t *own, int times, int level)
+{
+    static uint8_t plain[W * H];
+    const int n = l->n, down = now->y + sy;
+    behind(plain, 1, sx, sy, dx_, dy_);
+    for (int y = 0; y < H * n; y++) {
+        const int v = y - down * n, in_it = own && v >= 0 && v < STAGE_HIGH * n;
+        const uint8_t *const from = in_it ? own + (size_t)(v * times / n) * W * times * 3 : NULL, *const is = plain + y / n * W;
+        uint8_t *to = large + y * l->row * 3;
+        for (int x = 0; x < W * n; x++, to += 3) {
+            const int same = in_it && is[x / n] == art[v / n][x / n];
+            memcpy(to, same ? from + x * times / n * 3 : l->rgb[is[x / n]], 3);
+            if (same && level < 256) darken(to, level);
+        }
+    }
+}
+
+/* an object with its corner at x0, y0. lit_up: how far towards white, of 256 */
+static void large_thing(const Large *l, const Thing *t, int x0, int y0, int lit_up)
+{
+    int size = 1;
+    const int n = l->n;
+    const Mixed *const drawn = pictures_sprite(t->sprite, t->w, t->h, &size);
+    const int high = t->h * size, across = t->w * size;
+    for (int y = y0 < 0 ? -y0 : 0; y < t->h * n && y0 + y < H * n; y++) {
+        const int v = t->turned & OBJ_FLIP_Y ? high - 1 - y * size / n : y * size / n;
+        uint8_t *const to = large + ((y0 + y) * l->row + x0) * 3;
+        for (int x = x0 < 0 ? -x0 : 0; x < t->w * n && x0 + x < l->row; x++) {
+            uint8_t c[3];
+            int seen = 255;
+            if (drawn) {
+                const Mixed m = drawn[v * across + (t->turned & OBJ_FLIP_X ? across - 1 - x * size / n : x * size / n)];
+                if (!(seen = m.seen)) continue;
+                const uint8_t *const p = l->rgb[(m.colour + t->colours) & 255], *const q = l->rgb[(m.other + t->colours) & 255];
+                for (int j = 0; j < 3; j++) c[j] = (uint8_t)(p[j] + (q[j] - p[j]) * m.part / 255);
+            } else {
+                const uint8_t is = t->p[y / n * t->w + x / n];
+                if (!is) continue;
+                memcpy(c, l->rgb[is], 3);
+            }
+            for (int j = 0; j < 3; j++) {
+                const int lighter = c[j] + ((255 - c[j]) * lit_up >> 8), was = to[x * 3 + j];
+                to[x * 3 + j] = (uint8_t)(was + (lighter - was) * seen / 255);
+            }
+        }
+    }
+}
+
 static void compose_large(int k, int of, int wide, int n, int light)
 {
-    uint8_t rgb[256][3];
-    for (int i = 0; i < 768; i++) rgb[i / 3][i % 3] = eight(eng_m.dac[i]);
-    int dx_, dy_;
-    const int moves = stage_moved(k, &dx_, &dy_), art_there = has_art(now->where), row = wide * n;
-    int sx = part_of(dx_ * n, k, of), sy = part_of(dy_ * n, k, of), left = 0, times, first;
+    Large l = { .n = n, .row = wide * n };
+    for (int i = 0; i < 768; i++) l.rgb[i / 3][i % 3] = eight(eng_m.dac[i]);
+    int dx_, dy_, left = 0, times = 1, first;
+    const int moves = stage_moved(k, &dx_, &dy_), art_there = has_art(now->where);
+    int sx = part_of(dx_ * n, k, of), sy = part_of(dy_ * n, k, of);
     const uint8_t *pal[2];
     const uint8_t *const own = art_there || load_art(now->where) ?
         pictures_stage(V16(V16(0x2646 + now->where) + 4), art_there ? STAGE_WIDE : W, &times, pal, &first) : NULL;
@@ -533,68 +602,21 @@ static void compose_large(int k, int of, int wide, int n, int light)
         left = now->x * n + sx - (wide - W) / 2 * n;
         if (left > (STAGE_WIDE - wide) * n) left = (STAGE_WIDE - wide) * n;
         if (left < 0) left = 0;
-        for (int y = 0; y < H * n; y++) {
-            int v = y - now->y * n - sy;
-            v = v < 0 ? 0 : v >= STAGE_HIGH * n ? STAGE_HIGH * n - 1 : v;
-            uint8_t *to = large + y * row * 3;
-            if (!own) { for (int x = 0; x < row; x++, to += 3) memcpy(to, rgb[art[v / n][(left + x) / n]], 3); continue; }
-            const uint8_t *const from = own + (size_t)(v * times / n) * STAGE_WIDE * times * 3;
-            if (times == n) memcpy(to, from + left * 3, (size_t)row * 3);
-            else for (int x = 0; x < row; x++) memcpy(to + x * 3, from + (left + x) * times / n * 3, 3);
-            if (level < 256) for (int x = 0; x < row * 3; x++) to[x] = (uint8_t)(to[x] * level >> 8);
-        }
-        lay_large(now->text, now->text_set, n, wide, rgb);
+        large_stage(&l, left, sy, own, times, level);
+        lay_large(now->text, now->text_set, n, wide, l.rgb);
     } else {
-        static uint8_t plain[W * H];
+        large_behind(&l, sx / n, sy / n, dx_, dy_, own, times, level);
         sx = sx / n * n; sy = sy / n * n;
-        behind(plain, 1, sx / n, sy / n, dx_, dy_);
-        /* the player's own where the game shows the stage */
-        const int down = now->y + sy / n;
-        for (int y = 0; y < H * n; y++) {
-            const int v = y - down * n, in_it = own && v >= 0 && v < STAGE_HIGH * n;
-            const uint8_t *const from = in_it ? own + (size_t)(v * times / n) * W * times * 3 : NULL, *const is = plain + y / n * W;
-            uint8_t *to = large + y * row * 3;
-            for (int x = 0; x < W; x++) {
-                const int same = in_it && is[x] == art[v / n][x];
-                for (int i = 0; i < n; i++, to += 3) memcpy(to, same ? from + (x * n + i) * times / n * 3 : rgb[is[x]], 3);
-            }
-            if (level < 256 && in_it) for (int x = 0; x < row; x++) if (is[x / n] == art[v / n][x / n])
-                for (int j = 0; j < 3; j++) large[(y * row + x) * 3 + j] = (uint8_t)(large[(y * row + x) * 3 + j] * level >> 8);
-        }
     }
     for (int i = 0; i < now->n; i++) {
         const Thing *t = &now->thing[i];
         if (!t->w || (t->gone && wide == W)) continue;
-        int mx = 0, my = 0, size = 1;
+        int mx = 0, my = 0;
         if (moves) { thing_moved(t, dx_, dy_, &mx, &my); mx = part_of(mx * n, k, of); my = part_of(my * n, k, of); }
         const int lit_up = t->player >= 0 && hit_shown >> t->player & 1 ? light : 0;
-        const int x0 = t->x * n + mx + (art_there ? now->x * n - left : -sx), y0 = t->y * n + sy + my;
-        const Mixed *const drawn = pictures_sprite(t->sprite, t->w, t->h, &size);
-        const int high = t->h * size, across = t->w * size;
-        for (int y = y0 < 0 ? -y0 : 0; y < t->h * n && y0 + y < H * n; y++) {
-            const int v = t->turned & OBJ_FLIP_Y ? high - 1 - y * size / n : y * size / n;
-            uint8_t *to = large + ((y0 + y) * row + x0) * 3;
-            for (int x = x0 < 0 ? -x0 : 0; x < t->w * n && x0 + x < row; x++) {
-                uint8_t c[3];
-                int seen = 255;
-                if (drawn) {
-                    const Mixed m = drawn[v * across + (t->turned & OBJ_FLIP_X ? across - 1 - x * size / n : x * size / n)];
-                    if (!(seen = m.seen)) continue;
-                    const uint8_t *const p = rgb[(m.colour + t->colours) & 255], *const q = rgb[(m.other + t->colours) & 255];
-                    for (int j = 0; j < 3; j++) c[j] = (uint8_t)(p[j] + (q[j] - p[j]) * m.part / 255);
-                } else {
-                    const uint8_t is = t->p[y / n * t->w + x / n];
-                    if (!is) continue;
-                    memcpy(c, rgb[is], 3);
-                }
-                for (int j = 0; j < 3; j++) {
-                    const int lighter = c[j] + ((255 - c[j]) * lit_up >> 8), was = to[x * 3 + j];
-                    to[x * 3 + j] = (uint8_t)(was + (lighter - was) * seen / 255);
-                }
-            }
-        }
+        large_thing(&l, t, t->x * n + mx + (art_there ? now->x * n - left : -sx), t->y * n + sy + my, lit_up);
     }
-    lay_large(over, over_set, n, wide, rgb);
+    lay_large(over, over_set, n, wide, l.rgb);
 }
 
 const uint8_t *smooth_large(int glide, int *wide, int n, uint32_t *key)

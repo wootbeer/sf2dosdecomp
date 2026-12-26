@@ -1,9 +1,8 @@
-/* pictures.c - the player's own pictures (pictures.h): sprites (sprRYUTT001.png), stages (stageJAP1.png) and palettes
- * (palRYUTT001.png), named as tools/sf2res.py names the game's.
+/* pictures.c - the player's own pictures (pictures.h), named as tools/sf2res.py names the game's.
  *
- * A picture can use any colours: a sprite gets the nearest of its palette, and a stage a palette of its own, as far as there is room.
- * The game gets larger ones made smaller, and smooth.c shows them as they are. They are read when first needed, and the oldest are
- * let go, as all of them would fill the memory */
+ * A sprite's colours become the nearest of its palette; a stage gets its own palette as far as there is room. The game
+ * gets larger pictures made smaller, and smooth.c shows them as they are. They are read when first needed, and the
+ * oldest are let go */
 #include "pictures.h"
 #include "png.h"
 #include "../game/watch.h"

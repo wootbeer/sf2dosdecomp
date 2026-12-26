@@ -1,7 +1,6 @@
-/* between.c - poses in between two of a fighter's (between.h). There are no such drawings, so the two there are get bent:
- * a grid is laid over one, and each of its points looks for the place in the other that looks the same, but not far from
- * where its neighbours go. Up to half way the first pose is bent towards the second, and then the second comes from
- * where the first went. Only whole pixels are moved, so there is no blur */
+/* between.c - poses in between two of a fighter's (between.h), made by bending the two drawings.
+ * A grid is laid over one, and each of its points looks for the same place in the other, near where its neighbours go.
+ * Up to half way the first is bent, then the second. Only whole pixels move, so there is no blur */
 #include "between.h"
 #include "larger.h"
 #include <stdlib.h>

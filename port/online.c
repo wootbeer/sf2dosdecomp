@@ -1,9 +1,8 @@
-/* online.c - two PCs that play one game (online.h).
+/* online.c - two PCs that play one game (online.h). The host is player 1 and works the menus.
  *
- * Both start the game anew, skip its title, and then do the same at each frame. The host is player 1, and also works the menus.
- * The other player's keys come late, so the game goes on as if they still held the last ones. If that was wrong, it goes back
- * to that frame (moment.h) and plays the ones since again, before the next picture. For that it runs on a stack of its
- * own (stack.h), and rests after each frame */
+ * Both start anew and do the same at each frame. The other's keys come late, so they are guessed: still what they were. If
+ * that was wrong, the game goes back to that frame (moment.h) and plays on from it before the next picture. It runs on a
+ * stack of its own for that (stack.h) */
 #include "port.h"
 #include "online.h"
 #include "audio.h"

@@ -6,25 +6,29 @@ Windows, Linux, the Steam Deck and Android.
 Unofficial fan project, not affiliated with Capcom or U.S. Gold. **No game files are included.**
 You need your own copy of the game.
 
+Downloads are under [Releases](https://github.com/wootbeer/sf2dosdecomp/releases), and what is new in the
+[changelog](CHANGELOG.md).
+
+[Playing](#playing) · [Online](#online) · [Extras](#extras) · [Game files](#game-files) · [Building the port](#building-the-port) ·
+[Building the decomp](#building-the-decomp)
+
 ## Status
 - **Decomp:** the source assembly, made from your copy of the game, builds back to the exact bytes of
   the original `SF2.EXE`.
 - **C version:** the whole game, 612 routines, each checked against the original.
 - **Port:** the full game in a window, with AdLib or MT-32 music, Sound Blaster effects, keyboard and gamepads.
-  It plays as the original does, at the original's 10 pictures a second.
-- **Extras:** six buttons, playing as the four bosses, training, game speed, rumble, smooth motion, CRT looks, colours, hit flash and hit stop, your own music and pictures, volumes, gamepad buttons, saved fights, rewind and cheats, all off to begin with.
-- **Online:** V.S. battles for two, straight from one PC to the other, with rollback and chat. New, and not yet tried over the internet.
-- **Steam Deck and Android:** both build and are new. Neither has been tried on a real one yet.
-- **Next:** more extras. See [docs/PLAN.md](docs/PLAN.md).
+  It plays as the original does. The extras are all off to begin with.
+- **Not tried yet:** the Steam Deck and Android versions on real ones, online play over the internet, and the exact MT-32 with
+  real ROMs.
 
-Four branches are kept without any extras, and are not to be changed:
-- [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original), for history: the decomp that builds the exact
-  bytes, and the first C, which passes values in the original's registers.
-- [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable): the same game in the readable C.
-- [`original-named-2`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named-2): the newest: as the next one, and
-  the assembly's numbers have names too.
-- [`original-named`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named): the readable C, and the same names in the
-  assembly that builds the exact bytes.
+Four branches are kept as they were before the extras:
+
+| | |
+|---|---|
+| [`original`](https://github.com/wootbeer/sf2dosdecomp/tree/original) | The decomp that builds the exact bytes, and the first C, which passes values in the original's registers |
+| [`original-readable`](https://github.com/wootbeer/sf2dosdecomp/tree/original-readable) | The same game in the readable C |
+| [`original-named`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named) | The readable C, and its names in the assembly |
+| [`original-named-2`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named-2) | The newest: the assembly's numbers have names too |
 
 ## Playing
 Put `sf2dosdecomp` (`sf2dosdecomp.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
@@ -259,8 +263,9 @@ Put these in `gamefiles/`:
 | SPRITE2.SF2 | `114670638598de541da93cc019968fcc10527ec7` |
 | GENERAL.SF2 | `2c00536e692f92cd870ff635893220551f10ed0c` |
 | BACKDROP.SF2 | `a6e12b6705a014a722f9b33b04d1258802322305` |
+| EXTRAS.SF2 | `aacfbb48c3ef3e47e95d09e64c5a2bf8632bab49` |
 
-`EXTRAS.SF2`, `SBDRIVER.DRV`, `CONFIG.SF2` and `HIGHSCOR.SF2` are part of the game too. Some copies
+`SBDRIVER.DRV`, `CONFIG.SF2` and `HIGHSCOR.SF2` are part of the game too. Some copies
 also have `SF2.EX_`, an earlier build, which is built and checked as well when it is there.
 
 ## Building the Port
@@ -293,7 +298,7 @@ cd android
 ./gradlew assembleDebug
 ```
 The app is `android/app/build/outputs/apk/debug/app-debug.apk`. The build downloads SDL2 and the SoundFont, and has none of the
-game's files in it.
+game's files in it. `assembleRelease` makes one for release, with the key in `SF2_KEYSTORE` and `SF2_KEYSTORE_PASSWORD`.
 
 ## Building the Decomp
 Needs Python 3, [NASM](https://nasm.us) on the PATH, and capstone:
@@ -358,5 +363,6 @@ See [rig/README.md](rig/README.md).
   after [minimp3](https://github.com/lieff/minimp3) (all public domain), for your own music
 
 ## License
-The project's own code is MIT; see [LICENSE](LICENSE). `third_party/mt32emu` is under the LGPL 2.1 or later. Street Fighter is a trademark of Capcom. The
+The project's own code is MIT; see [LICENSE](LICENSE). `third_party/mt32emu` is under the LGPL 2.1 or later, and the other
+libraries' licences are in [third_party/LICENSES.txt](third_party/LICENSES.txt). Street Fighter is a trademark of Capcom. The
 game remains the property of its rights holders.

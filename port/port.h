@@ -3,6 +3,8 @@
 #define PORT_PORT_H
 #include <SDL.h>
 
+#define TITLE "Street Fighter II"
+
 extern SDL_Window *window;
 extern SDL_Renderer *renderer;
 extern int online;                      /* this is a game that two PCs play */

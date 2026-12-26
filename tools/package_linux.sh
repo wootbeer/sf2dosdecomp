@@ -24,7 +24,8 @@ cmake --build $b/sf2
 pack=$(mktemp -d)
 mkdir -p "$pack/sf2dosdecomp/gamefiles"
 install -s -m 755 $b/sf2/sf2dosdecomp "$pack/sf2dosdecomp/"
-cp README.md LICENSE icon/icon.png "$pack/sf2dosdecomp/"
+cp README.md CHANGELOG.md LICENSE icon/icon.png "$pack/sf2dosdecomp/"
+cp third_party/LICENSES.txt "$pack/sf2dosdecomp/LICENSE-others.txt"
 cp $b/SDL2-$version/LICENSE.txt "$pack/sf2dosdecomp/LICENSE-SDL2.txt"
 cp third_party/mt32emu/COPYING.LESSER.txt "$pack/sf2dosdecomp/LICENSE-mt32emu.txt"
 python3 tools/get_soundfont.py $b

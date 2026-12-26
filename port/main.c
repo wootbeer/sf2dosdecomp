@@ -6,10 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include "args.h"
 #include "audio.h"
 #include "chat.h"
 #include "extras.h"
 #include "file.h"
+#include "folders.h"
 #include "input.h"
 #include "midi.h"
 #include "moment.h"
@@ -18,7 +21,6 @@
 #include "pictures.h"
 #include "rewind.h"
 #include "router.h"
-#include "saves.h"
 #include "show.h"
 #include "smooth.h"
 #include "stack.h"
@@ -37,7 +39,6 @@
 #include "../game/stop.h"
 #include "../game/resume.h"
 
-#define TITLE "Street Fighter II"
 #define FRAME_RATE (INS_PER_US * 1e6 / FRAME_INS)       /* 70.09 */
 
 SDL_Window *window;
@@ -55,91 +56,6 @@ void stop(const char *text)
     fprintf(stderr, "%s\n", text);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, TITLE, text, window);
     exit(1);
-}
-
-/* ---- the game's files ---- */
-/* the C works on this SF2.EXE only: its tables are the game's, by address */
-#define EXE_SIZE 79948
-#define EXE_HASH 0x438A6D60C34CB974ull
-
-static int right_exe(const char *dir)
-{
-    char path[1024];
-    static uint8_t b[EXE_SIZE + 1];
-    static const char *const names[] = { "SF2.EXE", "sf2.exe", "Sf2.exe" };
-    for (int i = 0; i < 3; i++) {
-        snprintf(path, sizeof path, "%s/%s", dir, names[i]);
-        FILE *f = fopen(path, "rb");
-        if (!f) continue;
-        const size_t n = fread(b, 1, sizeof b, f);
-        fclose(f);
-        uint64_t h = 14695981039346656037ull;
-        for (size_t k = 0; k < n; k++) h = (h ^ b[k]) * 1099511628211ull;
-        if (n == EXE_SIZE && h == EXE_HASH) return 1;
-        fprintf(stderr, "%s is another version of the game (%016llX)\n", path, (unsigned long long)h);
-    }
-    return 0;
-}
-
-/* a file that was copied in part can make the game wait forever */
-static void check_files(void)
-{
-    static const struct { const char *name; uint32_t size; } files[] = { { "INDEX.SF2", 63861 }, { "SPRITE1.SF2", 1297466 },
-        { "SPRITE2.SF2", 1302349 }, { "GENERAL.SF2", 643620 }, { "BACKDROP.SF2", 774204 } };
-    char text[100];
-    for (int i = 0; i < 5; i++) {
-        const uint32_t size = eng_dos_file_length(files[i].name);
-        if (size >= files[i].size) continue;
-        snprintf(text, sizeof text, "%s %s", files[i].name, size ? "is not whole. Copy it again." : "was not found next to SF2.EXE.");
-        stop(text);
-    }
-}
-
-static const char *find_game(const char *asked)
-{
-    static char dir[1024];
-#ifdef __ANDROID__
-    snprintf(dir, sizeof dir, "%s/gamefiles", SDL_AndroidGetInternalStoragePath());    /* StartActivity put them there */
-    return right_exe(dir) ? dir : NULL;
-#endif
-    if (asked) return right_exe(asked) ? asked : NULL;
-    char *base = SDL_GetBasePath();
-    const char *const in[] = { base ? base : ".", "." }, *const sub[] = { "gamefiles", "." };
-    for (int i = 0; i < 4; i++) {
-        snprintf(dir, sizeof dir, "%s/%s", in[i / 2], sub[i % 2]);
-        if (right_exe(dir)) { SDL_free(base); return dir; }
-    }
-    SDL_free(base);
-    return NULL;
-}
-
-/* soundfont.sf2, for the MT-32: next to this program, here, or with the saves. On Android it is in the app */
-static void find_soundfont(void)
-{
-    char path[1024];
-    char *base = SDL_GetBasePath();
-    const char *const in[] = { base, "", save_dir };
-    for (int i = 0; i < 3; i++) {
-        if (!in[i]) continue;
-        snprintf(path, sizeof path, "%ssoundfont.sf2", in[i]);
-        SDL_RWops *f = SDL_RWFromFile(path, "rb");
-        if (f) { SDL_RWclose(f); midi_font(path); break; }
-    }
-    SDL_free(base);
-}
-
-/* the player's own music and pictures, and the ROMs of an MT-32: folders called music, pictures and mt32 in the same places */
-static void find_own(void)
-{
-    char path[1024];
-    char *base = SDL_GetBasePath();
-    const char *const in[] = { base, "", save_dir };
-    for (int i = 0; i < 3; i++) if (in[i]) {
-        snprintf(path, sizeof path, "%smusic/", in[i]); tracks_folder(path);
-        snprintf(path, sizeof path, "%spictures/", in[i]); pictures_folder(path);
-        snprintf(path, sizeof path, "%smt32/", in[i]); midi_roms(path);
-    }
-    SDL_free(base);
 }
 
 /* The game saves its options only when it is left by its menu. When the window is closed, save them here */
@@ -503,6 +419,16 @@ static void game_frame(void) { if (online) stack_rest(); else on_frame(); }
 static void game_ended(void) { while (online) stack_rest(); leave(EXITED); }
 
 /* ---- the start ---- */
+/* the BIOS's clock: ticks since midnight, 18.2 a second. The game's random numbers start from it, and never from 0: with
+ * that the original's demo hangs */
+static void set_clock(void)
+{
+    const time_t now = time(NULL);
+    const struct tm *const t = localtime(&now);
+    const uint32_t ticks = t ? (uint32_t)((t->tm_hour * 3600 + t->tm_min * 60 + t->tm_sec) * 18.2065) + 1 : 1;
+    for (int i = 0; i < 4; i++) SET8(0x40, 0x6C + i, ticks >> i * 8);
+}
+
 /* the PC, from the beginning. Online it has nothing of what a player saved, so that both are the same */
 static void power_on(void)
 {
@@ -512,7 +438,8 @@ static void power_on(void)
     eng_dos_saves(online ? "" : save_dir);
     eng_dos_on_written = save;
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
-    check_files();
+    const char *const wrong = game_files_wrong();
+    if (wrong) stop(wrong);
     lift_init(LIFT_C);
     set_up = 0;
     said[0] = 0;
@@ -522,7 +449,7 @@ static void power_on(void)
     all_still = 0;
     resume.now = 0;
     if (save_dir) state_begin(save_dir);
-    if (online) online_begin();
+    if (online) online_begin(); else set_clock();
     rules();
 }
 
@@ -590,72 +517,36 @@ static void open_sound(void)
     else fprintf(stderr, "no sound: %s\n", SDL_GetError());
 }
 
-/* what can be written after the program's name. On Windows it has no console, so it is shown in a box */
-static int usage(const char *wrong)
-{
-    static char s[4096];
-    int n = wrong ? snprintf(s, sizeof s, "This is not known: %.100s\n\n", wrong) : 0;
-    n += snprintf(s + n, sizeof s - n, "sf2dosdecomp [FOLDER OF THE GAME] [OPTIONS]\n\n"
-        "  --full, --window\n  --host\n  --join=ADDRESS\n  --name=NAME\n  --load=1 to %d\n  --saves=FOLDER\n\n"
-        "The extras, for this time only. With =off they are off:\n\n", STATES);
-    extras_usage(s + n, sizeof s - n);
-#ifdef _WIN32
-    SDL_ShowSimpleMessageBox(wrong ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, TITLE, s, NULL);
-#endif
-    fputs(s, wrong ? stderr : stdout);
-    return wrong ? 2 : 0;
-}
-
-/* the value of --name=value */
-static const char *value_of(const char *arg, const char *name)
-{
-    const size_t n = strlen(name);
-    return !strncmp(arg, name, n) && arg[n] == '=' && arg[n + 1] ? arg + n + 1 : NULL;
-}
-
 int main(int argc, char **argv)
 {
-    const char *asked = NULL, *to_join = NULL, *name = NULL, *saves = NULL, *v;
-    int ask = 0;
     const char *deck = SDL_getenv("SteamDeck");         /* 1 on one */
-    int full = deck && !strcmp(deck, "1");
+    Args args = { .full = deck && !strcmp(deck, "1") };
 #ifdef __ANDROID__
-    full = 1;
+    args.full = 1;
     touch_shown = 1;
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 #endif
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--full")) full = 1;
-        else if (!strcmp(argv[i], "--window")) full = 0;
-        else if (!strcmp(argv[i], "--host")) ask = ASK_HOST;
-        else if (!strcmp(argv[i], "--join") && i + 1 < argc) { ask = ASK_JOIN; to_join = argv[++i]; }
-        else if ((v = value_of(argv[i], "--join"))) { ask = ASK_JOIN; to_join = v; }
-        else if ((v = value_of(argv[i], "--name"))) name = v;
-        else if ((v = value_of(argv[i], "--saves"))) saves = v;
-        else if ((v = value_of(argv[i], "--load")) && *v > '0' && *v <= '0' + STATES && !v[1]) load_at_start = *v - '0';
-        else if (!strcmp(argv[i], "--help")) return usage(NULL);
-        else if (argv[i][0] != '-' && !asked) asked = argv[i];
-        else if (strncmp(argv[i], "--", 2) || !extras_argument(argv[i] + 2)) return usage(argv[i]);
-    }
+    if (!args_read(argc, argv, &args)) return args.result;
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {
         if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) stop(SDL_GetError());       /* with no sound, then */
     }
-    game = find_game(asked);
+    game = game_folder(args.game);
     if (!game) stop("The game's files were not found.\n\nPut SF2.EXE and the .SF2 files of your copy of the game in a folder called gamefiles, next to this program.");
-    open_window(full);
+    open_window(args.full);
     open_sound();
-    save_dir = saves_folder(saves);
-    if (saves && !save_dir) stop("The folder for the saves cannot be written.");
+    save_dir = saves_folder(args.saves);
+    if (args.saves && !save_dir) stop("The folder for the saves cannot be written.");
     extras_load(save_dir);
-    menu_asks = ask;
-    if (to_join) snprintf(join_address, NET_ADDRESS, "%s", to_join);
-    if (name) snprintf(my_name, NET_NAME, "%s", name);
+    menu_asks = args.host ? ASK_HOST : args.join ? ASK_JOIN : 0;
+    if (args.join) snprintf(join_address, NET_ADDRESS, "%s", args.join);
+    if (args.name) snprintf(my_name, NET_NAME, "%s", args.name);
+    load_at_start = args.load;
     eng_dos_print = print;
-    find_own();
+    find_own(save_dir);
     power_on();
-    find_soundfont();
+    find_soundfont(save_dir);
     audio_begin();
     smooth_begin();
     rewind_picture = keep_picture;

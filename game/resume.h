@@ -1,8 +1,6 @@
-/* resume.h - an extra: going on with a saved fight (port/state.c), or going back in one (port/rewind.c). A state is
- * taken where the fight's loop begins a frame (round_play): there, all of the game is in the virtual PC and nothing in
- * the C functions around it. To go on with one, the PC is put back and game_run is called with resume.now set: each
- * function on the way then goes straight to the next, down to that loop. While resume.now is 0, as in the original,
- * the game is as it was */
+/* resume.h - an extra: going on with a saved fight (port/state.c), or back in one (port/rewind.c). States are taken where
+ * the fight's loop begins a frame (round_play), as all of the game is in the virtual PC there. To go on, the PC is put
+ * back and game_run is called with resume.now set: each function goes straight to the next, down to that loop */
 #ifndef GAME_RESUME_H
 #define GAME_RESUME_H
 #include <stdint.h>

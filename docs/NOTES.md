@@ -53,7 +53,7 @@ start with `_`. Everything else in it has its name in the C, from `decomp/names.
 The starts are where the first routine with a known name is, so a module can begin a little earlier.
 
 ## Command line
-Not in the manual. Parsed at `133D` from the table at ds:0338.
+Not in the manual, and not in the C. Parsed at `133D` from the table at ds:0338.
 
 | Option | |
 |---|---|

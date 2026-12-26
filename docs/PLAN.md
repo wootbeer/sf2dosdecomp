@@ -14,23 +14,16 @@
   runs without any of the original's code. Only the command line is not read (`133D`).
 - **Readable C.** Plain functions with names, parameters and results. The registers are only in `game/regs/`, for the
   checks ([how](CONVERTING.md)).
-- **Port.** SDL2 on Windows and Linux: picture, AdLib, MT-32 (with a SoundFont, or exact with the player's ROMs), Sound Blaster and speaker, keyboard, gamepads, saving.
-
-- **Extras so far.** Six buttons, playing as the four bosses, training, game speed, rumble, shake, wide screen, smooth motion (`port/smooth.c`; poses in between are made in `port/between.c`), whole pixels, round edges, CRT looks, colours, hit flash, hit stop, volumes, effects together, reverb, the player's own music and pictures (up to 4 times as large), gamepad buttons, saved fights, rewind, cheats. The game in `game/` only tells
-  the port what it draws (`game/watch.h`), and takes the six buttons, the bosses, training, hit stop and the cheats (`game/six.h`,
-  `game/boss.h`, `game/train.h`, `game/stop.h`, `game/cheat.h`, off in the rig's checks).
-  It stays checked against the original.
-- **For history.** The branch `original` has everything from before the extras, and `original-readable` the readable C
-  without them.
-
-- **Online.** Two PCs play V.S. by IP address, with chat (`port/online.c`, `port/net.c`). Both run the whole game from the same start and send each other what is
-  pressed. What comes late is guessed, and if the guess was wrong the game goes back: the C runs on a stack of its own (`port/stack.c`), so
-  that all of the game can be kept at any frame and put back (`port/moment.c`; `tools/rollback.py` checks that this is exact). Only the
-  sounds that turn out different are put right. Once a second they compare a hash of the PC's memory. It was run with gcc's and clang's
-  builds against each other, with lost and late packets, up to a ping of 400 ms. The router is asked to open the port by UPnP (`port/router.c`).
+- **Port.** SDL2 on Windows, Linux and Android: picture, AdLib, MT-32 (with a SoundFont, or exact with the player's ROMs),
+  Sound Blaster and speaker, keyboard, gamepads, saving.
+- **Extras.** Those in the [README](../README.md#extras). The game in `game/` tells the port what it draws (`game/watch.h`), and takes
+  the six buttons, the bosses, training, hit stop and the cheats (`six.h`, `boss.h`, `train.h`, `stop.h`, `cheat.h`). They are off
+  in the rig's checks, so it stays checked against the original.
+- **Online.** Both PCs run the whole game from the same start and send each other what is pressed (`port/online.c`, `port/net.c`).
+  What comes late is guessed, and if the guess was wrong the game goes back. For that the C runs on a stack of its own
+  (`port/stack.c`), so all of the game can be kept at any frame and put back (`port/moment.c`, checked by `tools/rollback.py`).
+  Once a second they compare a hash of the PC's memory. It was run with lost and late packets, up to a ping of 400 ms.
+- **For history.** The `original` branches have everything from before the extras.
 
 ## Next
-1. **Extras**, all off by default: all that were planned are there.
-2. **Online** between two homes: to be tried.
-3. **Steam Deck** and **Android**: made. To be tried on real ones.
-4. **The exact MT-32**: made, but only run with a made-up ROM. To be heard with real ones.
+To be tried on the real things: online between two homes, a Steam Deck, Android devices, and an MT-32's ROMs.

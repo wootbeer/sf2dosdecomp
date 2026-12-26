@@ -34,9 +34,13 @@ def fontBase = 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/6845
 
 // their licences
 [[new File(sdl, 'LICENSE.txt'), 'LICENSE-SDL2.txt'], [file("$rootDir/../LICENSE"), 'LICENSE.txt'],
+ [file("$rootDir/../third_party/LICENSES.txt"), 'LICENSE-others.txt'],
  [file("$rootDir/../third_party/mt32emu/COPYING.LESSER.txt"), 'LICENSE-mt32emu.txt']].each { from, to ->
     Files.copy(from.toPath(), new File(fonts, to).toPath(), StandardCopyOption.REPLACE_EXISTING)
 }
+
+// the key for releases. Without it they get the debug key
+def key = System.getenv('SF2_KEYSTORE')
 
 android {
     namespace = 'com.wootbeer.sf2dosdecomp'
@@ -47,13 +51,20 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = '0.1'
+        versionName = '0.1.0'
         ndk { abiFilters.addAll((findProperty('abi') ?: 'arm64-v8a').split(',')) }
         externalNativeBuild { cmake {
             arguments "-DSF2_SDL=${sdl.path.replace('\\', '/')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_BUILD_TYPE=Release'
             targets 'main', 'SDL2'
         } }
     }
+    signingConfigs { if (key) release {
+        storeFile = file(key)
+        storePassword = System.getenv('SF2_KEYSTORE_PASSWORD')
+        keyAlias = 'sf2dosdecomp'
+        keyPassword = System.getenv('SF2_KEYSTORE_PASSWORD')
+    } }
+    buildTypes { release { signingConfig = key ? signingConfigs.release : signingConfigs.debug } }
     externalNativeBuild { cmake { path = file('../../CMakeLists.txt'); version = '3.22.1' } }
     sourceSets { main {
         java.srcDir new File(sdl, 'android-project/app/src/main/java')
