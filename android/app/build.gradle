@@ -32,6 +32,12 @@ def fontBase = 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/6845
     if (!good()) throw new GradleException("$to was not downloaded whole. Try again")
 }
 
+// their licences
+[[new File(sdl, 'LICENSE.txt'), 'LICENSE-SDL2.txt'], [file("$rootDir/../LICENSE"), 'LICENSE.txt'],
+ [file("$rootDir/../third_party/mt32emu/COPYING.LESSER.txt"), 'LICENSE-mt32emu.txt']].each { from, to ->
+    Files.copy(from.toPath(), new File(fonts, to).toPath(), StandardCopyOption.REPLACE_EXISTING)
+}
+
 android {
     namespace = 'com.wootbeer.sf2dosdecomp'
     compileSdk = 35

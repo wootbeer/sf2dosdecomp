@@ -42,12 +42,29 @@ It takes another folder too: `sf2dosdecomp path/to/game`.
   gamepad 2 as player 2's.
 - F11 or Alt+Enter is full screen; `--full` starts that way.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
-- Options and high scores are saved in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp`. Your game
-  files are never changed.
+- It is portable: options, high scores and saved fights go into the folder `saves` next to it, as long as `portable.txt` is there.
+  Delete that to keep them in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp` instead. Those of an earlier version are
+  copied from there at the first start; move your own `music`, `pictures` and `mt32` folders yourself. Your game files are never changed.
 - F12, or a gamepad's Back (Select, View) or right stick pressed in, opens the extras, and closes them. The game stands still
   meanwhile and gets none of what you press. With a gamepad: D-pad or left stick, A to choose, B to go back, Start to close.
 
-### MT-32 Music
+### Command Line
+| | |
+|---|---|
+| `path/to/game` | The folder with the game's files |
+| `--full`, `--window` | Full screen or not |
+| `--host`, `--join=ADDRESS`, `--name=NAME` | Online |
+| `--load=1` to `--load=5` | Go on with that saved fight |
+| `--saves=FOLDER` | Another folder for the options, high scores and saved fights |
+| `--help` | All of these |
+
+Each of the [extras](#extras) has one too, with its name and value as in the menu:
+```
+sf2dosdecomp --wide-screen --smooth-motion=poses-too --screen=curved-crt --game-speed=120 --music=5 --shake=off
+```
+They count for this time only and are not saved. The game's own options (difficulty, controls, sound card) are in its Option
+Mode, and what a gamepad's buttons do is in the extras.
+
 The game has a second version of its music, for the Roland MT-32. In Option Mode, choose the sound card at the
 bottom left, then "Roland and SoundBlaster": Roland music with the Sound Blaster's voices. "Roland" alone has
 its own effects, and as on the original card plays music or effects, not both.
@@ -83,7 +100,7 @@ tells the other the address. Both need the same version of the port and the same
 2. The other types or pastes that address (Ctrl+V) there, and picks "Join That Address". It is remembered.
 3. Both games begin anew at the choice of fighters. The host is player 1.
 
-Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join 203.0.113.5`.
+Or from the command line: `sf2dosdecomp --host`, and `sf2dosdecomp --join=203.0.113.5`.
 
 - Over the internet the host's router has to let UDP port 47200 in. The game asks it to by UPnP while you host. If the page says
   "Open UDP Port 47200", forward that port to your PC in the router's settings. Your provider may also share one address
@@ -262,7 +279,7 @@ cmake -B build/port -G Ninja
 cmake --build build/port
 build/port/sf2dosdecomp
 ```
-`-DSF2_STATIC=ON` puts SDL2 inside the program.
+`-DSF2_STATIC=ON` puts SDL2 inside the program. To make it portable as the packages are, copy `tools/portable.txt` next to it.
 
 For the MT-32's music, `python3 tools/get_soundfont.py build/port` downloads GeneralUser GS (31 MB).
 

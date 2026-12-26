@@ -2,6 +2,7 @@
  * A file: the head, the PC without the memory outside its first megabyte, then the pages of that which are in
  * use, each after its number. */
 #include "state.h"
+#include "file.h"
 #include "rewind.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ static void describe(char *text, size_t most)
 
 static int write_state(int n)
 {
-    char path[1100], part[1110];
+    char path[1100];
     Head h = { .magic = MAGIC, .machine = sizeof(EngMachine), .boss_on = boss.on };
     EngMachine *m = malloc(sizeof *m);
     if (!m) return 0;
@@ -71,17 +72,12 @@ static int write_state(int n)
         h.hash = hash(hash(h.hash, &i, sizeof i), eng_m.ext[i]->b, sizeof eng_m.ext[i]->b);
     }
     path_of(n, path, sizeof path);
-    snprintf(part, sizeof part, "%s.new", path);        /* the old one stays until the new one is whole */
-    FILE *f = good ? fopen(part, "wb") : NULL;
+    FILE *f = good ? file_begin(path) : NULL;
     if (f) {
         good = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(m, sizeof *m, 1, f) == 1;
         for (uint32_t i = 0; good && i < EXT_FILES; i++) if (eng_m.ext[i])
             good = fwrite(&i, sizeof i, 1, f) == 1 && fwrite(eng_m.ext[i]->b, sizeof eng_m.ext[i]->b, 1, f) == 1;
-        if (fclose(f)) good = 0;
-#ifdef _WIN32
-        if (good) remove(path);                 /* rename does not replace there */
-#endif
-        if (!good || rename(part, path)) { remove(part); good = 0; }
+        good = file_end(f, path, good);
     } else good = 0;
     free(m);
     return good;

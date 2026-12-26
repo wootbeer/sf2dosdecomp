@@ -14,6 +14,7 @@ void eng_dos_saves(const char *dir);
 /* the game's files, by the number in an EngHandle. -1: there is no such file */
 const char *eng_dos_file_name(int file);
 int eng_dos_file_find(const char *name);
+uint32_t eng_dos_file_length(const char *name);         /* 0: there is none */
 uint64_t eng_dos_file_hash(const char *name);   /* of what is in it. 0: there is none */
 void eng_dos_files_again(void);         /* read them from the disk again. Only before eng_machine_init */
 void eng_dos_give(const char *name, const void *data, uint32_t size);   /* in place of the one on the disk, until then */

@@ -1,0 +1,2 @@
+While this file is next to sf2dosdecomp, the options, high scores and saved fights are kept in the folder saves here.
+Delete it to keep them in your user folder instead: %APPDATA%\sf2dosdecomp, or ~/.local/share/sf2dosdecomp on Linux.

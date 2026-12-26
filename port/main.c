@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "chat.h"
 #include "extras.h"
+#include "file.h"
 #include "input.h"
 #include "midi.h"
 #include "moment.h"
@@ -17,6 +18,7 @@
 #include "pictures.h"
 #include "rewind.h"
 #include "router.h"
+#include "saves.h"
 #include "show.h"
 #include "smooth.h"
 #include "stack.h"
@@ -42,7 +44,7 @@ SDL_Window *window;
 SDL_Renderer *renderer;
 int online, set_up;
 static SDL_AudioDeviceID audio;
-static char *save_dir;
+static const char *save_dir;
 static const char *game;                        /* the folder with its files */
 
 static jmp_buf done;
@@ -77,6 +79,20 @@ static int right_exe(const char *dir)
         fprintf(stderr, "%s is another version of the game (%016llX)\n", path, (unsigned long long)h);
     }
     return 0;
+}
+
+/* a file that was copied in part can make the game wait forever */
+static void check_files(void)
+{
+    static const struct { const char *name; uint32_t size; } files[] = { { "INDEX.SF2", 63861 }, { "SPRITE1.SF2", 1297466 },
+        { "SPRITE2.SF2", 1302349 }, { "GENERAL.SF2", 643620 }, { "BACKDROP.SF2", 774204 } };
+    char text[100];
+    for (int i = 0; i < 5; i++) {
+        const uint32_t size = eng_dos_file_length(files[i].name);
+        if (size >= files[i].size) continue;
+        snprintf(text, sizeof text, "%s %s", files[i].name, size ? "is not whole. Copy it again." : "was not found next to SF2.EXE.");
+        stop(text);
+    }
 }
 
 static const char *find_game(const char *asked)
@@ -132,10 +148,10 @@ static void save_options(void)
     char path[1024];
     if (!save_dir || !set_up || online) return;
     snprintf(path, sizeof path, "%sCONFIG.SF2", save_dir);
-    FILE *f = fopen(path, "wb");
+    FILE *f = file_begin(path);
     if (!f) return;
     for (int i = 0; i < CONFIG_SIZE; i++) fputc(V8(CONFIG + i), f);
-    fclose(f);
+    file_end(f, path, 1);
 }
 static void save(void) { if (save_dir && !online) eng_dos_save_written(save_dir); }
 
@@ -203,8 +219,11 @@ static int is_menu_button(const SDL_Event *e)
 static int same_song;                           /* when going on */
 static void saved(int good) { menu_say(good ? "SAVED" : "COULD NOT SAVE"); show_again = 1; }
 
+static int load_at_start;                       /* 1 to STATES: that fight, from the command line */
+
 void fights(void)
 {
+    if (load_at_start && set_up && !online) { fight_slot = load_at_start - 1; load_at_start = 0; menu_asks = ASK_LOAD; }
     const int asked = menu_asks;
     if (asked == ASK_ESC) { menu_asks = 0; input_esc(); }
     if (asked != ASK_SAVE && asked != ASK_LOAD) return;
@@ -493,6 +512,7 @@ static void power_on(void)
     eng_dos_saves(online ? "" : save_dir);
     eng_dos_on_written = save;
     if (eng_dos_load(NULL, NULL)) stop("SF2.EXE cannot be read.");
+    check_files();
     lift_init(LIFT_C);
     set_up = 0;
     said[0] = 0;
@@ -570,9 +590,32 @@ static void open_sound(void)
     else fprintf(stderr, "no sound: %s\n", SDL_GetError());
 }
 
+/* what can be written after the program's name. On Windows it has no console, so it is shown in a box */
+static int usage(const char *wrong)
+{
+    static char s[4096];
+    int n = wrong ? snprintf(s, sizeof s, "This is not known: %.100s\n\n", wrong) : 0;
+    n += snprintf(s + n, sizeof s - n, "sf2dosdecomp [FOLDER OF THE GAME] [OPTIONS]\n\n"
+        "  --full, --window\n  --host\n  --join=ADDRESS\n  --name=NAME\n  --load=1 to %d\n  --saves=FOLDER\n\n"
+        "The extras, for this time only. With =off they are off:\n\n", STATES);
+    extras_usage(s + n, sizeof s - n);
+#ifdef _WIN32
+    SDL_ShowSimpleMessageBox(wrong ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, TITLE, s, NULL);
+#endif
+    fputs(s, wrong ? stderr : stdout);
+    return wrong ? 2 : 0;
+}
+
+/* the value of --name=value */
+static const char *value_of(const char *arg, const char *name)
+{
+    const size_t n = strlen(name);
+    return !strncmp(arg, name, n) && arg[n] == '=' && arg[n + 1] ? arg + n + 1 : NULL;
+}
+
 int main(int argc, char **argv)
 {
-    const char *asked = NULL, *to_join = NULL;
+    const char *asked = NULL, *to_join = NULL, *name = NULL, *saves = NULL, *v;
     int ask = 0;
     const char *deck = SDL_getenv("SteamDeck");         /* 1 on one */
     int full = deck && !strcmp(deck, "1");
@@ -584,10 +627,16 @@ int main(int argc, char **argv)
 #endif
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--full")) full = 1;
+        else if (!strcmp(argv[i], "--window")) full = 0;
         else if (!strcmp(argv[i], "--host")) ask = ASK_HOST;
         else if (!strcmp(argv[i], "--join") && i + 1 < argc) { ask = ASK_JOIN; to_join = argv[++i]; }
+        else if ((v = value_of(argv[i], "--join"))) { ask = ASK_JOIN; to_join = v; }
+        else if ((v = value_of(argv[i], "--name"))) name = v;
+        else if ((v = value_of(argv[i], "--saves"))) saves = v;
+        else if ((v = value_of(argv[i], "--load")) && *v > '0' && *v <= '0' + STATES && !v[1]) load_at_start = *v - '0';
+        else if (!strcmp(argv[i], "--help")) return usage(NULL);
         else if (argv[i][0] != '-' && !asked) asked = argv[i];
-        else { fprintf(stderr, "usage: sf2dosdecomp [FOLDER] [--full] [--host | --join ADDRESS]\n"); return 2; }
+        else if (strncmp(argv[i], "--", 2) || !extras_argument(argv[i] + 2)) return usage(argv[i]);
     }
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER)) {
@@ -597,10 +646,12 @@ int main(int argc, char **argv)
     if (!game) stop("The game's files were not found.\n\nPut SF2.EXE and the .SF2 files of your copy of the game in a folder called gamefiles, next to this program.");
     open_window(full);
     open_sound();
-    save_dir = SDL_GetPrefPath("", "sf2dosdecomp");
+    save_dir = saves_folder(saves);
+    if (saves && !save_dir) stop("The folder for the saves cannot be written.");
     extras_load(save_dir);
     menu_asks = ask;
     if (to_join) snprintf(join_address, NET_ADDRESS, "%s", to_join);
+    if (name) snprintf(my_name, NET_NAME, "%s", name);
     eng_dos_print = print;
     find_own();
     power_on();

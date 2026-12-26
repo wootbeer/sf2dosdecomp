@@ -30,5 +30,6 @@ cp third_party/mt32emu/COPYING.LESSER.txt "$pack/sf2dosdecomp/LICENSE-mt32emu.tx
 python3 tools/get_soundfont.py $b
 cp $b/soundfont.sf2 $b/LICENSE-soundfont.txt "$pack/sf2dosdecomp/"
 echo "Put SF2.EXE and the .SF2 files of your copy of Street Fighter II for DOS here." > "$pack/sf2dosdecomp/gamefiles/put your game files here.txt"
+cp tools/portable.txt "$pack/sf2dosdecomp/"
 tar czf dist/sf2dosdecomp-linux.tar.gz -C "$pack" --owner=0 --group=0 sf2dosdecomp
 ls -l dist/sf2dosdecomp-linux.tar.gz

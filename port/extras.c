@@ -2,7 +2,9 @@
 #include "extras.h"
 #include "chat.h"
 #include "net.h"
+#include "file.h"
 #include "state.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -72,6 +74,64 @@ static char said_text[48]; static int said_for;
 void menu_say(const char *text) { snprintf(said_text, sizeof said_text, "%s", text); said_for = *text ? 80 + (int)strlen(text) * 5 : 1; }
 int menu_said(void) { return said_for && !--said_for; }
 
+/* ---- the command line ----
+ * --six-buttons, --speed=120 or --screen=curved-crt: an item's label, and its value as in the menu. It counts until the
+ * player changes it in the menu, and the file keeps the value from before */
+static struct { int on, v, before; } given[ALL_ITEMS];
+
+/* only letters and digits count */
+static int same_word(const char *a, const char *b, size_t n)
+{
+    const char *const end = a + n;
+    for (;;) {
+        while (a < end && !isalnum((uint8_t)*a)) a++;
+        while (*b && !isalnum((uint8_t)*b)) b++;
+        if (a == end || !*b) return a == end && !*b;
+        if (toupper((uint8_t)*a++) != *b++) return 0;
+    }
+}
+
+int extras_argument(const char *s)
+{
+    const char *const is = strchr(s, '='), *const value = is ? is + 1 : "ON";
+    const size_t n = is ? (size_t)(is - s) : strlen(s);
+    for (int i = 0; i < ALL_ITEMS; i++) if (same_word(s, items[i].label, n)) {
+        int v = -1, end = 0;
+        if (items[i].names) { for (int k = 0; k <= items[i].most; k++) if (same_word(value, items[i].names[k], strlen(value))) v = k; }
+        else if (items[i].most == 1) v = same_word(value, "ON", strlen(value)) ? 1 : same_word(value, "OFF", strlen(value)) ? 0 : -1;
+        else if (sscanf(value, "%4d%n", &v, &end) != 1 || value[end]) v = -1;
+        if (v < items[i].least || v > items[i].most) return 0;
+        given[i].on = 1;
+        given[i].v = v;
+        return 1;
+    }
+    return 0;
+}
+
+static size_t as_argument(char *to, size_t most, const char *s)
+{
+    size_t n = 0;
+    for (; *s && n + 1 < most; s++) if (*s != '.') to[n++] = *s == ' ' ? '-' : (char)tolower((uint8_t)*s);
+    to[n] = 0;
+    return n;
+}
+
+void extras_usage(char *to, size_t most)
+{
+    size_t n = 0;
+    char s[32];
+    for (int i = 0; i < ALL_ITEMS && n + 200 < most; i++) {
+        as_argument(s, sizeof s, items[i].label);
+        n += (size_t)snprintf(to + n, most - n, "  --%s", s);
+        if (items[i].names) for (int k = 0; k <= items[i].most; k++) {
+            as_argument(s, sizeof s, items[i].names[k]);
+            n += (size_t)snprintf(to + n, most - n, "%c%s", k ? '|' : '=', s);
+        }
+        else if (items[i].most > 1) n += (size_t)snprintf(to + n, most - n, "=%d to %d", items[i].least, items[i].most);
+        n += (size_t)snprintf(to + n, most - n, "\n");
+    }
+}
+
 /* ---- the file ---- */
 static char path[1024];
 
@@ -86,19 +146,19 @@ static void load_pad(const char *line)
 
 static void save(void)
 {
-    FILE *f = path[0] ? fopen(path, "w") : NULL;
+    FILE *f = path[0] ? file_begin(path) : NULL;
     if (!f) return;
-    for (int i = 0; i < ALL_ITEMS; i++) fprintf(f, "%s=%d\n", items[i].name, *items[i].v);
+    for (int i = 0; i < ALL_ITEMS; i++) fprintf(f, "%s=%d\n", items[i].name, given[i].on ? given[i].before : *items[i].v);
     fprintf(f, "myname=%s\naddress=%s\n", my_name, join_address);
     for (int i = 0; i < 4; i++) {
         fprintf(f, "pad %d %d", i / 2 + 1, i % 2 ? 6 : 2);
         for (int b = 0; b < PAD_BUTTONS; b++) fprintf(f, " %d", pad_does[i / 2][i % 2][b]);
         fputc('\n', f);
     }
-    fclose(f);
+    file_end(f, path, 1);
 }
 
-void extras_load(const char *dir)
+static void load(const char *dir)
 {
     char line[128], name[32];
     int v;
@@ -115,6 +175,12 @@ void extras_load(const char *dir)
         for (int i = 0; i < ALL_ITEMS; i++) if (!strcmp(items[i].name, name) && v >= items[i].least && v <= items[i].most) *items[i].v = v;
     }
     fclose(f);
+}
+
+void extras_load(const char *dir)
+{
+    load(dir);
+    for (int i = 0; i < ALL_ITEMS; i++) if (given[i].on) { given[i].before = *items[i].v; *items[i].v = given[i].v; }
 }
 
 /* ---- the pages of the menu ----
@@ -147,6 +213,7 @@ static void change_item(int row, int by)
 {
     const int i = pages[page].first + row, most = items[i].most, least = items[i].least;
     int *const v = items[i].v;
+    given[i].on = 0;
     if (most == 1) *v = !*v;
     else if (items[i].names) *v = (*v + most + 1 + by) % (most + 1);
     else { *v += by * items[i].step; if (*v < least) *v = least; if (*v > most) *v = most; }
@@ -174,7 +241,7 @@ static void main_pick(int row)
     case CHEAT_PAGE: open_page(CHEATING); break;
     case FIGHTS: open_page(SAVED); break;
     case GAMEPADS: open_page(PADS); break;
-    case AS_ORIGINAL: extras = as_original; save(); break;
+    case AS_ORIGINAL: extras = as_original; memset(given, 0, sizeof given); save(); break;
     case GAME_ESC: menu_asks = ASK_ESC; menu_open = 0; break;
     case CLOSE: menu_open = 0; break;
     }

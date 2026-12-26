@@ -30,7 +30,9 @@ int six_buttons(void);
 enum { PAD_BX, PAD_BY, PAD_BA, PAD_BB, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_BUTTONS };
 extern uint8_t pad_does[2][2][PAD_BUTTONS];     /* [gamepad][six buttons on] */
 
-void extras_load(const char *dir);      /* and save them there when they change */
+int extras_argument(const char *s);     /* from the command line, without its --. 0: it is not one of these */
+void extras_usage(char *to, size_t most);
+void extras_load(const char *dir);      /* after the arguments. And save them there when they change */
 
 enum { MENU_UP = 1, MENU_DOWN, MENU_LEFT, MENU_RIGHT, MENU_OK, MENU_BACK };
 extern int menu_open;

@@ -188,6 +188,8 @@ uint64_t eng_dos_file_hash(const char *name)
     return h;
 }
 
+uint32_t eng_dos_file_length(const char *name) { const int f = host_find(name); return f < 0 ? 0 : host[f].size; }
+
 void eng_dos_files_again(void) { while (nhost) free(host[--nhost].data); }
 
 void eng_dos_give(const char *name, const void *data, uint32_t size)
