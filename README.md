@@ -103,7 +103,7 @@ The code from before the extras is kept in the branch
 `original` branches.
 
 ## Issues and Limitations
-- Not tried yet: the Steam Deck and Android versions on real ones, online play over the internet, and an MT-32's real ROMs.
+- Not tried yet: a real Steam Deck, online play over the internet, and an MT-32's real ROMs.
 - If something goes wrong, please open an issue on GitHub.
 
 ## Credits

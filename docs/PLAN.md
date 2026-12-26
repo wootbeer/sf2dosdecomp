@@ -28,4 +28,4 @@
   readable C. `original-named`: its names in the assembly too. `original-named-2`: names for the assembly's numbers as well.
 
 ## Next
-To be tried on the real things: online between two homes, a Steam Deck, Android devices, and an MT-32's ROMs.
+To be tried on the real things: online between two homes, a Steam Deck, and an MT-32's ROMs.
