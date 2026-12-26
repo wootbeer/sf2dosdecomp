@@ -4,6 +4,7 @@
 #include <SDL.h>
 
 #define TITLE "Street Fighter II"
+#define VERSION "0.1.0"                 /* the Android app takes it from here */
 
 extern SDL_Window *window;
 extern SDL_Renderer *renderer;

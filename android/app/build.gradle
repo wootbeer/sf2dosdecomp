@@ -39,6 +39,8 @@ def fontBase = 'https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/6845
     Files.copy(from.toPath(), new File(fonts, to).toPath(), StandardCopyOption.REPLACE_EXISTING)
 }
 
+version = (file('../../port/port.h').text =~ /VERSION "([0-9.]+)"/)[0][1]
+
 // the key for releases. Without it they get the debug key
 def key = System.getenv('SF2_KEYSTORE')
 
@@ -50,8 +52,8 @@ android {
         applicationId = 'com.wootbeer.sf2dosdecomp'
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = '0.1.0'
+        versionCode = version.tokenize('.').inject(0) { n, i -> n * 100 + (i as int) }
+        versionName = version
         ndk { abiFilters.addAll((findProperty('abi') ?: 'arm64-v8a').split(',')) }
         externalNativeBuild { cmake {
             arguments "-DSF2_SDL=${sdl.path.replace('\\', '/')}", '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_BUILD_TYPE=Release'

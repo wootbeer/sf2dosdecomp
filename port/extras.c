@@ -2,6 +2,7 @@
 #include "extras.h"
 #include "chat.h"
 #include "net.h"
+#include "port.h"
 #include "file.h"
 #include "state.h"
 #include <ctype.h>
@@ -185,8 +186,8 @@ void extras_load(const char *dir)
 
 /* ---- the pages of the menu ----
  * A page is rows, and the first ones (values) have a value to change; the others do something */
-enum { MAIN, PICTURE, SOUND, CHEATING, SAVED, PADS, ONLINE, PAGES };
-enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, GAME_ESC, CLOSE, ROWS };
+enum { MAIN, PICTURE, SOUND, CHEATING, SAVED, PADS, ONLINE, ABOUT, PAGES };
+enum { NET_PAGE = ITEMS, LOOK_PAGE, SOUND_PAGE, CHEAT_PAGE, FIGHTS, GAMEPADS, AS_ORIGINAL, GAME_ESC, ABOUT_PAGE, CLOSE, ROWS };
 enum { SLOT, SAVE, LOAD, FIGHTS_BACK, FIGHT_ROWS };
 enum { WHICH_PAD, FIRST_BUTTON, USUAL_BUTTONS = FIRST_BUTTON + PAD_BUTTONS, PADS_BACK, PAD_ROWS };
 enum { MY_NAME, HOST, ADDRESS, JOIN, LEAVE, CHAT, NET_BACK, NET_ROWS };
@@ -243,13 +244,14 @@ static void main_pick(int row)
     case GAMEPADS: open_page(PADS); break;
     case AS_ORIGINAL: extras = as_original; memset(given, 0, sizeof given); save(); break;
     case GAME_ESC: menu_asks = ASK_ESC; menu_open = 0; break;
+    case ABOUT_PAGE: open_page(ABOUT); break;
     case CLOSE: menu_open = 0; break;
     }
 }
 
 static const char *main_text(int row, char *v, size_t most)
 {
-    static const char *const labels[] = { "ONLINE", "PICTURE", "SOUND", "CHEATS", "SAVED FIGHTS", "GAMEPAD BUTTONS", "ALL AS THE ORIGINAL", "GAME'S ESC KEY", "CLOSE" };
+    static const char *const labels[] = { "ONLINE", "PICTURE", "SOUND", "CHEATS", "SAVED FIGHTS", "GAMEPAD BUTTONS", "ALL AS THE ORIGINAL", "GAME'S ESC KEY", "ABOUT", "CLOSE" };
     return row < ITEMS ? item_text(row, v, most) : labels[row - ITEMS];
 }
 
@@ -323,6 +325,24 @@ static const char *net_page_text(int row, char *v, size_t most)
     return labels[row];
 }
 
+/* about */
+static const char *const about[] = {
+    "SF2DOSDECOMP " VERSION, "BY WOOTBEER", "GITHUB.COM/WOOTBEER", "",
+    "STREET FIGHTER II: CAPCOM", "DOS GAME: U.S. GOLD AND", "CREATIVE MATERIALS", "",
+    "SDL2: SAM LANTINGA", "TINYSOUNDFONT: B. SCHELLING", "GENERALUSER GS: S. C. COLLINS", "MUNT: BEELER, FISHER, MIKAYEV", "STB_VORBIS: SEAN BARRETT", "DR_MP3: DAVID REID", "",
+    "UNOFFICIAL FAN PROJECT",
+};
+#define ABOUT_LINES ((int)(sizeof about / sizeof *about))
+enum { WEBSITE, ABOUT_BACK, ABOUT_ROWS };
+
+static void about_pick(int row)
+{
+    if (row == ABOUT_BACK) { open_page(MAIN); return; }
+    if (SDL_OpenURL("https://github.com/wootbeer")) menu_say("GITHUB.COM/WOOTBEER");
+}
+
+static const char *about_text(int row, char *v, size_t most) { (void)v; (void)most; return row == WEBSITE ? "OPEN GITHUB PAGE" : "BACK"; }
+
 static Page pages[PAGES] = {
     [MAIN] = { "EXTRAS", ROWS, ITEMS, change_item, main_pick, main_text, 0, 0 },
     [PICTURE] = { "PICTURE", LOOKS + 1, LOOKS, change_item, go_to_main, item_text, ITEMS, 0 },
@@ -331,6 +351,7 @@ static Page pages[PAGES] = {
     [SAVED] = { "SAVED FIGHTS", FIGHT_ROWS, 1, change_slot, fight_pick, fight_text, 0, 0 },
     [PADS] = { "GAMEPAD BUTTONS", PAD_ROWS, USUAL_BUTTONS, change_pad, pad_pick, pad_text, 0, 0 },
     [ONLINE] = { "ONLINE", NET_ROWS, 0, NULL, net_pick, net_page_text, 0, 0 },
+    [ABOUT] = { "ABOUT", ABOUT_ROWS, 0, NULL, about_pick, about_text, 0, 0 },
 };
 
 /* ---- what the player does in it ---- */
@@ -429,7 +450,8 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
     const Page *const now = &pages[page];
     const char *const title = now->title;
     const int rows = now->rows, on = now->at;
-    const int w = 190 * size, row = (200 / (rows + 2) < 13 ? 200 / (rows + 2) : 13) * size, h = row * (rows + 2 + (page == ONLINE ? NET_LINES : 0));
+    const int lines = page == ONLINE ? NET_LINES : page == ABOUT ? ABOUT_LINES : 0, high = 200 / (rows + 2 + lines);
+    const int w = 190 * size, row = (high < 13 ? high : 13) * size, h = row * (rows + 2 + lines);
     const int x = p.x + (p.w - w) / 2, y = p.y + (p.h - h) / 2;
     box = (SDL_Rect){ x, y, w, h }; box_row = row;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
@@ -447,5 +469,5 @@ void menu_draw_over(SDL_Renderer *r, SDL_Rect p)
         menu_text(r, v, x + w - (int)(strlen(v) * 6 + 8) * size, ry, size);
     }
     SDL_SetRenderDrawColor(r, 110, 190, 255, 255);
-    if (page == ONLINE) for (int i = 0; i < NET_LINES; i++) menu_text(r, net_lines[i], x + 6 * size, y + row * (rows + 1 + i) + 9 * size, size);
+    for (int i = 0; i < lines; i++) menu_text(r, page == ABOUT ? about[i] : net_lines[i], x + 6 * size, y + row * (rows + 1 + i) + 9 * size, size);
 }

@@ -10,6 +10,7 @@ First release. "Changed" and "Fixed" are against the original DOS game. All extr
 - Full screen, and a menu for the extras (F12, or Back on a gamepad)
 - Portable: options, high scores and saved fights are kept next to the program
 - Command line options for every extra
+- An About page in the menu, with the credits and a link to GitHub
 - Online V.S. battles between two PCs by IP address, with rollback and chat
 - Fights: six buttons, playing as the four bosses, training, game speed, hit stop, rewind, and five slots for saved fights
 - Picture: wide screen, smooth motion, whole pixels, round edges, scanlines and CRT looks, colours, hit flash, shake
