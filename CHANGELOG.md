@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 - 2026-12-26
 
 First release. "Changed" and "Fixed" are against the original DOS game. All extras are off to begin with.
 

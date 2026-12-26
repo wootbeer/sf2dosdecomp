@@ -6,8 +6,16 @@ Windows, Linux, the Steam Deck and Android.
 Unofficial fan project, not affiliated with Capcom or U.S. Gold. **No game files are included.**
 You need your own copy of the game.
 
-Downloads are under [Releases](https://github.com/wootbeer/sf2dosdecomp/releases), and what is new in the
-[changelog](CHANGELOG.md).
+## Download
+From the [latest release](https://github.com/wootbeer/sf2dosdecomp/releases/latest) ([changelog](CHANGELOG.md)):
+
+| | |
+|---|---|
+| Windows 10 or later, 64-bit | `sf2dosdecomp-windows.zip` |
+| Steam Deck and other Linux PCs, 64-bit, glibc 2.29 or later (Ubuntu 20.04, Debian 11, SteamOS 3) | `sf2dosdecomp-linux.tar.gz` |
+| Android 8 or later, 64-bit ARM | `sf2dosdecomp-android.apk` |
+
+There is nothing else to install.
 
 [Playing](#playing) · [Online](#online) · [Extras](#extras) · [Game files](#game-files) · [Building the port](#building-the-port) ·
 [Building the decomp](#building-the-decomp)
@@ -31,16 +39,8 @@ Four branches are kept as they were before the extras:
 | [`original-named-2`](https://github.com/wootbeer/sf2dosdecomp/tree/original-named-2) | The newest: the assembly's numbers have names too |
 
 ## Playing
-Put `sf2dosdecomp` (`sf2dosdecomp.exe` on Windows) next to a folder called `gamefiles` with the files below, and run it.
-It takes another folder too: `sf2dosdecomp path/to/game`.
-
-There is nothing else to install: SDL2 and the compiler's runtimes are inside.
-
-| | Needs |
-|---|---|
-| Windows | 64-bit, 10 or later |
-| Linux, Steam Deck | 64-bit x86 with glibc 2.29 or later (Ubuntu 20.04, Debian 11, SteamOS 3), and a desktop with X11 or Wayland |
-| Android | 8 or later, 64-bit ARM |
+Unpack the download, put your [game files](#game-files) in its `gamefiles` folder, and run `sf2dosdecomp`
+(`sf2dosdecomp.exe` on Windows). It takes another folder too: `sf2dosdecomp path/to/game`.
 
 | | Player 1 | Player 2 | Gamepads |
 |---|---|---|---|
@@ -55,8 +55,8 @@ There is nothing else to install: SDL2 and the compiler's runtimes are inside.
 - F11 or Alt+Enter is full screen; `--full` starts that way.
 - The game asks for a word to be typed before the first fight. With a gamepad connected it does not.
 - It is portable: options, high scores and saved fights go into the folder `saves` next to it, as long as `portable.txt` is there.
-  Delete that to keep them in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp` instead. Those of an earlier version are
-  copied from there at the first start; move your own `music`, `pictures` and `mt32` folders yourself. Your game files are never changed.
+  Delete that to keep them in `%APPDATA%\sf2dosdecomp` or `~/.local/share/sf2dosdecomp` instead.
+  Your game files are never changed.
 - F12, or a gamepad's Back (Select, View) or right stick pressed in, opens the extras, and closes them. The game stands still
   meanwhile and gets none of what you press. With a gamepad: D-pad or left stick, A to choose, B to go back, Start to close.
 
@@ -77,6 +77,7 @@ sf2dosdecomp --wide-screen --smooth-motion=poses-too --screen=curved-crt --game-
 They count for this time only and are not saved. The game's own options (difficulty, controls, sound card) are in its Option
 Mode, and what a gamepad's buttons do is in the extras.
 
+### MT-32 Music
 The game has a second version of its music, for the Roland MT-32. In Option Mode, choose the sound card at the
 bottom left, then "Roland and SoundBlaster": Roland music with the Sound Blaster's voices. "Roland" alone has
 its own effects, and as on the original card plays music or effects, not both.
